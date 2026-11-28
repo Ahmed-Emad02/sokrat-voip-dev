@@ -56,6 +56,7 @@ enum ast_control_frame_type { AST_CONTROL_BUSY=1, AST_CONTROL_CONGESTION, AST_CO
 #define AST_STATE_RINGING 2
 #define AST_STATE_UP 3
 #define LOG_ERROR 1
+#define AST_CAUSE_NORMAL_TEMPORARY_FAILURE 41
 #define LOG_WARNING 2
 #define LOG_NOTICE 3
 #define CLCC_CALL_TYPE_VOICE 0
@@ -74,7 +75,15 @@ static struct timeval ast_tvnow(void) { return wall_now; }
 static struct timeval ast_tvadd(struct timeval a, struct timeval b) { a.tv_sec+=b.tv_sec; a.tv_usec+=b.tv_usec; if (a.tv_usec>=1000000) { a.tv_sec++; a.tv_usec-=1000000; } return a; }
 static long ast_tvdiff_ms(struct timeval a, struct timeval b) { return (a.tv_sec-b.tv_sec)*1000+(a.tv_usec-b.tv_usec)/1000; }
 static int fake_clock_gettime(clockid_t id, struct timespec *out) { assert(id==CLOCK_MONOTONIC); *out=mono_now; return 0; }
-static void advance_ms(long ms) { mono_now.tv_nsec += ms*1000000L; while (mono_now.tv_nsec>=1000000000L) { mono_now.tv_nsec-=1000000000L; mono_now.tv_sec++; } }
+static void advance_ms(long ms) {
+  mono_now.tv_sec += ms / 1000;
+  mono_now.tv_nsec += (ms % 1000) * 1000000L;
+  if (mono_now.tv_nsec >= 1000000000L) {
+    mono_now.tv_sec++;
+    mono_now.tv_nsec -= 1000000000L;
+  }
+  wall_now = ast_tvadd(wall_now, ast_tv(ms / 1000, (ms % 1000) * 1000L));
+}
 static int fail_alloc=-1, fail_write;
 static void *driver_malloc(size_t size) { if (fail_alloc==0) return NULL; if (fail_alloc>0) --fail_alloc; return malloc(size); }
 static char *driver_strdup(const char *s) { char *p=driver_malloc(strlen(s)+1); if (p) strcpy(p,s); return p; }
@@ -212,13 +221,14 @@ static void skip_barrier_one(at_cmd_t skipped_cmd, const char *skipped_text, con
   struct pvt p; struct ast_channel a={0}; init(&p);
   struct cpvt *c=call(&p,&a,1);
   change_channel_state(c,CALL_STATE_ACTIVE,0);
-  enqueue(c,CMD_AT_DTMF,RES_OK,"AT^DTMF=1,1\r");
+  enqueue(c,skipped_cmd,RES_OK,skipped_text);
   at_queue_cmd_t q=ATQ_CMD_DECLARE_ST(CMD_AT_CHUP,"AT+CHUP\r");
   assert(at_queue_insert_const(c,&q,1,1)==0);
   wire_len=0; wire[0]=0;
 
   /* Skip path is now a bounded CSQ barrier, not an immediate next write. */
-  assert(at_queue_skip_recover(&p,RES_PARSE_ERROR,"test skip")==0);
+  advance_ms(5000);
+  assert(monitor_timeout(&p)==0);
   expect_wire("AT+CSQ\r",1);
   expect_wire(next_text,0);
   assert(at_queue_head_cmd(&p)->cmd==CMD_AT_CHUP);
@@ -249,6 +259,7 @@ static void skip_barrier_one(at_cmd_t skipped_cmd, const char *skipped_text, con
 }
 static void late_terminal_ok_cannot_ack_next(void) {
   skip_barrier_one(CMD_AT_DTMF,"AT^DTMF=1,1\r","AT+CHUP\r");
+  skip_barrier_one(CMD_AT_CCWA_STATUS,"AT+CCWA?\r","AT+CHUP\r");
   /* COPS and CCWA share the same generalized barrier. */
   struct pvt p; struct ast_channel a={0}; init(&p);
   struct cpvt *c=call(&p,&a,2);
@@ -644,7 +655,98 @@ static void partial_pdu_cancel_and_nonblocking_audio(void) {
   assert(mono_now.tv_sec==100 && mono_now.tv_nsec==100000000);
 }
 
+static void stale_wait_cannot_expire_current_command(void) {
+  struct pvt p; init(&p);
+  /* Simulate a CHUP sent by the channel thread 10 ms before the
+   * monitor's old serial wait returned. */
+  enqueue(&p.sys_chan, CMD_AT_CHUP, RES_OK, "AT+CHUP\r");
+  advance_ms(10);
+  assert(at_queue_timeout(&p)==4990 && monitor_timeout(&p)==0);
+  assert(at_queue_head_cmd(&p)->cmd==CMD_AT_CHUP);
+  advance_ms(4989); assert(monitor_timeout(&p)==0);
+  advance_ms(1); assert(monitor_timeout(&p)==-1);
+  at_queue_flush(&p);
+
+  init(&p); assert(at_enqueue_clcc(&p.sys_chan)==0);
+  advance_ms(5000); assert(monitor_timeout(&p)==0);
+  advance_ms(10); assert(monitor_timeout(&p)==0);
+  assert(p.at_recovery==AT_RECOVERY_CSQ);
+  advance_ms(4990); assert(monitor_timeout(&p)==-1);
+  at_queue_flush(&p);
+}
+
+static int dial_recovery_reply(struct pvt *p, at_res_t res, char *response) {
+  struct iovec iov[2] = {{ response, strlen(response) + 1 }, { NULL, 0 }};
+  int result = at_response(p, iov, 1, res);
+  return result ? result : at_queue_run(p);
+}
+
+static void dial_timeout_recovery(int nonempty, int no_ack) {
+  struct pvt p; struct ast_channel a={0}; init(&p);
+  p.connected=1; p.initialized=1; p.gsm_registered=1;
+  struct cpvt *owner=call(&p,&a,1);
+  owner->dir=CALL_DIR_OUTGOING;
+  CPVT_SET_FLAGS(owner,CALL_FLAG_NEED_HANGUP);
+  const at_queue_cmd_t dial[] = {
+    ATQ_CMD_DECLARE_STI(CMD_AT_D,"ATD123;\r"),
+    ATQ_CMD_DECLARE_ST(CMD_AT_CLCC,"AT+CLCC\r"),
+    ATQ_CMD_DECLARE_ST(CMD_AT_DDSETEX,"AT^DDSETEX=2\r"),
+  };
+  assert(at_queue_insert_const(owner,dial,ITEMS_OF(dial),0)==0);
+  enqueue(owner,CMD_AT_CHUP,RES_OK,"AT+CHUP\r"); /* Concurrent local cancel. */
+  part(&p); /* Unrelated SMS is held, not discarded on a successful resync. */
+  advance_ms(5000); assert(monitor_timeout(&p)==0);
+  assert(!pvt_enabled(&p) && strcmp(pvt_state_base(&p),"Not initialized")==0);
+  assert(strcmp(wire,"ATD123;\rAT+CSQ\r")==0);
+  char ok[]="OK", csq[]="+CSQ: 18,99";
+  assert(dial_recovery_reply(&p,RES_OK,ok)==0); /* Stale ATD OK. */
+  assert(strcmp(wire,"ATD123;\rAT+CSQ\r")==0);
+  assert(dial_recovery_reply(&p,RES_CSQ,csq)==0);
+  assert(dial_recovery_reply(&p,RES_OK,ok)==0);
+  assert(strcmp(wire,"ATD123;\rAT+CSQ\rAT+CLCC\r")==0);
+  assert(a.hangups==0 && !pvt_enabled(&p));
+  if (nonempty || no_ack) {
+    if (nonempty) {
+      char row[]="+CLCC: 1,0,2,0,0,\"123\",129";
+      assert(dial_recovery_reply(&p,RES_CLCC,row)==0);
+      assert(dial_recovery_reply(&p,RES_OK,ok)==-1);
+    } else {
+      advance_ms(5000); assert(monitor_timeout(&p)==-1);
+    }
+    assert(!pvt_enabled(&p) && a.hangups==0);
+    at_abort_pending_sms(&p);
+    at_hangup_immediality(&p);
+    assert(strcmp(wire,"ATD123;\rAT+CSQ\rAT+CLCC\r")==0);
+    at_queue_flush(&p); cpvt_free(owner);
+  } else {
+    assert(dial_recovery_reply(&p,RES_OK,ok)==0);
+    assert(pvt_enabled(&p) && pvt_state_base(&p)==NULL);
+    assert(a.hangups==1 && a.tech_pvt==NULL && p.state.chansno==0);
+    assert(p.state.at_tasks==1 && at_queue_head_cmd(&p)->cmd==CMD_AT_CMGS);
+    expect_wire("AT+CMGS=",1); expect_wire("AT+CHUP",0); expect_wire("AT^DDSETEX",0);
+    assert(strstr(wire,"ATD123;")==wire && strstr(wire+1,"ATD123;")==NULL);
+    at_queue_flush(&p);
+  }
+}
+
+static void malformed_startup_clcc_does_not_publish_readiness(void) {
+  struct pvt p; init(&p);
+  p.init_reconciling=1;
+  assert(at_enqueue_clcc(&p.sys_chan)==0);
+  char row[]="+CLCC: invalid";
+  assert(dial_recovery_reply(&p,RES_CLCC,row)==0);
+  assert(at_response_ok(&p,RES_OK)==0);
+  assert(!p.initialized && p.init_clcc_attempts==2);
+  assert(at_queue_head_cmd(&p)->cmd==CMD_AT_CLCC);
+  at_queue_flush(&p);
+}
+
 int main(void) {
+  stale_wait_cannot_expire_current_command();
+  dial_timeout_recovery(0,0);
+  dial_timeout_recovery(1,0);
+  dial_timeout_recovery(0,1);
+  malformed_startup_clcc_does_not_publish_readiness();
   startup_readonly_retries_are_bounded();
   unsent_head_cannot_consume_terminal_replies();
   unknown_conn_is_tracked_without_hangup();

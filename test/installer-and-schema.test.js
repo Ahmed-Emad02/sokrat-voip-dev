@@ -384,13 +384,10 @@ test('scripts/retrieve-backups.sh passes bash syntax validation and supports sna
     assert.match(listOutput, /Available Backup Snapshots/, 'retrieve-backups.sh --list should output snapshot table');
 });
 
-test('chan_dongle patch and bundle skip the CCWA status query and keep CCWA timeouts non-fatal', () => {
+test('chan_dongle bundle omits the unsupported CCWA status query', () => {
     const rootDir = path.join(__dirname, '..');
-    const patch = fs.readFileSync(path.join(rootDir, 'asterisk', 'chan_dongle.patch'), 'utf8');
     const binary = fs.readFileSync(path.join(rootDir, 'installer-bundle', 'binaries', 'chan_dongle.so'));
 
-    assert.match(patch, /skipping CCWA command to prevent disconnect/, 'patch must make CCWA timeout non-fatal');
-    assert.ok(binary.includes(Buffer.from('skipping CCWA command to prevent disconnect')), 'bundle binary must include the CCWA timeout guard');
     assert.equal(binary.includes(Buffer.from('AT+CCWA=1,2,1')), false, 'bundle binary must not contain the removed CCWA status query');
 });
 

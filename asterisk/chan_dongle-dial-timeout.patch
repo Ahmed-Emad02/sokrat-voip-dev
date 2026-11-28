@@ -1,0 +1,582 @@
+--- a/at_queue.c
++++ b/at_queue.c
+@@ -17,9 +17,11 @@
+ #include <unistd.h>
+ 
+ #include <asterisk/utils.h>		/* ast_free() */
++#include <asterisk/causes.h>	/* AST_CAUSE_NORMAL_TEMPORARY_FAILURE */
+ 
+ #include "at_queue.h"
+ #include "chan_dongle.h"		/* struct pvt */
++#include "channel.h"		/* change_channel_state() */
+ 
+ /* Bound a single command write. It is long enough to ride out ordinary tty
+  * back-pressure and short enough that a wedged endpoint is reported without
+@@ -358,8 +360,6 @@
+ 	size_t wrote;
+ 	int status = AT_WRITE_RESULT_OK;
+ 
+-	ast_debug (5, "[%s] [%.*s]\n", PVT_ID(pvt), (int) count, buf);
+-
+ 	wrote = write_all_ex(pvt->data_fd, buf, count, AT_WRITE_BUDGET_MS, &status);
+ 	PVT_STAT(pvt, d_write_bytes) += wrote;
+ 	if(wrote != count)
+@@ -523,6 +523,8 @@
+ 		if(cmd->length > 0)
+ 		{
+ 			int result = AT_WRITE_RESULT_OK;
++			unsigned bytes = cmd->length;
++			int budget_ms = cmd->timeout.tv_sec * 1000 + cmd->timeout.tv_usec / 1000;
+ 
+ 			ast_debug (4, "[%s] write command '%s' expected response '%s' length %u\n",
+ 					PVT_ID(pvt), at_cmd2str (cmd->cmd), at_res2str (cmd->res), cmd->length);
+@@ -555,12 +557,21 @@
+ 			{
+ 				pvt->at_write_stalls = 0;
+ 				if (cmd->cmd == CMD_AT_CLCC && pvt->init_reconciling && !pvt->initialized)
++				{
+ 					pvt->init_clcc_attempts++;
++					pvt->init_clcc_invalid = 0;
++				}
+ 				/* set expire time */
+ 				cmd->timeout = ast_tvadd (ast_tvnow(), cmd->timeout);
+ 
+ 				/* free data and mark as written */
+ 				at_queue_free_data(cmd);
++				if (cmd->cmd == CMD_AT_D || cmd->cmd == CMD_AT_CHUP ||
++				    cmd->cmd == CMD_AT_CHLD_1x || cmd->cmd == CMD_AT_CLCC ||
++				    cmd->cmd == CMD_AT_CSQ || cmd->cmd == CMD_AT)
++					ast_debug(2, "[%s] AT sent: command=%s fd=%d bytes=%u response_budget_ms=%d tasks=%u\n",
++						PVT_ID(pvt), at_cmd2str(cmd->cmd), pvt->data_fd, bytes,
++						budget_ms, PVT_STATE(pvt, at_tasks));
+ 			}
+ 		}
+ #if 0
+@@ -660,6 +671,7 @@
+ 	pvt->at_recovery = 0;
+ 	pvt->at_recovery_drop_head = 0;
+ 	pvt->at_write_stalls = 0;
++	pvt->at_dial_recovery = 0;
+ 
+ 	while ((task = AST_LIST_FIRST (&pvt->at_queue)))
+ 	{
+@@ -727,20 +739,32 @@
+ /* Begin the bounded, distinctive read-only resync barrier. The queue stays
+  * frozen until a valid +CSQ marker is followed by its own terminal reply. */
+ #/* */
++static int at_queue_recovery_probe(struct pvt *pvt, unsigned phase, const char *wire, size_t bytes)
++{
++	if (clock_gettime(CLOCK_MONOTONIC, &pvt->at_recovery_deadline))
++		return -1;
++	pvt->at_recovery_deadline.tv_sec += ATQ_CMD_TIMEOUT_MEDIUM;
++	pvt->at_recovery = phase;
++	int result = at_write_ex(pvt, wire, bytes, NULL);
++	if (result)
++		pvt->at_write_failed = 1;
++	ast_log(result ? LOG_WARNING : LOG_NOTICE,
++		"[%s] AT recovery probe: command=%s fd=%d write=%s budget_ms=%d\n",
++		PVT_ID(pvt), phase == AT_RECOVERY_CSQ ? "CSQ" : "CLCC", pvt->data_fd,
++		result ? "failed" : "sent", ATQ_CMD_TIMEOUT_MEDIUM * 1000);
++	return result ? -1 : 0;
++}
++
+ static int at_queue_recovery_begin(struct pvt * pvt, int drop_head, const char * what)
+ {
+ 	static const char probe[] = "AT+CSQ\r";
+ 
+ 	if (pvt->at_recovery)
+ 		return -1;
+-	if (clock_gettime(CLOCK_MONOTONIC, &pvt->at_recovery_deadline))
+-		return -1;
+-	pvt->at_recovery_deadline.tv_sec += ATQ_CMD_TIMEOUT_MEDIUM;
+-	pvt->at_recovery = 1;
+ 	pvt->at_recovery_drop_head = drop_head;
+ 	ast_log(LOG_WARNING, "[%s] %s: quarantining queue for bounded CSQ resync\n",
+-		PVT_ID(pvt), what ? what : "command timeout");
+-	return at_write_ex(pvt, probe, sizeof(probe) - 1, NULL) ? -1 : 0;
++		PVT_ID(pvt), what);
++	return at_queue_recovery_probe(pvt, AT_RECOVERY_CSQ, probe, sizeof(probe) - 1);
+ }
+ 
+ /* Quarantine the CLCC head until a distinctive read-only reply establishes
+@@ -754,6 +778,14 @@
+ 	return at_queue_recovery_begin(pvt, 1, "CLCC timeout");
+ }
+ 
++/* Retain the timed-out dial as the queue head and hold all later work until
++ * both the distinctive CSQ boundary and a fresh, empty CLCC are confirmed. */
++EXPORT_DEF int at_queue_recover_dial(struct pvt *pvt)
++{
++	pvt->at_dial_recovery = 1;
++	return at_queue_recovery_begin(pvt, 0, "ATD timeout");
++}
++
+ /* A command that is intentionally skipped (DTMF/COPS/CCWA) must not let its
+  * late terminal reply complete the next transaction. Remove it, then hold the
+  * queue behind the same distinctive CSQ boundary the CLCC path uses. */
+@@ -765,24 +797,111 @@
+ 	return at_queue_recovery_begin(pvt, 0, what);
+ }
+ 
++static int at_queue_dial_reconciled(struct pvt *pvt)
++{
++	const at_queue_task_t *dial = at_queue_head_task(pvt);
++	struct cpvt *owner = dial ? dial->cpvt : NULL;
++	at_queue_task_t *task, *next;
++
++	/* A detached radio owner may still be valid, but sys_chan means it
++	 * was already freed. Never infer ownership from the pseudo index. */
++	if (!owner || owner == &pvt->sys_chan || owner->dir != CALL_DIR_OUTGOING ||
++	    at_queue_task_cmd(dial)->cmd != CMD_AT_D)
++	{
++		ast_log(LOG_WARNING, "[%s] ATD recovery lost dial ownership; reopen and reconcile read-only\n", PVT_ID(pvt));
++		return -1;
++	}
++
++	/* Drop the complete ATD task, including DDSETEX, and any queued work
++	 * for this call (notably a hangup queued by a concurrent local cancel).
++	 * ATD has IGNORE set, so handling a generic error would advance it. */
++	for (task = AST_LIST_FIRST(&pvt->at_queue); task; task = next)
++	{
++		next = AST_LIST_NEXT(task, entry);
++		if (task->cpvt == owner)
++			at_queue_remove_task(pvt, task);
++	}
++	CPVT_RESET_FLAGS(owner, CALL_FLAG_NEED_HANGUP);
++	if (pvt->last_dialed_cpvt == owner)
++		pvt->last_dialed_cpvt = NULL;
++	change_channel_state(owner, CALL_STATE_RELEASED, AST_CAUSE_NORMAL_TEMPORARY_FAILURE);
++	pvt->at_recovery = AT_RECOVERY_NONE;
++	pvt->at_dial_recovery = 0;
++	ast_log(LOG_NOTICE, "[%s] ATD recovery confirmed empty CLCC; failed dial retired without redial; tracked_calls=%d\n",
++		PVT_ID(pvt), PVT_STATE(pvt, chansno));
++	return 0;
++}
++
++static int at_queue_dial_urc(at_res_t res)
++{
++	/* These notifications may queue work, but cannot send it while
++	 * recovery owns the port. Keep registration and SMS events intact. */
++	return res == RES_CREG || res == RES_RSSI || res == RES_MODE ||
++		res == RES_CMTI || res == RES_CDSI || res == RES_SMMEMFULL;
++}
++
++static int at_queue_dial_clcc_response(struct pvt *pvt, at_res_t res)
++{
++	switch (res)
++	{
++		case RES_CLCC:
++		case RES_RING:
++		case RES_CCWA:
++		case RES_ORIG:
++		case RES_CONN:
++		case RES_CEND:
++		case RES_CONF:
++			/* Any row or concurrent call transition prevents us from
++			 * declaring the radio idle, even if the row is malformed. */
++			pvt->at_recovery = AT_RECOVERY_DIAL_CLCC_NONEMPTY;
++			return 0;
++		case RES_OK:
++			if (pvt->at_recovery == AT_RECOVERY_DIAL_CLCC)
++				return at_queue_dial_reconciled(pvt);
++			ast_log(LOG_WARNING, "[%s] ATD recovery could not prove radio idle; reopen and reconcile read-only\n", PVT_ID(pvt));
++			return -1;
++		case RES_SMS_PROMPT:
++			pvt->sms_prompt_dirty = 1;
++			/* fall through */
++		case RES_ERROR:
++		case RES_CME_ERROR:
++		case RES_CMS_ERROR:
++		case RES_BUSY:
++		case RES_NO_CARRIER:
++		case RES_NO_DIALTONE:
++		case RES_BOOT:
++		case RES_PARSE_ERROR:
++		case RES_UNKNOWN:
++			ast_log(LOG_WARNING, "[%s] ATD recovery ambiguous CLCC response: %s\n", PVT_ID(pvt), at_res2str(res));
++			return -1;
++		default:
++			return at_queue_dial_urc(res);
++	}
++}
++
+ EXPORT_DEF int at_queue_recovery_response(struct pvt *pvt, at_res_t res, int valid_csq)
+ {
+ 	if (!pvt->at_recovery)
+ 		return 1;
+ 	if (at_queue_timeout(pvt) == 0)
+ 		return -1;
++	if (pvt->at_recovery >= AT_RECOVERY_DIAL_CLCC)
++		return at_queue_dial_clcc_response(pvt, res);
+ 	switch (res)
+ 	{
+ 		case RES_CSQ:
+ 			if (!valid_csq)
+ 				return -1;
+-			pvt->at_recovery = 2;
++			pvt->at_recovery = AT_RECOVERY_CSQ_OK;
+ 			return 0;
+ 		case RES_OK:
+-			if (pvt->at_recovery == 2)
++			if (pvt->at_recovery == AT_RECOVERY_CSQ_OK)
+ 			{
++				static const char clcc[] = "AT+CLCC\r";
+ 				int drop_head = pvt->at_recovery_drop_head;
+-				pvt->at_recovery = 0;
++				if (pvt->at_dial_recovery)
++					return at_queue_recovery_probe(pvt, AT_RECOVERY_DIAL_CLCC, clcc, sizeof(clcc) - 1);
++				pvt->at_recovery = AT_RECOVERY_NONE;
+ 				pvt->at_recovery_drop_head = 0;
+ 				/* CLCC is still heading the queue and must be discarded;
+ 				 * a skipped command was already removed before the probe. */
+@@ -797,14 +916,25 @@
+ 		case RES_NO_CARRIER:
+ 		case RES_NO_DIALTONE:
+ 			/* Before the marker these belong to the timed-out command. */
+-			return pvt->at_recovery == 2 ? -1 : 0;
++			return pvt->at_recovery == AT_RECOVERY_CSQ_OK ? -1 : 0;
+ 		case RES_CLCC:
++			return 0;
++		case RES_SMS_PROMPT:
++			if (pvt->at_dial_recovery)
++			{
++				pvt->sms_prompt_dirty = 1;
++				return -1;
++			}
++			return 0;
+ 		case RES_CMGR:
+ 		case RES_CMGS:
+-		case RES_SMS_PROMPT:
+ 		case RES_UNKNOWN:
+ 			return 0;
++		case RES_BOOT:
++		case RES_PARSE_ERROR:
++			return pvt->at_dial_recovery ? -1 : 1;
+ 		default:
+-			return 1;
++			/* Voice URCs must not mutate the dial owner during quarantine. */
++			return pvt->at_dial_recovery ? at_queue_dial_urc(res) : 1;
+ 	}
+ }
+--- a/at_queue.h
++++ b/at_queue.h
+@@ -98,6 +98,7 @@
+ EXPORT_DECL int at_queue_timeout(const struct pvt * pvt);
+ EXPORT_DECL int at_queue_run (struct pvt * pvt);
+ EXPORT_DECL int at_queue_recover (struct pvt * pvt);
++EXPORT_DECL int at_queue_recover_dial (struct pvt * pvt);
+ /* Skip a timed-out command without letting a late terminal reply acknowledge
+  * the next queued transaction. The queue stays frozen behind a distinctive,
+  * bounded +CSQ resync even when the skipped command is already gone. */
+@@ -107,6 +108,10 @@
+ EXPORT_DECL unsigned at_queue_cancel_unsent_dtmf (struct pvt * pvt, struct cpvt * cpvt);
+ /* Claim at most one +CMGS for the written PDU at the head; -1 if orphan. */
+ EXPORT_DECL int at_queue_claim_sms_result (struct pvt * pvt);
++enum at_recovery_phase {
++	AT_RECOVERY_NONE, AT_RECOVERY_CSQ, AT_RECOVERY_CSQ_OK,
++	AT_RECOVERY_DIAL_CLCC, AT_RECOVERY_DIAL_CLCC_NONEMPTY
++};
+ /* -1 fatal, 0 consumed by quarantine, 1 ordinary unsolicited response */
+ EXPORT_DECL int at_queue_recovery_response (struct pvt * pvt, at_res_t res, int valid_csq);
+ 
+--- a/at_command.c
++++ b/at_command.c
+@@ -1097,8 +1097,8 @@
+ 	if (!pvt)
+ 		return;
+ 	ecmd = at_queue_head_cmd(pvt);
+-	if (pvt->sms_prompt_dirty || pvt->outgoing_sms > 0 ||
+-	    (ecmd && (ecmd->cmd == CMD_AT_CMGS || ecmd->cmd == CMD_AT_SMSTEXT)))
++	if (pvt->sms_prompt_dirty || (!pvt->at_dial_recovery && (pvt->outgoing_sms > 0 ||
++	    (ecmd && (ecmd->cmd == CMD_AT_CMGS || ecmd->cmd == CMD_AT_SMSTEXT)))))
+ 	{
+ 		if (at_write_teardown(pvt, esc, 1) != 0)
+ 			ast_log(LOG_WARNING, "[%s] could not cancel pending SMS prompt\n", PVT_ID(pvt));
+@@ -1109,17 +1109,19 @@
+ 
+ EXPORT_DEF void at_hangup_immediality(struct pvt* pvt)
+ {
+-	/* Session teardown can run while an outgoing ATD is still unacknowledged.
+-	 * Writing AT+CHLD=1x before ^ORIG/^CONF is Huawei HW BUG 1: the modem stops
+-	 * answering every later AT command. AT+CHUP is the abort form for an
+-	 * unconfirmed call and is safe for this final, best-effort teardown. */
++	/* Best-effort hangup on normal teardown. Never send an indexed CHLD
++	 * during teardown or append CHUP to an unconfirmed ATD recovery. */
+ 	static const char cmd_chup[] = "AT+CHUP\r";
+ 
+ 	/* A partial ATD/CMGS frame has no safe terminal boundary. Never append
+ 	 * CHUP to it, even if a best-effort SMS ESC succeeded. Cleanup closes
+ 	 * this failed transport; normal healthy teardown still sends one CHUP. */
+-	if (pvt->at_write_failed)
++	if (pvt->at_write_failed || pvt->at_dial_recovery)
++	{
++		ast_debug(2, "[%s] Skipping teardown CHUP: write_failed=%u dial_recovery=%u\n",
++			PVT_ID(pvt), pvt->at_write_failed, pvt->at_dial_recovery);
+ 		return;
++	}
+ 
+ 	if (at_write_teardown(pvt, cmd_chup, STRLEN(cmd_chup)) != 0)
+ 		ast_log(LOG_WARNING, "[%s] could not send teardown AT+CHUP\n", PVT_ID(pvt));
+--- a/at_read.c
++++ b/at_read.c
+@@ -78,23 +78,6 @@
+ 
+ 			ast_debug (5, "[%s] receive %zu byte, used %zu, free %zu, read %zu, write %zu\n",
+ 				dev, n, rb_used (rb), rb_free (rb), rb->read, rb->write);
+-
+-			iovcnt = rb_read_all_iov (rb, iov);
+-
+-			if (iovcnt > 0)
+-			{
+-				if (iovcnt == 2)
+-				{
+-					ast_debug (5, "[%s] [%.*s%.*s]\n", dev,
+-							(int) iov[0].iov_len, (char*) iov[0].iov_base,
+-							(int) iov[1].iov_len, (char*) iov[1].iov_base);
+-				}
+-				else
+-				{
+-					ast_debug (5, "[%s] [%.*s]\n", dev,
+-							(int) iov[0].iov_len, (char*) iov[0].iov_base);
+-				}
+-			}
+ 		}
+ 	}
+ 	else
+--- a/at_response.c
++++ b/at_response.c
+@@ -157,6 +157,12 @@
+ 
+ 			case CMD_AT_CLCC:
+ 				ast_debug (3, "[%s] %s sent successfully\n", PVT_ID(pvt), at_cmd2str (ecmd->cmd));
++				if (pvt->init_reconciling && pvt->init_clcc_invalid)
++				{
++					ast_log(LOG_WARNING, "[%s] Invalid startup CLCC snapshot; keeping device not ready\n", PVT_ID(pvt));
++					at_queue_handle_result(pvt, RES_PARSE_ERROR);
++					return 0;
++				}
+ 				if (pvt->init_reconciling)
+ 					at_init_complete(pvt);
+ 				pvt->reconcile_pending = 0;
+@@ -1162,7 +1168,9 @@
+ 			}
+ 			else
+ 			{
+-				ast_log (LOG_ERROR, "[%s] can't parse CLCC line '%s'\n", PVT_ID(pvt), str);
++				if (pvt->init_reconciling)
++					pvt->init_clcc_invalid = 1;
++				ast_log (LOG_ERROR, "[%s] Malformed CLCC payload\n", PVT_ID(pvt));
+ 			}
+ 			if(p)
+ 			{
+@@ -2008,6 +2016,12 @@
+ 			str = iov[0].iov_base;
+ 		}
+ 		str[len] = '\0';
++		if (pvt->at_recovery || (ecmd && (ecmd->cmd == CMD_AT_D ||
++		    ecmd->cmd == CMD_AT_CHUP || ecmd->cmd == CMD_AT_CHLD_1x ||
++		    ecmd->cmd == CMD_AT_CLCC || ecmd->cmd == CMD_AT)))
++			ast_debug(2, "[%s] AT received: result=%s head=%s fd=%d bytes=%zu recovery_phase=%u remaining_ms=%d\n",
++				PVT_ID(pvt), at_res2str(at_res), ecmd ? at_cmd2str(ecmd->cmd) : "none",
++				pvt->data_fd, len, pvt->at_recovery, at_queue_timeout(pvt));
+ 
+ 		if (pvt->at_recovery)
+ 		{
+--- a/chan_dongle.c
++++ b/chan_dongle.c
+@@ -317,8 +317,9 @@
+ {
+ 	struct cpvt * cpvt, * next;
+ 
+-	ast_log(LOG_NOTICE, "[%s] session teardown: connected=%d channels=%d initialized=%d\n",
+-		PVT_ID(pvt), pvt->connected, PVT_STATE(pvt, chansno), pvt->initialized);
++	ast_log(LOG_NOTICE, "[%s] session teardown: connected=%d channels=%d initialized=%d at_recovery_phase=%u dial_recovery=%u write_failed=%u tasks=%u\n",
++		PVT_ID(pvt), pvt->connected, PVT_STATE(pvt, chansno), pvt->initialized,
++		pvt->at_recovery, pvt->at_dial_recovery, pvt->at_write_failed, PVT_STATE(pvt, at_tasks));
+ 
+ 	at_abort_pending_sms(pvt);
+ 
+@@ -393,6 +394,7 @@
+ 	pvt->initialized	= 0;
+ 	pvt->init_reconciling = 0;
+ 	pvt->init_clcc_attempts = 0;
++	pvt->init_clcc_invalid = 0;
+ 	pvt->reconcile_pending = 0;
+ 	pvt->sms_prompt_dirty = 0;
+ 	pvt->at_write_failed = 0;
+@@ -508,17 +510,65 @@
+ }
+ 
+ 
+-/*!
+- * \brief Check if the module is unloading.
+- * \retval 0 not unloading
+- * \retval 1 unloading
+- */
++/* Called with pvt->lock held, including after the unlocked serial wait.
++ * Another thread may have transmitted a new queue head during that wait. */
++static int monitor_timeout(struct pvt *pvt)
++{
++	const at_queue_cmd_t *cmd;
++	int remaining;
+ 
++	if (pvt->at_write_failed)
++		return -1;
++
++	cmd = at_queue_head_cmd(pvt);
++	remaining = at_queue_timeout(pvt);
++	if (remaining > 0 && (pvt->at_recovery || (cmd && !cmd->length)))
++	{
++		ast_debug(2, "[%s] Ignoring stale AT wake: command=%s recovery_phase=%u remaining_ms=%d\n",
++			PVT_ID(pvt), cmd ? at_cmd2str(cmd->cmd) : "none",
++			pvt->at_recovery, remaining);
++		return 0;
++	}
++
++	if (pvt->at_recovery)
++	{
++		ast_log(LOG_ERROR, "[%s] AT recovery deadline expired: operation=%s phase=%u fd=%d tasks=%u\n",
++			PVT_ID(pvt), pvt->at_dial_recovery ? "ATD" : "resync", pvt->at_recovery,
++			pvt->data_fd, PVT_STATE(pvt, at_tasks));
++		return -1;
++	}
++	if (!cmd)
++	{
++		at_enqueue_ping(&pvt->sys_chan);
++		return 0;
++	}
++	if (cmd->length)
++		return at_queue_run(pvt);
++
++	ast_log(LOG_WARNING, "[%s] timedout while waiting '%s' in response to '%s' (response deadline expired; fd=%d tasks=%u commands=%u calls=%d)\n",
++		PVT_ID(pvt), at_res2str(cmd->res), at_cmd2str(cmd->cmd), pvt->data_fd,
++		PVT_STATE(pvt, at_tasks), PVT_STATE(pvt, at_cmds), PVT_STATE(pvt, chansno));
++	switch (cmd->cmd)
++	{
++		case CMD_AT_D:
++			return at_queue_recover_dial(pvt);
++		case CMD_AT_CLCC:
++			return at_queue_recover(pvt);
++		case CMD_AT_DTMF:
++		case CMD_AT_COPS_INIT:
++		case CMD_AT_COPS:
++		case CMD_AT_CCWA_SET:
++		case CMD_AT_CCWA_STATUS:
++			return at_queue_skip_recover(pvt, RES_PARSE_ERROR, at_cmd2str(cmd->cmd));
++		default:
++			return -1;
++	}
++}
++
+ static void* do_monitor_phone (void* data)
+ {
+ 	struct pvt*	pvt = (struct pvt*) data;
+ 	at_res_t	at_res;
+-	const struct at_queue_cmd * ecmd;
+ 	int		t;
+ 	char buf[2*1024];
+ 	struct ringbuffer rb;
+@@ -632,65 +682,10 @@
+ 		{
+ 			ast_mutex_lock (&pvt->lock);
+ command_timeout:
+-			if (pvt->at_write_failed)
++			if (pvt->terminate_monitor)
++				goto e_restart;
++			if (monitor_timeout(pvt))
+ 				goto e_cleanup;
+-			if (pvt->at_recovery)
+-			{
+-				ast_log(LOG_ERROR, "[%s] CSQ resync timed out\n", dev);
+-				goto e_cleanup;
+-			}
+-			ecmd = at_queue_head_cmd (pvt);
+-			if(ecmd && ecmd->length > 0)
+-			{
+-				/* The command was never (fully) transmitted. This is a
+-				 * write retry, not a response timeout: do not skip the
+-				 * command or tear the session down for temporary tty
+-				 * back-pressure. at_queue_run keeps ownership and bounds
+-				 * the number of zero-progress attempts. */
+-				if (at_queue_run (pvt))
+-					goto e_cleanup;
+-				ast_mutex_unlock (&pvt->lock);
+-				continue;
+-			}
+-			if(ecmd)
+-			{
+-				/* Do not skip a timed-out CSQ behind another CSQ: its
+-				 * late payload is not a distinctive recovery marker. */
+-				if (ecmd->cmd == CMD_AT_DTMF)
+-				{
+-					ast_log (LOG_WARNING, "[%s] Timed out waiting response to AT^DTMF, skipping with bounded resync\n", dev);
+-					if (at_queue_skip_recover (pvt, RES_PARSE_ERROR, "DTMF timeout"))
+-						goto e_cleanup;
+-					ast_mutex_unlock (&pvt->lock);
+-					continue;
+-				}
+-				if (ecmd->cmd == CMD_AT_CLCC)
+-				{
+-					if (at_queue_recover(pvt))
+-						goto e_cleanup;
+-					ast_mutex_unlock (&pvt->lock);
+-					continue;
+-				}
+-				if (ecmd->cmd == CMD_AT_COPS_INIT || ecmd->cmd == CMD_AT_COPS)
+-				{
+-					ast_log (LOG_WARNING, "[%s] Timed out waiting response to %s, skipping with bounded resync\n", dev, at_cmd2str(ecmd->cmd));
+-					if (at_queue_skip_recover (pvt, RES_PARSE_ERROR, "COPS timeout"))
+-						goto e_cleanup;
+-					ast_mutex_unlock (&pvt->lock);
+-					continue;
+-				}
+-				if (ecmd->cmd == CMD_AT_CCWA_SET || ecmd->cmd == CMD_AT_CCWA_STATUS)
+-				{
+-					ast_log (LOG_WARNING, "[%s] Timed out waiting response to %s, skipping CCWA command to prevent disconnect (bounded resync)\n", dev, at_cmd2str(ecmd->cmd));
+-					if (at_queue_skip_recover (pvt, RES_PARSE_ERROR, "CCWA timeout"))
+-						goto e_cleanup;
+-					ast_mutex_unlock (&pvt->lock);
+-					continue;
+-				}
+-				ast_log (LOG_ERROR, "[%s] timedout while waiting '%s' in response to '%s'\n", dev, at_res2str (ecmd->res), at_cmd2str (ecmd->cmd));
+-				goto e_cleanup;
+-			}
+-			at_enqueue_ping(&pvt->sys_chan);
+ 			ast_mutex_unlock (&pvt->lock);
+ 			continue;
+ 		}
+@@ -1184,7 +1179,7 @@
+ #/* */
+ EXPORT_DECL int pvt_enabled(const struct pvt * pvt)
+ {
+-	return !pvt->terminate_monitor && pvt->current_state == DEV_STATE_STARTED && (pvt->desired_state == pvt->current_state || pvt->restart_time == RESTATE_TIME_CONVENIENT);
++	return !pvt->at_dial_recovery && !pvt->terminate_monitor && pvt->current_state == DEV_STATE_STARTED && (pvt->desired_state == pvt->current_state || pvt->restart_time == RESTATE_TIME_CONVENIENT);
+ }
+ 
+ #/* */
+@@ -1493,7 +1488,7 @@
+ 		state = "Stopped";
+ 	else if(!pvt->connected)
+ 		state = "Not connected";
+-	else if(!pvt->initialized)
++	else if(!pvt->initialized || pvt->at_dial_recovery)
+ 		state = "Not initialized";
+ 	else if(!pvt->gsm_registered)
+ 		state = "GSM not registered";
+--- a/chan_dongle.h
++++ b/chan_dongle.h
+@@ -114,11 +114,13 @@
+ 
+ 	ast_mutex_t		lock;				/*!< pvt lock */
+ 	AST_LIST_HEAD_NOLOCK (, at_queue_task) at_queue;	/*!< queue for commands to modem */
+-	unsigned int		at_recovery;			/*!< 0 normal, 1 awaiting +CSQ, 2 awaiting probe terminal */
++	unsigned int		at_recovery;			/*!< enum at_recovery_phase */
+ 	unsigned int		at_recovery_drop_head;		/*!< discard the head task when the resync boundary closes */
++	unsigned int		at_dial_recovery;		/*!< unconfirmed ATD: no call admission or teardown CHUP */
+ 	struct timespec		at_recovery_deadline;		/*!< monotonic, never renewed by URCs */
+ 	unsigned int		at_write_stalls;		/*!< consecutive zero-progress temporary writes */
+ 	unsigned int		init_clcc_attempts;	/*!< bounded startup reconciliation attempts */
++	unsigned int		init_clcc_invalid;	/*!< malformed startup snapshot must not publish readiness */
+ 	unsigned int		sms_prompt_dirty;	/*!< prompt may survive removal of a failed SMS task */
+ 	unsigned int		at_write_failed;		/*!< fatal/partial write: do not send another command this session */
+ 

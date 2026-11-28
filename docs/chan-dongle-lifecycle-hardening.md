@@ -34,10 +34,24 @@ healthy modem at call release. Manual policy does not power-cycle hardware or
 turn off Asterisk/systemd crash supervision. The existing local Laya IPC trust
 boundary is unchanged.
 
-## Driver protections (16-patch series)
+## Driver protections (17-patch series)
 
 - Skipped DTMF/COPS/CCWA timeouts use the same bounded distinctive CSQ response
   boundary as CLCC; a late terminal reply cannot acknowledge the successor.
+- After an unlocked serial wait, the monitor rechecks the current command or
+  recovery deadline under the device lock. An old wait cannot expire a fresh
+  hangup.
+- An expired outbound dial blocks new calls and freezes the queue. One `CSQ`
+  probe (valid payload plus `OK`) establishes a response boundary; one fresh
+  read-only `CLCC` then checks the radio (five seconds per probe). An empty
+  snapshot with `OK` retires the failed call and discards its queued hangup and
+  setup work without redialing. A nonempty, ambiguous or missing result closes
+  the session without a blind CHUP; the next initialization reconciles calls
+  read-only. Malformed startup CLCC is retried and never grants readiness.
+- For incident capture, Asterisk `core set debug 2` exposes selected AT command
+  and result names, byte counts, deadlines and recovery phases. Recovery outcomes
+  and teardown context are logged at notice/warning levels. The new traces do not
+  dump dial strings, SMS content or raw serial frames.
 - Unsent DTMF is cancelled at call destruction and validated against the original
   ACTIVE owner and radio index at dispatch. In-flight work keeps its boundary.
 - AT command writes use POLLOUT and a monotonic total deadline, checked even during
