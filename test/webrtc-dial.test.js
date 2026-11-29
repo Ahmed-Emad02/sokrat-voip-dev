@@ -253,3 +253,41 @@ test('upgrader normalises legacy spy dialplans before ChanSpy', () => {
     assert.ok(upgrade.includes("ExecIf($[\"${CHANNELS(^PJSIP/${EXTEN:3}-)}\""),
         'upgrader must detect an already-normalised block to stay idempotent');
 });
+
+// In-band ringback: calls from a WebRTC line get 183 + Asterisk's ringing
+// tone, so every installed desktop build hears ringback without an update.
+const { upgradeWebrtcLines, upgradeWebrtcPostSections } = require('../lib/webrtc-dial');
+
+test('new WebRTC lines request in-band ringback', () => {
+    assert.match(buildWebrtcLineBlock({ ext: '205', password: 'x' }), /\nwebrtc = yes\ninband_progress = yes\n/);
+});
+
+test('existing WebRTC lines are upgraded once, unmanaged sections untouched', () => {
+    const legacy = buildWebrtcLineBlock({ ext: '111', password: 'p' }).replace('inband_progress = yes\n', '');
+    const text = `[9999]\ntype = endpoint\nwebrtc = yes\n${legacy}`;
+    const first = upgradeWebrtcLines(text);
+    assert.equal(first.changed, true);
+    assert.equal((first.content.match(/inband_progress = yes/g) || []).length, 1);
+    assert.match(first.content, /; BEGIN WEBRTC EXTENSION 111\n[\s\S]*webrtc = yes\ninband_progress = yes\n/);
+    assert.match(first.content, /^\[9999\]\ntype = endpoint\nwebrtc = yes\n/, 'unmanaged section unchanged');
+    assert.equal(upgradeWebrtcLines(first.content).changed, false, 'idempotent');
+});
+
+test('WebRTC post-config sections get in-band ringback, others do not', () => {
+    const post = '[200](+)\ntransport=transport-wss\nwebrtc=yes\nmedia_encryption=dtls\n\n[300](+)\ncallgroup=1\n\n[400](+)\nwebrtc=yes\ninband_progress=no\n';
+    const up = upgradeWebrtcPostSections(post);
+    assert.equal(up.changed, true);
+    assert.match(up.content, /\[200\]\(\+\)\ntransport=transport-wss\nwebrtc=yes\ninband_progress=yes\nmedia_encryption=dtls/);
+    assert.match(up.content, /\[300\]\(\+\)\ncallgroup=1\n/);
+    assert.doesNotMatch(up.content, /\[300\]\(\+\)\ncallgroup=1\ninband/);
+    assert.match(up.content, /\[400\]\(\+\)\nwebrtc=yes\ninband_progress=no\n/, 'an explicit operator value is kept');
+    assert.equal(upgradeWebrtcPostSections(up.content).changed, false);
+});
+
+test('every WebRTC parameter list requests in-band ringback', () => {
+    const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    assert.equal((read('server.js').match(/'webrtc=yes',\n\s+'inband_progress=yes',/g) || []).length, 2);
+    assert.match(read('routes/crm-integration.js'), /'webrtc=yes',\n\s+'inband_progress=yes',/);
+    assert.match(read('scripts/configure-webrtc-pjsip.sh'), /'webrtc=yes',\n\s+'inband_progress=yes',/);
+    assert.match(read('server.js'), /await syncAllExtensionsAstdb\(\);\n\s+await upgradeWebrtcLineOptions\(\);/);
+});

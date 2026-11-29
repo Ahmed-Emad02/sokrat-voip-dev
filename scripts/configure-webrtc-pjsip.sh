@@ -269,6 +269,7 @@ post_text = post_path.read_text(encoding='utf-8') if post_path.exists() else ''
 required_params = [
     'transport=transport-wss',
     'webrtc=yes',
+    'inband_progress=yes',
     'media_encryption=dtls',
     'dtls_cert_file=/etc/asterisk/keys/asterisk.pem',
     'dtls_private_key=/etc/asterisk/keys/asterisk.key',

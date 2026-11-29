@@ -1799,6 +1799,7 @@ results['pjsip_reload_out'] = (stdout || '') + (stderr || '');
                         const requiredWebrtcParams = [
                             'transport=transport-wss',
                             'webrtc=yes',
+                            'inband_progress=yes',
                             'media_encryption=dtls',
                             'dtls_cert_file=/etc/asterisk/keys/asterisk.pem',
                             'dtls_private_key=/etc/asterisk/keys/asterisk.key',
