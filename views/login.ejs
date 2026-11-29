@@ -536,9 +536,13 @@
                     </div>
 
                     <!-- Submit Button -->
-                    <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex justify-center items-center gap-2 mt-6 cursor-pointer shadow-lg shadow-red-950/30">
+                    <button type="submit" id="loginSubmitBtn" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex justify-center items-center gap-2 mt-6 cursor-pointer shadow-lg shadow-red-950/30">
                         <span><%= isRtl ? 'تسجيل الدخول' : 'Sign In' %></span>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="<%= isRtl ? 'rotate-180' : '' %>">
+                        <svg id="loginSubmitSpinner" class="hidden animate-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
+                            <path d="M22 12a10 10 0 0 1-10 10"></path>
+                        </svg>
+                        <svg id="loginSubmitArrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="<%= isRtl ? 'rotate-180' : '' %>">
                             <polyline points="9 18 15 12 9 6"></polyline>
                         </svg>
                     </button>
@@ -736,12 +740,18 @@
                 var isLight = document.documentElement.classList.contains('light-theme');
                 var themeInput = document.getElementById('loginFormTheme');
                 if (themeInput) themeInput.value = isLight ? 'light' : 'dark';
-                var submitButton = loginForm.querySelector('button[type="submit"]');
+                var submitButton = document.getElementById('loginSubmitBtn');
+                var submitSpinner = document.getElementById('loginSubmitSpinner');
+                var submitArrow = document.getElementById('loginSubmitArrow');
+                var loginSucceeded = false;
                 loginSubmitting = true;
                 if (submitButton) {
                     submitButton.disabled = true;
+                    submitButton.setAttribute('aria-busy', 'true');
                     submitButton.classList.add('opacity-70', 'cursor-wait');
                 }
+                if (submitSpinner) submitSpinner.classList.remove('hidden');
+                if (submitArrow) submitArrow.classList.add('hidden');
                 try {
                     var response = await fetch(loginForm.action, {
                         method: 'POST',
@@ -751,6 +761,7 @@
                     });
                     var finalUrl = new URL(response.url, window.location.href);
                     if (finalUrl.pathname !== '/login') {
+                        loginSucceeded = true;
                         window.location.assign(finalUrl.href);
                         return;
                     }
@@ -761,10 +772,15 @@
                 } catch (_) {
                     showLoginError('');
                 } finally {
-                    loginSubmitting = false;
-                    if (submitButton) {
-                        submitButton.disabled = false;
-                        submitButton.classList.remove('opacity-70', 'cursor-wait');
+                    if (!loginSucceeded) {
+                        loginSubmitting = false;
+                        if (submitButton) {
+                            submitButton.disabled = false;
+                            submitButton.setAttribute('aria-busy', 'false');
+                            submitButton.classList.remove('opacity-70', 'cursor-wait');
+                        }
+                        if (submitSpinner) submitSpinner.classList.add('hidden');
+                        if (submitArrow) submitArrow.classList.remove('hidden');
                     }
                 }
             });

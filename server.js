@@ -23233,104 +23233,6 @@ app.get('/api/config/modem/reports', async (req, res) => {
         res.status(500).json({ success: false, error: error.message });
     }
 });
-// GET /api/config/modem/rtcp - Real-time RTCP audio diagnostics for active calls
-app.get('/api/config/modem/rtcp', async (req, res) => {
-    try {
-        const output = await execFileAsync(ASTERISK_BIN, ['-rx', 'core show channels concise']);
-        const lines = (output || '').split('\n').filter(Boolean);
-        const channels = [];
-
-        const sipStatsMap = {};
-        try {
-            const sipStatsOut = await execFileAsync(ASTERISK_BIN, ['-rx', 'sip show channelstats']);
-            const sipLines = (sipStatsOut || '').split('\n');
-            for (const sLine of sipLines) {
-                const sParts = sLine.trim().split(/\s+/);
-                if (sParts.length >= 7 && sParts[1] && sParts[1].length >= 5) {
-                    const callIdPrefix = sParts[1];
-                    const lostPctMatch = sLine.match(/\(\s*([\d.]+)\s*%\)/);
-                    const lostPct = lostPctMatch ? parseFloat(lostPctMatch[1]) : 0;
-                    const jitterSec = parseFloat(sParts[6]) || 0;
-                    const jitterMs = Math.round(jitterSec * 1000 * 10) / 10;
-                    sipStatsMap[callIdPrefix] = { jitterMs, packetLoss: lostPct };
-                }
-            }
-        } catch (_) {}
-
-        for (const line of lines) {
-            const parts = line.split('!');
-            const chanName = parts[0] || '';
-            const context = parts[1] || '';
-            const exten = parts[2] || '';
-            const state = parts[4] || '';
-            const appName = parts[5] || '';
-            const duration = parts[11] || '0';
-
-            if (!chanName) continue;
-
-            let rxjitter = null;
-            let rxploss = null;
-            let rtt = null;
-            let format = 'slin (8kHz)';
-            const isRtp = chanName.startsWith('SIP/') || chanName.startsWith('PJSIP/');
-
-            try {
-                const chanDetail = await execFileAsync(ASTERISK_BIN, ['-rx', `core show channel ${chanName}`]);
-
-                const fmtMatch = chanDetail.match(/NativeFormats?:\s*\(([^)]+)\)/i) || chanDetail.match(/ReadFormat:\s*([^\r\n]+)/i);
-                if (fmtMatch) format = fmtMatch[1].trim();
-
-                const sipCallIdMatch = chanDetail.match(/SIPCALLID=([^\r\n]+)/i);
-                if (sipCallIdMatch && isRtp) {
-                    const sipCallId = sipCallIdMatch[1].trim();
-                    for (const prefix in sipStatsMap) {
-                        if (sipCallId.startsWith(prefix)) {
-                            rxjitter = sipStatsMap[prefix].jitterMs;
-                            rxploss = sipStatsMap[prefix].packetLoss;
-                            break;
-                        }
-                    }
-                }
-
-                if (rxjitter === null && isRtp) {
-                    let sipDetail = '';
-                    if (chanName.startsWith('SIP/')) {
-                        try { sipDetail = await execFileAsync(ASTERISK_BIN, ['-rx', `sip show channel ${chanName}`]); } catch (_) {}
-                    }
-                    const combined = chanDetail + '\n' + sipDetail;
-                    const jitterMatch = combined.match(/(?:Rx\s*Jitter|rxjitter|Jitter|Jitter\s*Count)\s*[:=]\s*([\d.]+)/i);
-                    if (jitterMatch) rxjitter = Math.round(parseFloat(jitterMatch[1]) * 100) / 100;
-                    const lossMatch = combined.match(/(?:Rx\s*Packet\s*Loss|Packet\s*Loss|Lost\s*Packets|Lost|rxploss)\s*[:=]\s*([\d.]+)/i);
-                    if (lossMatch) rxploss = Math.round(parseFloat(lossMatch[1]) * 100) / 100;
-                    const rttMatch = combined.match(/(?:RTT|Round\s*Trip|rtt)\s*[:=]\s*([\d.]+)/i);
-                    if (rttMatch) rtt = Math.round(parseFloat(rttMatch[1]) * 100) / 100;
-                }
-            } catch (_) {}
-
-            const ext = getExtensionFromChannel(chanName) || exten || chanName;
-            channels.push({
-                channel: chanName,
-                extension: ext,
-                isRtp: isRtp,
-                state: state === 'Up' ? 'In Call' : (state || 'Ringing'),
-                duration: duration + 's',
-                format: format,
-                jitterMs: rxjitter !== null && !isNaN(rxjitter) ? rxjitter : null,
-                packetLoss: rxploss !== null && !isNaN(rxploss) ? rxploss : null,
-                rttMs: rtt !== null && !isNaN(rtt) ? rtt : null
-            });
-        }
-
-        res.json({
-            success: true,
-            activeCount: channels.length,
-            channels: channels
-        });
-    } catch (error) {
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
-
 // GET /api/config/audio-globals - Universal VAD/RNNoise tuning and cellular DSP controls
 app.get('/api/config/audio-globals', async (req, res) => {
     try {
@@ -23862,7 +23764,7 @@ app.get('/api/config/moh', requireAuth, async (req, res) => {
                         const stat = fs.statSync(fullPath);
                         if (stat.isFile()) {
                             const ext = path.extname(file).toLowerCase();
-                            const validExts = ['.wav', '.mp3', '.gsm', '.ogg', '.sln', '.alaw', '.ulaw'];
+                            const validExts = ['.wav', '.mp3', '.gsm', '.ogg', '.sln', '.alaw', '.ulaw', '.mpeg', '.mpg'];
                             if (validExts.includes(ext) || ext === '') {
                                 const durSec = getAudioDurationSeconds(fullPath);
                                 filesList.push({

@@ -4,7 +4,7 @@ var isRtl = (typeof isRtl !== 'undefined') ? isRtl : (activeLang === 'ar');
 var canManageGroupAdmin = (typeof isSuperAdmin !== 'undefined' && isSuperAdmin) || (typeof currentUser !== 'undefined' && currentUser && (currentUser.isRoot || currentUser.group_name === 'super admins'));
 
 function isTabAllowed(tabName) {
-    if (tabName === 'stt' || tabName === 'audioprocessing') return true;
+    if (tabName === 'audioprocessing') return true;
     if (typeof allowedTabs === 'undefined') return true;
     if (!Array.isArray(allowedTabs)) return true;
     if (tabName === 'callcodes') return allowedTabs.includes('config') || allowedTabs.includes('config-extensions') || allowedTabs.includes('extensions') || allowedTabs.includes('callcodes');
@@ -1020,17 +1020,6 @@ function isTabAllowed(tabName) {
                     <span class="subsidebar-text truncate"><%= isRtl ? 'التسجيلات الصوتية' : 'System Recordings' %></span>
                 </button>
                 <% } %>
-                <!-- 12. speech-to-text (STT) -->
-                <% if (isTabAllowed('stt')) { %>
-                <button onclick="switchTab('stt')" id="tab-btn-stt" title="<%= isRtl ? 'تحويل الصوت إلى نص (STT)' : 'Speech-to-Text (STT)' %>" class="config-tab-btn config-tab-inactive flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-bold transition-all">
-                    <svg class="w-4 h-4 shrink-0 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
-                    <span class="subsidebar-text truncate"><%= isRtl ? 'تحويل الصوت (STT)' : 'Speech-to-Text (STT)' %></span>
-                    <span class="ms-auto text-[9px] font-mono px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">Offline</span>
-                </button>
-                <% } %>
-
-
-
                 <!-- 13. announcements -->
                 <% if (isTabAllowed('announcements')) { %>
                 <button onclick="switchTab('announcements')" id="tab-btn-announcements" title="<%= isRtl ? 'الإعلانات' : 'Announcements' %>" class="config-tab-btn config-tab-inactive flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-bold transition-all">
@@ -1038,16 +1027,6 @@ function isTabAllowed(tabName) {
                         <path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.684A1.76 1.76 0 013 12V8a1.76 1.76 0 012.436-1.684l3.181-1.363A1.76 1.76 0 0111 6.592v10.816a1.76 1.76 0 01-2.383 1.644l-3.181-1.368z" />
                     </svg>
                     <span class="subsidebar-text truncate"><%= isRtl ? 'الإعلانات' : 'Announcements' %></span>
-                </button>
-                <% } %>
-
-                <!-- 14. modem conf -->
-                <% if (isTabAllowed('modem')) { %>
-                <button onclick="switchTab('modem')" id="tab-btn-modem" title="<%= isRtl ? 'إعدادات المودم' : 'Modem Conf' %>" class="config-tab-btn config-tab-inactive flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-bold transition-all">
-                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                    </svg>
-                    <span class="subsidebar-text truncate"><%= isRtl ? 'إعدادات المودم' : 'Modem Conf' %></span>
                 </button>
                 <% } %>
 
@@ -1212,12 +1191,6 @@ function isTabAllowed(tabName) {
                         <span><%= isRtl ? 'التسجيلات' : 'Recordings' %></span>
                     </button>
                     <% } %>
-                    <% if (isTabAllowed('stt')) { %>
-                    <button type="button" onclick="switchTab('stt')" data-tab-target="stt" title="<%= isRtl ? 'تحويل الصوت إلى نص (STT)' : 'Speech-to-Text (STT)' %>" class="config-top-pill config-tab-btn config-tab-btn-stt config-tab-inactive">
-                        <svg class="w-3.5 h-3.5 shrink-0 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
-                        <span><%= isRtl ? 'تحويل الصوت (STT)' : 'Speech-to-Text' %></span>
-                    </button>
-                    <% } %>
 
 
                     <% if (isTabAllowed('announcements')) { %>
@@ -1227,12 +1200,6 @@ function isTabAllowed(tabName) {
                     </button>
                     <% } %>
 
-                    <% if (isTabAllowed('modem')) { %>
-                    <button type="button" onclick="switchTab('modem')" data-tab-target="modem" title="<%= isRtl ? 'إعدادات المودم والصوت' : 'Modem Conf' %>" class="config-top-pill config-tab-btn config-tab-btn-modem config-tab-inactive">
-                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-                        <span><%= isRtl ? 'إعدادات المودم' : 'Modem Conf' %></span>
-                    </button>
-                    <% } %>
 
                     <% if (isTabAllowed('audioprocessing')) { %>
                     <button type="button" onclick="switchTab('audioprocessing')" data-tab-target="audioprocessing" title="<%= isRtl ? 'معالجة الصوت وفلاتر المقسم (DSP)' : 'Audio Processing & DSP' %>" class="config-top-pill config-tab-btn config-tab-btn-audioprocessing config-tab-inactive">
@@ -1572,150 +1539,6 @@ function isTabAllowed(tabName) {
 
 
         <!-- 12. SPEECH-TO-TEXT (STT) TAB SECTION -->
-        <% if (isTabAllowed('stt')) { %>
-        <div id="section-stt" class="tab-section hidden space-y-6">
-            <div class="config-card overflow-hidden">
-                <div class="p-5 sm:p-6 border-b border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div class="flex items-start gap-3 min-w-0">
-                        <div class="w-11 h-11 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
-                        </div>
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="text-lg font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'التفريغ الصوتي بالذكاء الاصطناعي (STT)' : 'Cloud Speech-to-Text (STT)' %></h2>
-                                <span id="sttOverviewStatusBadge" class="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">Cloud AI</span>
-                            </div>
-                            <p class="text-[11px] text-[var(--text-muted)] mt-1"><%= isRtl ? 'تفريغ المكالمات والبريد الصوتي عبر ElevenLabs Scribe v3 (العربية/العامية المصرية مع تبديل اللغة الإنجليزية).' : 'Call and voicemail transcription via ElevenLabs Scribe v3 (Arabic/Egyptian with English code-switching).' %></p>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-2 self-start sm:self-auto shrink-0 flex-wrap">
-                        <% if (typeof isRoot !== 'undefined' && isRoot) { %>
-                        <a href="/quality?lang=<%= currentLang %>" class="config-action-btn config-action-btn--secondary no-underline">
-                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
-                            <span><%= isRtl ? 'فتح المراجعة الصوتية' : 'Open Voice Review' %></span>
-                        </a>
-                        <% } %>
-                        <button type="button" onclick="scanAndTranscribeQueue()" class="config-action-btn config-action-btn--secondary">
-                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                            <span><%= isRtl ? 'فحص السجلات غير المفرغة' : 'Scan & Queue Audio' %></span>
-                        </button>
-                        <button type="button" onclick="openSttApiKeyModal()" class="config-action-btn config-action-btn--primary">
-                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-                            <span><%= isRtl ? 'إعداد محرك التفريغ' : 'Configure STT Engine' %></span>
-                        </button>
-                    </div>
-                </div>
-                <div class="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[var(--bg-primary)]/30">
-                    <div class="flex items-center gap-3 p-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)]">
-                        <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-xs">AI</div>
-                        <div class="min-w-0">
-                            <span class="text-[10px] uppercase font-bold text-[var(--text-muted)] block"><%= isRtl ? 'المزود والنموذج' : 'Active Provider & Model' %></span>
-                            <span id="sttOverviewProvider" class="text-xs font-mono font-bold text-white truncate block">MUNSIT (Egyptian Arabic AI)</span>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-3 p-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)]">
-                        <div class="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold text-xs">AR</div>
-                        <div class="min-w-0">
-                            <span class="text-[10px] uppercase font-bold text-[var(--text-muted)] block"><%= isRtl ? 'اللغة واللهجة' : 'Language & Dialect' %></span>
-                            <span id="sttOverviewLanguage" class="text-xs font-bold text-white truncate block"><%= isRtl ? 'العامية المصرية (Auto)' : 'Egyptian Arabic (Auto)' %></span>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-3 p-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-card)]">
-                        <div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold text-xs">AUTO</div>
-                        <div class="min-w-0">
-                            <span class="text-[10px] uppercase font-bold text-[var(--text-muted)] block"><%= isRtl ? 'التفريغ التلقائي' : 'Auto-Transcription' %></span>
-                            <span id="sttOverviewTriggers" class="text-xs font-bold text-white truncate block"><%= isRtl ? 'مفعل للمكالمات والبريد الصوتي' : 'Calls & Voicemails Active' %></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="config-card p-5 sm:p-6 space-y-4">
-                <div class="flex items-center justify-between border-b border-[var(--border-primary)] pb-3">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></div>
-                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-[var(--text-primary)]"><%= isRtl ? 'محرك المعالجة السحابي والأمان' : 'Cloud AI Architecture & Telephony Safety' %></h3>
-                    </div>
-                    <span class="text-[10px] font-mono font-bold text-emerald-400 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">Cloud API</span>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                    <div class="p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]">
-                        <span class="text-[10px] text-[var(--text-muted)] font-bold uppercase block mb-1"><%= isRtl ? 'محرك المعالجة' : 'Inference Engine' %></span>
-                        <span class="font-bold font-mono text-[var(--text-primary)]">ElevenLabs Scribe v3</span>
-                    </div>
-                    <div class="p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]">
-                        <span class="text-[10px] text-[var(--text-muted)] font-bold uppercase block mb-1"><%= isRtl ? 'دعم اللهجة المصرية' : 'Dialect Support' %></span>
-                        <span class="font-bold font-mono text-[var(--text-primary)]">Arabic + English code-switching</span>
-                    </div>
-                    <div class="p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]">
-                        <span class="text-[10px] text-[var(--text-muted)] font-bold uppercase block mb-1"><%= isRtl ? 'أولوية الطابور' : 'Queue Strategy' %></span>
-                        <span class="font-bold text-emerald-400"><%= isRtl ? 'البريد الصوتي أولاً' : 'Voicemail First' %></span>
-                    </div>
-                    <div class="p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)]">
-                        <span class="text-[10px] text-[var(--text-muted)] font-bold uppercase block mb-1"><%= isRtl ? 'أولوية المكالمات النشطة' : 'Live Call Priority' %></span>
-                        <span class="font-bold text-blue-400"><%= isRtl ? 'المكالمات النشطة أولاً' : 'Active Calls First' %></span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="config-card p-5 sm:p-6 space-y-4">
-                <div class="flex items-center justify-between border-b border-[var(--border-primary)] pb-3">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
-                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                        </div>
-                        <div>
-                            <h3 class="text-xs font-extrabold uppercase tracking-wider text-[var(--text-primary)]"><%= isRtl ? 'تفريغ فوري عند الطلب (On-Demand Transcription)' : 'On-Demand Instant Transcription' %></h3>
-                            <p class="text-[11px] text-[var(--text-muted)] mt-0.5"><%= isRtl ? 'قم بإدخال معرّف المكالمة (Call Unique ID) لتفريغها فوراً عند الحاجة دون استهلاك تلقائي للرصيد.' : 'Transcribe any specific call immediately on-demand by Unique ID without auto-consuming credits.' %></p>
-                        </div>
-                    </div>
-                </div>
-                <div class="flex flex-col sm:flex-row items-center gap-3">
-                    <input type="text" id="onDemandUniqueIdInput" name="onDemandUniqueIdInput" placeholder="e.g. 1792050878.372" class="config-input text-xs py-2 px-3 flex-1 w-full font-mono" aria-label="Call Unique ID">
-                    <button type="button" onclick="transcribeCallOnDemand()" id="onDemandTranscribeBtn" class="config-btn-primary px-4 py-2 flex items-center gap-2 text-xs font-bold rounded-xl cursor-pointer shadow-sm shrink-0 w-full sm:w-auto justify-center">
-                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
-                        <span><%= isRtl ? 'تفريغ المكالمة الآن' : 'Transcribe Call Now' %></span>
-                    </button>
-                </div>
-            </div>
-
-            <div class="config-card overflow-hidden">
-                <div class="p-5 sm:p-6 border-b border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'أحدث التسجيلات المفرغة' : 'Recent Transcriptions' %></h3>
-                            <span id="sttRecentCountBadge" class="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">Live Queue</span>
-                        </div>
-                        <p class="text-[11px] text-[var(--text-muted)] mt-1"><%= isRtl ? 'أحدث المكالمات المفرغة سحابياً. تظهر نصوص البريد الصوتي في صفحة المراجعة الصوتية.' : 'Recent calls transcribed by the cloud provider. Voicemail transcripts appear in Voice Review.' %></p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <input type="text" id="sttTranscriptSearchInput" name="sttTranscriptSearchInput" oninput="filterRecentTranscripts()" placeholder="<%= isRtl ? 'بحث في النص...' : 'Search transcripts...' %>" class="config-input text-xs py-1.5 px-3 w-48 font-normal" aria-label="Search transcripts">
-                        <button type="button" onclick="loadRecentTranscripts()" class="config-action-btn config-action-btn--secondary">
-                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                            <span><%= isRtl ? 'تحديث' : 'Refresh' %></span>
-                        </button>
-                    </div>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-[var(--bg-card)] border-b border-[var(--border-primary)] text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-                                <th class="py-3 px-4 w-40"><%= isRtl ? 'الوقت / التاريخ' : 'Date / Time' %></th>
-                                <th class="py-3 px-4 w-32"><%= isRtl ? 'المتصل -> المستقبل' : 'Src -> Dst' %></th>
-                                <th class="py-3 px-4 w-24 text-center"><%= isRtl ? 'المدة' : 'Duration' %></th>
-                                <th class="py-3 px-4 w-28 text-center"><%= isRtl ? 'حالة التفريغ' : 'Status' %></th>
-                                <th class="py-3 px-4"><%= isRtl ? 'نص المكالمة' : 'Transcript' %></th>
-                            </tr>
-                        </thead>
-                        <tbody id="sttRecentTableBody" class="divide-y divide-[var(--border-primary)] text-xs font-medium text-[var(--text-primary)]">
-                            <tr><td colspan="5" class="py-8 text-center text-[var(--text-muted)]"><%= isRtl ? 'جارٍ تحميل السجلات...' : 'Loading recent transcripts...' %></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        <% } %>
-
         <!-- TAB 4: TRUNKS MANAGEMENT -->
         <% if (isTabAllowed('trunks')) { %>
         <div id="section-trunks" class="tab-section hidden">
@@ -2327,7 +2150,7 @@ function isTabAllowed(tabName) {
                     </div>
                     <div class="flex flex-col justify-end">
                         <form id="mohUploadForm" onsubmit="uploadMohAudio(event)" class="flex items-center gap-2">
-                            <input type="file" id="mohAudioFile" accept=".wav,.mp3,.gsm,.ogg" class="hidden" onchange="updateMohFileLabel()">
+                            <input type="file" id="mohAudioFile" accept=".wav,.mp3,.gsm,.ogg,.mpeg,.mpg" class="hidden" onchange="updateMohFileLabel()">
                             <button type="button" onclick="document.getElementById('mohAudioFile').click()" class="config-btn-secondary px-3 py-2 text-xs flex-1 truncate font-mono">
                                 <span id="mohFileLabel"><%= isRtl ? 'اختر ملف صوتی...' : 'Choose audio file...' %></span>
                             </button>
@@ -2356,173 +2179,6 @@ function isTabAllowed(tabName) {
                         </tbody>
                     </table>
                 </div>
-            </div>
-        </div>
-        <% } %>
-
-        <!-- 14. MODEM CONF TAB SECTION -->
-        <% if (isTabAllowed('modem')) { %>
-        <div id="section-modem" class="tab-section hidden space-y-6">
-            <div class="config-card overflow-hidden">
-                <div class="p-5 sm:p-6 border-b border-[var(--border-primary)]">
-                    <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-                        <div class="flex items-start gap-3 min-w-0">
-                            <div class="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                                </svg>
-                            </div>
-                            <div class="min-w-0">
-                                <h2 class="text-lg font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'إعدادات مودم GSM' : 'GSM Modem Configuration' %></h2>
-                            </div>
-                        </div>
-                        <button type="button" onclick="saveAllDongleGains()" class="config-action-btn config-action-btn--primary self-start lg:self-auto">
-                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-                            <span><%= isRtl ? 'حفظ جميع التغييرات' : 'Save All Changes' %></span>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="p-4 sm:px-6 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]/25">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                            <span class="text-xs font-bold text-[var(--text-primary)] block"><%= isRtl ? 'إدارة فتحات المودم' : 'Dongle Slot Management' %></span>
-                            <span class="text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'إدارة الفتحات الفارغة غير المخصصة فقط، دون تعيين مودم أو إعادة تحميل أو إعادة ضبط.' : 'Manage empty, unassigned slots only, without modem assignment, reloads or resets.' %></span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <% if (typeof currentUser !== 'undefined' && currentUser === 'root') { %>
-                                <button type="button" onclick="openAddDongleSlotModal()" class="config-action-btn config-action-btn--positive">
-                                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
-                                    <span><%= isRtl ? 'إضافة فتحة فارغة' : 'Add empty slot' %></span>
-                                </button>
-                                <button type="button" onclick="openRemoveDongleSlotModal()" class="config-action-btn config-action-btn--danger">
-                                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" /></svg>
-                                    <span><%= isRtl ? 'إزالة فتحة' : 'Remove Slot' %></span>
-                                </button>
-                            <% } %>
-                            <button type="button" onclick="resetAllDongleGains()" class="config-action-btn config-action-btn--danger">
-                                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                                <span><%= isRtl ? 'إعادة ضبط الكسب' : 'Reset Gains' %></span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="p-5 sm:p-6">
-                    <div class="flex items-center justify-between gap-3 mb-4">
-                        <div>
-                            <h3 class="text-sm font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'مستويات الكسب لكل جهاز' : 'Per-Device Gain Controls' %></h3>
-                            <p class="text-[11px] text-[var(--text-muted)] mt-0.5"><%= isRtl ? 'Rx للصوت الوارد، وTx للصوت المرسل.' : 'Rx controls incoming audio; Tx controls transmitted audio.' %></p>
-                        </div>
-                        <span id="modemDongleCount" class="px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border-primary)]">0 <%= isRtl ? 'أجهزة' : 'devices' %></span>
-                    </div>
-                    <div id="modemDonglesGrid" class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                        <!-- Rendered dynamically by fetchModemConfig() -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- Universal Voice Processing (RNNoise / VAD) — system-wide defaults, applied per-extension -->
-            <div class="config-card overflow-hidden">
-                <div class="p-5 sm:p-6 border-b border-[var(--border-primary)] flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div class="flex items-start gap-3 min-w-0">
-                        <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
-                        </div>
-                        <div class="min-w-0">
-                            <h2 class="text-lg font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'معالجة الصوت الشاملة (AI RNNoise & VAD)' : 'Universal Voice Processing (AI RNNoise & VAD)' %></h2>
-                            <p class="text-[11px] text-[var(--text-muted)] mt-1"><%= isRtl ? 'إعدادات عامة لحساسية كشف الكلام ومدة الاحتفاظ بالصوت تُطبق على جميع التحويلات. لا يزال تفعيل العزل واتجاهه يُدار لكل تحويلة من إعدادات المقسم.' : 'System-wide speech detection sensitivity and hold time applied to every extension. Enabling suppression and its direction remain per-extension in PBX Config.' %></p>
-                        </div>
-                    </div>
-                    <button type="button" onclick="saveAudioGlobals()" class="config-action-btn config-action-btn--primary self-start sm:self-auto shrink-0">
-                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-                        <span><%= isRtl ? 'حفظ الإعدادات العامة' : 'Save Universal Settings' %></span>
-                    </button>
-                </div>
-                <div class="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                        <label for="globalVadThreshold" class="text-[11px] font-bold text-[var(--text-secondary)] uppercase block mb-1.5 tracking-wider"><%= isRtl ? 'حساسية كشف الكلام (Threshold)' : 'Speech Detection Threshold' %></label>
-                        <select id="globalVadThreshold" class="config-input w-full text-xs font-semibold">
-                            <option value="0.05">0.05 (<%= isRtl ? 'أقصى حساسية - يلتقط همساً خافتاً' : 'Maximum sensitivity - catches faint whispers' %>)</option>
-                            <option value="0.10">0.10 (<%= isRtl ? 'حساسية عالية / صوت خافت' : 'High Sensitivity / Soft Voice' %>)</option>
-                            <option value="0.15">0.15 (<%= isRtl ? 'حساسية مرتفعة' : 'Elevated Sensitivity' %>)</option>
-                            <option value="0.20"><%= isRtl ? '0.20 (متوازن - افتراضي موصى به)' : '0.20 (Balanced - Recommended Default)' %></option>
-                            <option value="0.30">0.30 (<%= isRtl ? 'متوسط / بيئة هادئة نسبياً' : 'Moderate / Fairly Quiet Environment' %>)</option>
-                            <option value="0.45">0.45 (<%= isRtl ? 'صارم - ضوضاء خلفية عالية فقط' : 'Strict - Only Strong Speech' %>)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="globalVadHangover" class="text-[11px] font-bold text-[var(--text-secondary)] uppercase block mb-1.5 tracking-wider"><%= isRtl ? 'مهلة الاحتفاظ بالصوت (Hangover)' : 'Hangover Hold Time' %></label>
-                        <select id="globalVadHangover" class="config-input w-full text-xs font-semibold">
-                            <option value="100">100 ms (<%= isRtl ? 'قصائر جداً - كتم فوري بين الكلمات' : 'Very short - instant gating between words' %>)</option>
-                            <option value="150">150 ms (<%= isRtl ? 'سريع' : 'Quick' %>)</option>
-                            <option value="250"><%= isRtl ? '250 ms (طبيعي - افتراضي)' : '250 ms (Natural - Default)' %></option>
-                            <option value="350">350 ms (<%= isRtl ? 'ناعم' : 'Soft Hold' %>)</option>
-                            <option value="500">500 ms (<%= isRtl ? 'طويل - يحافظ على سلاسة الكلام' : 'Long - smooths speech pauses' %>)</option>
-                            <option value="750">750 ms (<%= isRtl ? 'الأطول - أقل كتم ممكن' : 'Longest - minimal muting' %>)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="globalVadDbThreshold" class="text-[11px] font-bold text-[var(--text-secondary)] uppercase block mb-1.5 tracking-wider"><%= isRtl ? 'عتبة كتم الديسيبل العامة (dB Cutoff)' : 'Universal dBFS Gate Cutoff' %></label>
-                        <select id="globalVadDbThreshold" class="config-input w-full text-xs font-semibold">
-                            <option value="-90" selected><%= isRtl ? 'تلقائي / عصبي فقط (Auto / Neural Only)' : 'Auto / Neural Only (Default -90 dBFS)' %></option>
-                            <option value="-55">-55 dBFS (<%= isRtl ? 'هادئ جداً' : 'Very Soft Noise' %>)</option>
-                            <option value="-50">-50 dBFS (<%= isRtl ? 'خافت / متوازن' : 'Soft / Balanced' %>)</option>
-                            <option value="-45">-45 dBFS (<%= isRtl ? 'متوسط / مكتب هادئ' : 'Moderate / Quiet Office' %>)</option>
-                            <option value="-42">-42 dBFS (<%= isRtl ? 'عالي / مكتب نشط' : 'High / Busy Office' %>)</option>
-                            <option value="-38">-38 dBFS (<%= isRtl ? 'صارم / ضوضاء قوية' : 'Strict / Heavy Noise' %>)</option>
-                            <option value="-35">-35 dBFS (<%= isRtl ? 'عدواني / ضوضاء شديدة' : 'Aggressive / Loud Noise' %>)</option>
-                            <option value="-30">-30 dBFS (<%= isRtl ? 'أقصى كتم / أصوات عالية' : 'Maximum / Extreme Noise' %>)</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-            <!-- RTCP Real-Time Audio Diagnostics Panel -->
-            <div class="config-card overflow-hidden">
-                <div class="p-5 sm:p-6 border-b border-[var(--border-primary)]">
-                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div class="flex items-start gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
-                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
-                                </svg>
-                            </div>
-                            <div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <h3 class="text-sm font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'تشخيص الصوت المباشر' : 'RTCP Audio Diagnostics' %></h3>
-                                    <span id="rtcpActiveBadge" class="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">0 Active Streams</span>
-                                </div>
-                                <p class="text-xs text-[var(--text-muted)] mt-1"><%= isRtl ? 'مراقبة جودة الصوت وفقدان الحزم وزمن الاستجابة للتدفقات النشطة.' : 'Monitor audio quality, packet loss, latency, and codecs for active channels.' %></p>
-                            </div>
-                        </div>
-                        <button type="button" onclick="fetchRtcpDiagnostics()" class="config-action-btn self-start">
-                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                            <span><%= isRtl ? 'تحديث المقاييس' : 'Refresh Metrics' %></span>
-                        </button>
-                    </div>
-                </div>
-                <div id="rtcpDiagnosticsContainer" class="p-5 sm:p-6">
-                    <!-- Rendered dynamically by fetchRtcpDiagnostics() -->
-                </div>
-            </div>
-
-            <!-- Dongle & SIM State Duration Analytics Notice -->
-            <div class="p-6 rounded-2xl border border-blue-500/20 bg-blue-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="flex items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h4 class="text-sm font-bold text-[var(--text-primary)]"><%= isRtl ? 'تحليلات مدة حالات المودم والشرائح انتقلت إلى صفحة GSM Dongles' : 'Dongle & SIM State Duration Analytics Relocated' %></h4>
-                        <p class="text-xs text-[var(--text-muted)] mt-0.5"><%= isRtl ? 'تمت ترقية وتطوير لوحة تقارير مدة حالات المودم والشرائح وتضمينها بالكامل مع تفريغ المكالمات الواردة والصادرة في أسفل صفحة شرائح الاتصال.' : 'The duration analytics dashboard has been redesigned with incoming/outgoing call branching and relocated to the bottom of the GSM Dongles page.' %></p>
-                    </div>
-                </div>
-                <a href="/gsm-dongles#dongle-duration-stats-section" class="config-action-btn config-action-btn--primary px-4 py-2 text-xs flex items-center gap-1.5 self-start sm:self-auto shrink-0">
-                    <span><%= isRtl ? 'فتح تقارير GSM Dongles' : 'Open GSM Analytics' %></span>
-                    <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-                </a>
             </div>
         </div>
         <% } %>
@@ -5496,64 +5152,6 @@ function isTabAllowed(tabName) {
             </form>
     </div>
     </div>
-
-    <% if (typeof currentUser !== 'undefined' && currentUser === 'root') { %>
-    <!-- MODAL: ADD DONGLE SLOT (ROOT USER ONLY) -->
-    <div id="addDongleSlotModal" data-current-user="<%= currentUser %>" class="fixed inset-0 bg-black/75 backdrop-blur-md z-[99999] flex items-center justify-center hidden p-4 sm:p-6">
-        <div class="bg-[var(--bg-secondary)] rounded-2xl border border-[var(--border-primary)] max-w-md w-full flex flex-col text-[var(--text-primary)] overflow-hidden">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]/40 shrink-0">
-                <h3 class="text-base font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'إضافة فتحة فارغة' : 'Add Empty Slot' %></h3>
-                <button type="button" onclick="closeModal('addDongleSlotModal')" class="w-8 h-8 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer">✕</button>
-            </div>
-            <form onsubmit="saveNewDongleSlot(event)" class="p-6 space-y-4">
-                <div>
-                    <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="newSlotCount"><%= isRtl ? 'عدد الفتحات الفارغة *' : 'Empty Slots to Add *' %></label>
-                    <input type="number" id="newSlotCount" value="1" min="1" max="32" step="1" required oninput="updateDongleSlotPreview()" class="config-input w-full font-mono text-xs font-bold text-emerald-400">
-                </div>
-                <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] leading-relaxed text-[var(--text-primary)]">
-                    <%= isRtl
-                        ? 'تُنشأ فتحات فارغة غير مخصصة فقط بأسماء يحددها الخادم. لن يتم تعيين أي مودم أو فحص الأجهزة أو إعادة تحميل الخدمات أو إعادة ضبطها.'
-                        : 'Creates only empty, unassigned slots with server-allocated names. No modem assignment, hardware probing, service reloads or resets.' %>
-                </div>
-                <div class="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs font-mono text-emerald-400">
-                    <span class="block text-[10px] text-[var(--text-muted)] uppercase mb-0.5"><%= isRtl ? 'تخصيص أسماء الفتحات' : 'Slot Name Allocation' %>:</span>
-                    <span id="newSlotPreviewText" class="font-bold"></span>
-                </div>
-                <p id="newSlotResultText" role="status" class="text-xs break-words text-[var(--text-secondary)]"></p>
-                <div class="flex justify-end gap-3 pt-4 border-t border-[var(--border-primary)]">
-                    <button type="button" onclick="closeModal('addDongleSlotModal')" class="config-btn-secondary px-4 py-2 text-xs"><%= isRtl ? 'إلغاء' : 'Cancel' %></button>
-                    <button type="submit" id="createDongleSlotsButton" class="config-btn-primary px-5 py-2 text-xs font-bold"><%= isRtl ? 'إنشاء فتحة فارغة' : 'Create empty slot(s)' %></button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- MODAL: REMOVE DONGLE SLOT (ROOT USER ONLY) -->
-    <div id="removeDongleSlotModal" class="fixed inset-0 bg-black/75 backdrop-blur-md z-[99999] flex items-center justify-center hidden p-4 sm:p-6">
-        <div class="bg-[var(--bg-secondary)] rounded-2xl border border-[var(--border-primary)] max-w-md w-full flex flex-col text-[var(--text-primary)] overflow-hidden">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]/40 shrink-0">
-                <h3 class="text-base font-extrabold text-[var(--text-primary)]"><%= isRtl ? 'إزالة فتحات فارغة غير مخصصة' : 'Remove Empty, Unassigned Slots' %></h3>
-                <button type="button" onclick="closeModal('removeDongleSlotModal')" class="w-8 h-8 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer">✕</button>
-            </div>
-            <form onsubmit="executeRemoveDongleSlot(event)" class="p-6 space-y-4">
-                <div>
-                    <span class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1"><%= isRtl ? 'اختر الفتحات الفارغة لإزالتها؛ الفتحات المخصصة غير متاحة' : 'Select empty slots to remove; assigned slots are disabled' %></span>
-                    <div id="removeSlotChecklist" class="space-y-1.5 max-h-40 overflow-y-auto p-2.5 bg-[var(--bg-card)] rounded-lg border border-[var(--border-primary)] font-mono text-xs custom-scrollbar">
-                        <!-- Populated dynamically -->
-                    </div>
-                </div>
-                <p class="text-xs text-amber-400 font-semibold leading-relaxed">
-                    <%= isRtl ? 'تُزال فقط الفتحات الفارغة غير المخصصة التي تختارها بالاسم. لن يتم تعيين أي مودم أو إعادة تحميل الخدمات أو إعادة ضبطها.' : 'Only the empty, unassigned slots you select by name will be removed. No modem assignment, service reloads or resets.' %>
-                </p>
-                <p id="removeSlotResultText" role="status" class="text-xs break-words text-[var(--text-secondary)]"></p>
-                <div class="flex justify-end gap-3 pt-4 border-t border-[var(--border-primary)]">
-                    <button type="button" onclick="closeModal('removeDongleSlotModal')" class="config-btn-secondary px-4 py-2 text-xs"><%= isRtl ? 'إلغاء' : 'Cancel' %></button>
-                    <button type="submit" id="removeDongleSlotsButton" class="config-btn-primary px-5 py-2 text-xs font-bold bg-red-600 hover:bg-red-700"><%= isRtl ? 'تأكيد الحذف' : 'Confirm Delete' %></button>
-                </div>
-            </form>
-        </div>
-    </div>
-    <% } %>
 
     <!-- MODAL: CONNECT NEW PBX (1-CLICK SSH BOOTSTRAP) -->
     <div id="connectPbxModal" class="fixed inset-0 bg-black/75 backdrop-blur-md z-[99999] flex items-center justify-center hidden p-4 sm:p-6">
