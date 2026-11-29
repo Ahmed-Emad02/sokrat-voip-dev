@@ -972,21 +972,6 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                     </button>
                 </div>
-                <% if (typeof federationEnabled !== 'undefined' && federationEnabled) { %>
-                <div class="inline-flex items-center flex-wrap max-w-full p-1 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)] gap-1">
-                    <button type="button" id="btn-node-all" onclick="filterOperatorByNode('all')" class="op-node-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold transition bg-amber-500/20 text-amber-300 border border-amber-500/40 cursor-pointer">
-                        <span><%= isRtl ? 'جميع السيرفرات' : 'All Nodes' %></span>
-                    </button>
-                    <button type="button" id="btn-node-local" onclick="filterOperatorByNode('<%= (typeof federationSettings !== 'undefined' && federationSettings.local_site_code) ? federationSettings.local_site_code : '10' %>')" class="op-node-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold transition text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
-                        <span><%= (typeof federationSettings !== 'undefined' && federationSettings.local_node_name) ? federationSettings.local_node_name : 'Main PBX' %> (#<%= (typeof federationSettings !== 'undefined' && federationSettings.local_site_code) ? federationSettings.local_site_code : '10' %>)</span>
-                    </button>
-                    <% federationPeers.forEach(function(p) { %>
-                    <button type="button" id="btn-node-<%= p.site_code %>" onclick="filterOperatorByNode('<%= p.site_code %>')" class="op-node-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold transition text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
-                        <span><%= p.node_name || 'Site ' + p.site_code %> (#<%= p.site_code %>)</span>
-                    </button>
-                    <% }) %>
-                </div>
-                <% } %>
                 <button type="button" onclick="openCallActionsGuide()" class="shrink-0 w-8 h-8 rounded-xl cursor-pointer flex items-center justify-center transition bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]" title="<%= isRtl ? 'دليل إجراءات المكالمة' : 'Call actions guide' %>" aria-label="<%= isRtl ? 'دليل إجراءات المكالمة' : 'Call actions guide' %>">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M9.1 9a3 3 0 015.8 1c0 2-3 2.5-3 4"></path><path stroke-linecap="round" stroke-linejoin="round" d="M12 17h.01"></path></svg>
                 </button>
