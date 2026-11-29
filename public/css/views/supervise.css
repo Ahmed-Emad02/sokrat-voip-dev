@@ -9,6 +9,7 @@
     --accent-color: #ef4444;
     --bg-selected: #ef444420;
     --success: #34d399;
+    --backdrop: #000000b3;
 }
 .light-theme {
     color-scheme: light;
@@ -21,6 +22,7 @@
     --accent-color: #b91c1c;
     --bg-selected: #b91c1c1a;
     --success: #047857;
+    --backdrop: #11182773;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font: 13px/1.5 'JetBrains Mono', 'Cairo', monospace; }
@@ -30,6 +32,8 @@ header, main { padding-inline: 16px; }
 header { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border-primary); }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand img { width: 31px; height: 31px; object-fit: contain; }
+.brand .logo-light, .light-theme .brand .logo-dark { display: none; }
+.light-theme .brand .logo-light { display: block; }
 .brand strong { display: block; font-size: 14px; }
 .brand strong span, #modeLabel, .error { color: var(--accent-color); }
 .kicker { color: var(--text-secondary); font-weight: 700; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; }
@@ -39,9 +43,11 @@ main { max-width: 480px; margin-inline: auto; padding-block: 14px; }
 .surface, dialog { border: 1px solid var(--border-primary); border-radius: 12px; background: var(--bg-card); padding: 13px; }
 #targetRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 9px 12px; }
 #targetEl, #timer { display: block; font: 800 24px/1.35 'JetBrains Mono', monospace; }
-html[dir='rtl'] #targetEl { text-align: right; }
-html:not([dir='rtl']) #timer { text-align: right; }
-#status { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; color: var(--text-secondary); }
+/* Flex alignment follows the row direction even though the values carry dir="ltr". */
+#targetRow > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+#targetRow > div + div { align-items: flex-end; }
+#targetEl, #timer { max-width: 100%; overflow-wrap: anywhere; }
+#status { grid-column: 1 / -1; margin: 0; text-align: start; overflow-wrap: anywhere; color: var(--text-secondary); }
 #status[data-connected='true'] { color: var(--success); }
 #status.error, #audioStatus { color: var(--accent-color); }
 button, select { font: inherit; color: inherit; background: var(--bg-card); border: 1px solid var(--border-primary); border-radius: 8px; }
@@ -64,8 +70,8 @@ details[open] summary { margin-bottom: 10px; }
 select { width: 100%; min-height: 36px; padding: 4px; }
 .audio-fields input { width: 100%; margin: 0; accent-color: var(--accent-color); }
 .audio-fields output { color: var(--text-primary); }
-#audioStatus { font-size: 11px; margin: 6px 0 0; }
-dialog { width: min(330px, calc(100% - 32px)); color: var(--text-primary); }
-dialog::backdrop { background: #0009; }
+#audioStatus { font-size: 11px; margin-block: 6px 0; margin-inline: 0; }
+dialog { width: min(330px, calc(100% - 32px)); color: var(--text-primary); text-align: start; }
+dialog::backdrop { background: var(--backdrop); }
 dialog h2, #insecureNotice h2 { font-size: 15px; margin: 0; }
 dialog p, #insecureNotice p { color: var(--text-secondary); }

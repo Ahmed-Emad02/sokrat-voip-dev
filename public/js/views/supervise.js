@@ -6,6 +6,27 @@
     var lang = (window.SUPERVISE_I18N && window.SUPERVISE_I18N.lang === 'ar') ? 'ar' : 'en';
     function t(key) { return (I18N[lang] && I18N[lang][key]) || (I18N.en && I18N.en[key]) || key; }
 
+    // Server errors are English-only: map known statuses to translated text and
+    // never surface browser-generated messages (e.g. "Failed to fetch").
+    var ERROR_KEYS = { 403: 'notAllowed', 404: 'notFound', 409: 'callChanged', 503: 'linesBusy' };
+    function errorText(status, data, fallbackKey) {
+        var key = (data && data.code === 'POOL_EXHAUSTED') ? 'linesBusy' : ERROR_KEYS[status];
+        if (lang === 'en' && data && data.error) return data.error;
+        return t(key || fallbackKey);
+    }
+
+    // Follow the dashboard theme live: it stores the choice in localStorage.
+    function applyTheme(theme) {
+        if (theme !== 'light' && theme !== 'dark') return;
+        document.documentElement.classList.toggle('light-theme', theme === 'light');
+        document.documentElement.classList.toggle('dark-theme', theme !== 'light');
+    }
+    var reloading = false;
+    window.addEventListener('storage', function (event) {
+        if (event.key === 'theme') applyTheme(event.newValue);
+        else if (event.key === 'lang') window.sokratSuperviseReload(event.newValue);
+    });
+
     var params = new URLSearchParams(window.location.search);
     var queryMode = params.get('mode') || '';
     var queryTarget = params.get('target') || '';
@@ -231,7 +252,7 @@
     }
 
     function renderTarget() {
-        modeLabelEl.textContent = activeMode ? t(activeMode) : '';
+        modeLabelEl.textContent = activeMode ? t(activeMode) : t('duration');
         if (targetEl) targetEl.textContent = activeTarget || '\u2014';
         updateChips();
     }
@@ -415,13 +436,18 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ mode: queryMode, targetExtension: queryTarget })
-        }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; }); })
+        }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); })
           .then(function (res) {
-            if (!res.ok || !res.data.success) throw new Error(res.data.error || t('failed'));
+            if (!res.ok || !res.data.success) {
+                if (lease) return; // a BC message already started us
+                setStatus(errorText(res.status, res.data, 'failed'), true);
+                postStatus('failed');
+                return;
+            }
             activateLease(res.data);
-        }).catch(function (err) {
-            if (lease) return; // a BC message already started us
-            setStatus(err.message || t('failed'), true);
+        }).catch(function () {
+            if (lease) return;
+            setStatus(t('failed'), true);
             postStatus('failed');
         });
     }
@@ -445,7 +471,7 @@
             var msg = event && event.data;
             if (!msg) return;
             if (msg.type === 'lease') {
-                onLeaseMessage(msg.lease);
+                if (!reloading) onLeaseMessage(msg.lease);
             } else if (msg.type === 'status-request') {
                 postStatus(rtcSession && startedAt ? 'connected' : (lease ? 'connecting' : 'idle'));
             } else if (msg.type === 'hangup') {
@@ -482,17 +508,21 @@
         if (mode === 'hijack' ? !current.can_hijack : !current.allow_mode_switch) return;
         hijackPending = true;
         updateChips();
+        var failKey = mode === 'hijack' ? 'hijackFailed' : 'failed';
         try {
             var response = await fetch('/api/supervise', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ mode, targetExtension: current.target, expectedChannel: current.target_channel, peerId: current.peer_id || null })
             });
-            var data = await response.json();
-            if (!response.ok || !data.success) throw new Error(data.error || '');
+            var data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+                if (lease === current) setStatus(errorText(response.status, data, failKey), true);
+                return;
+            }
             if (lease === current) activateLease(data);
-        } catch (error) {
-            if (lease === current) setStatus(error.message || t(mode === 'hijack' ? 'hijackFailed' : 'failed'), true);
+        } catch (_) {
+            if (lease === current) setStatus(t(failKey), true);
         } finally {
             hijackPending = false;
             updateChips();
@@ -519,6 +549,20 @@
         releaseLease();
         teardownCall();
     });
+
+    function isBusy() {
+        return Boolean(lease || rtcSession || micPending || hijackPending);
+    }
+
+    // Reload into another language, but never while a call is set up or live:
+    // a reload drops the call. Also used by the dashboard launcher. Returns
+    // whether the reload started.
+    window.sokratSuperviseReload = function (nextLang) {
+        if ((nextLang !== 'ar' && nextLang !== 'en') || nextLang === lang || reloading || isBusy()) return false;
+        reloading = true; // ignore leases posted to this dying document
+        window.location.replace('/supervise?lang=' + nextLang);
+        return true;
+    };
 
     // Initial state.
     updateMuteUi();

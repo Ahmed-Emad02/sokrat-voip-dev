@@ -5,14 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><%= isRtl ? 'مشرف المكالمة' : 'Call Supervisor' %> · Sokrat VoIP</title>
     <link rel="icon" href="/favicon.png">
+    <script>
+        // Match the dashboard theme before first paint. The dashboard keeps its
+        // live choice in localStorage 'theme' (synced from the server on every
+        // dashboard page load), so it wins over the server value here.
+        (function () {
+            var theme = '<%= currentTheme === 'light' ? 'light' : 'dark' %>';
+            try {
+                var stored = localStorage.getItem('theme');
+                if (stored === 'light' || stored === 'dark') theme = stored;
+            } catch (_) {}
+            var root = document.documentElement;
+            root.classList.toggle('light-theme', theme === 'light');
+            root.classList.toggle('dark-theme', theme !== 'light');
+        })();
+    </script>
     <link rel="stylesheet" href="/css/fonts.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
     <link rel="stylesheet" href="/css/views/supervise.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body>
     <header>
         <div class="brand">
-            <img src="<%= currentTheme === 'light' ? '/logo.png' : '/logo_light_text.png' %>" alt="">
-            <div><strong>SOKRAT <span>VOIP</span></strong><span class="kicker"><%= isRtl ? 'مشرف المكالمة' : 'Call Supervisor' %></span></div>
+            <img class="logo-dark" src="/logo_light_text.png" alt="">
+            <img class="logo-light" src="/logo.png" alt="">
+            <div><strong dir="ltr">SOKRAT <span>VOIP</span></strong><span class="kicker"><%= isRtl ? 'مشرف المكالمة' : 'Call Supervisor' %></span></div>
         </div>
         <button type="button" id="closeBtn" aria-label="<%= isRtl ? 'إغلاق' : 'Close' %>">&times;</button>
     </header>
@@ -24,7 +40,7 @@
         <div id="phone" class="hidden">
             <section id="targetRow" class="surface">
                 <div><span class="kicker"><%= isRtl ? 'التحويلة' : 'Extension' %></span><strong id="targetEl" dir="ltr">&mdash;</strong></div>
-                <div><span class="kicker" id="modeLabel"></span><strong id="timer" dir="ltr">00:00</strong></div>
+                <div><span class="kicker" id="modeLabel"><%= isRtl ? 'المدة' : 'Duration' %></span><strong id="timer" dir="ltr">00:00</strong></div>
                 <p id="status" role="status"></p>
             </section>
             <div id="modeChips" class="chips hidden" role="group" aria-label="<%= isRtl ? 'وضع الإشراف' : 'Supervision mode' %>">
@@ -42,8 +58,8 @@
                 <div class="audio-fields">
                     <label><span class="kicker"><%= isRtl ? 'الميكروفون' : 'Microphone' %></span><select id="micDevice"></select></label>
                     <label><span class="kicker"><%= isRtl ? 'السماعة' : 'Speaker' %></span><select id="speakerDevice"></select></label>
-                    <label><span class="kicker"><%= isRtl ? 'مستوى الميكروفون' : 'Mic level' %> <output id="micLevelValue" for="micLevel">100%</output></span><input id="micLevel" type="range" min="0" max="100" value="100"></label>
-                    <label><span class="kicker"><%= isRtl ? 'مستوى السماعة' : 'Speaker volume' %> <output id="speakerLevelValue" for="speakerLevel">100%</output></span><input id="speakerLevel" type="range" min="0" max="100" value="100"></label>
+                    <label><span class="kicker"><%= isRtl ? 'مستوى الميكروفون' : 'Mic level' %> <output id="micLevelValue" for="micLevel" dir="ltr">100%</output></span><input id="micLevel" type="range" min="0" max="100" value="100"></label>
+                    <label><span class="kicker"><%= isRtl ? 'مستوى السماعة' : 'Speaker volume' %> <output id="speakerLevelValue" for="speakerLevel" dir="ltr">100%</output></span><input id="speakerLevel" type="range" min="0" max="100" value="100"></label>
                 </div>
                 <button type="button" id="enableAudio" hidden><%= isRtl ? 'تشغيل الصوت' : 'Enable audio' %></button>
                 <p id="audioStatus" role="status" hidden></p>
@@ -67,14 +83,18 @@
                     micDenied: 'Microphone permission was denied.', mute: 'Mute', unmute: 'Unmute', waiting: 'Waiting for a call…',
                     listen: 'Listen', whisper: 'Whisper', barge: 'Barge', hijack: 'Hijack', hijackFailed: 'Could not take over this call.',
                     defaultDevice: 'System default', micDevice: 'Microphone', speakerDevice: 'Speaker',
-                    audioFailed: 'Could not use that audio device.', speakerUnsupported: 'Use system settings to change speakers in this browser.'
+                    audioFailed: 'Could not use that audio device.', speakerUnsupported: 'Use system settings to change speakers in this browser.',
+                    duration: 'Duration', notAllowed: 'You are not allowed to supervise this call.', notFound: 'No active call was found for this extension.',
+                    callChanged: 'The call has changed. Try again.', linesBusy: 'All supervisor lines are busy. Try again shortly.'
                 },
                 ar: {
                     connecting: 'جارٍ الاتصال…', ringing: 'يرنّ…', connected: 'متصل', ended: 'انتهت المكالمة', failed: 'فشل الاتصال',
                     micDenied: 'تم رفض إذن الميكروفون.', mute: 'كتم', unmute: 'إلغاء الكتم', waiting: 'بانتظار مكالمة…',
                     listen: 'استماع', whisper: 'همس', barge: 'تدخل', hijack: 'سحب المكالمة', hijackFailed: 'تعذّر سحب هذه المكالمة.',
                     defaultDevice: 'إعداد النظام الافتراضي', micDevice: 'ميكروفون', speakerDevice: 'سماعة',
-                    audioFailed: 'تعذّر استخدام جهاز الصوت هذا.', speakerUnsupported: 'لتغيير السماعة في هذا المتصفح، استخدم إعدادات النظام.'
+                    audioFailed: 'تعذّر استخدام جهاز الصوت هذا.', speakerUnsupported: 'لتغيير السماعة في هذا المتصفح، استخدم إعدادات النظام.',
+                    duration: 'المدة', notAllowed: 'ليست لديك صلاحية الإشراف على هذه المكالمة.', notFound: 'لا توجد مكالمة نشطة لهذه التحويلة.',
+                    callChanged: 'تغيّرت المكالمة. حاول مرة أخرى.', linesBusy: 'جميع خطوط الإشراف مشغولة. حاول بعد قليل.'
                 }
             }
         };

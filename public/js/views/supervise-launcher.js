@@ -63,6 +63,8 @@
             if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
         } else {
             active = { leaseId: null, mode: '', target: '', startedAt: null };
+            // The call is over: a reloaded popup must not replay its lease.
+            if (msg.state === 'ended' || msg.state === 'failed') pendingLease = null;
             hideBadge();
         }
     }
@@ -89,13 +91,23 @@
         var lang = isRtl ? 'ar' : 'en';
         // Open with an empty URL: that returns the existing named window
         // untouched (Chrome reloads it if given a URL, even the same one, which
-        // would drop the call). Only a freshly created blank window is navigated.
+        // would drop the call). Only a freshly created blank window is navigated;
+        // a reused one is reloaded into the dashboard language only when idle.
         var url = '/supervise?lang=' + lang;
         var win = window.open('', 'sokratSupervise', 'width=380,height=520');
         if (!win) return false;
         var isFresh = true;
         try { isFresh = !win.location.pathname || win.location.href === 'about:blank'; } catch (_) {}
-        if (isFresh) win.location.href = url;
+        if (isFresh) {
+            win.location.href = url;
+        } else {
+            // The popup refuses while a call is active (a reload drops it).
+            try {
+                if (win.document.documentElement.lang !== lang && typeof win.sokratSuperviseReload === 'function') {
+                    win.sokratSuperviseReload(lang);
+                }
+            } catch (_) {}
+        }
         try { win.focus(); } catch (_) {}
         fetch('/api/supervise', {
             method: 'POST',
@@ -104,7 +116,8 @@
         }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; }); })
           .then(function (res) {
             if (!res.ok || !res.data.success) {
-                if (typeof window.showToast === 'function') window.showToast(res.data.error || 'Failed', 'error');
+                var fallback = isRtl ? 'تعذّر بدء الإشراف' : 'Could not start supervision';
+                if (typeof window.showToast === 'function') window.showToast((!isRtl && res.data.error) || fallback, 'error');
                 return;
             }
             pendingLease = res.data;

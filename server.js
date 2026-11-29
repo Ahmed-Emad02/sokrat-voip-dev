@@ -11739,11 +11739,14 @@ app.get('/operator', (req, res) => {
 // --- BUILT-IN SUPERVISOR SOFTPHONE POPUP (companion window) ---
 app.get('/supervise', requireAuth, (req, res) => {
     try {
-        const currentLang = (req.session && req.session.lang) || req.query.lang || 'en';
+        // The launcher passes the dashboard's current language; otherwise use
+        // the same session/cookie resolution as every dashboard page.
+        const queryLang = req.query.lang === 'ar' || req.query.lang === 'en' ? req.query.lang : '';
+        const currentLang = queryLang || res.locals.currentLang || (req.session && req.session.lang) || 'en';
         res.render('supervise', {
             currentLang: currentLang === 'ar' ? 'ar' : 'en',
             isRtl: currentLang === 'ar',
-            currentTheme: res.locals.currentTheme || req.session?.theme || 'dark'
+            currentTheme: (res.locals.currentTheme || req.session?.theme) === 'light' ? 'light' : 'dark'
         });
     } catch (error) {
         res.status(500).send('Supervisor softphone error: ' + error.message);
