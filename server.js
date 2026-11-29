@@ -67,6 +67,7 @@ const {
 const { dbToAsteriskVolume } = require('./lib/call-volume');
 const { createWakeAnswerCancel } = require('./lib/webrtc-wake-answer');
 const { resolveDongleMappingState } = require('./lib/dongle-mapping');
+const { planTrunkRetargets } = require('./lib/dongle-trunk-retarget');
 const { mergeEmptySlotDevices } = require('./lib/dongle-slot-devices');
 const { nextFireAt, usbEnumerationPending } = require('./lib/dongle-hotplug');
 const { parseSmsPartLog, parseSmsFullLog, smsPartKey, collectSmsIndices } = require('./lib/sms-index');
@@ -2546,8 +2547,15 @@ function buildAstDbAction(action, verb) {
 
 async function applyDongleMappingPlan(plan) {
     const conn = await pool.getConnection();
+    let retargets = [];
     try {
         await conn.beginTransaction();
+        const [previousRows] = await conn.execute('SELECT dongle_name, imei FROM `asterisk`.`gsm_dongles` FOR UPDATE');
+        const [trunks] = await conn.execute("SELECT trunkid, channelid FROM `asterisk`.`trunks` WHERE tech = 'custom' FOR UPDATE");
+        retargets = planTrunkRetargets({ previousRows, slots: plan.slots, trunks });
+        for (const item of retargets) {
+            await conn.execute('UPDATE `asterisk`.`trunks` SET channelid = ? WHERE trunkid = ?', [item.channelid, item.trunkid]);
+        }
         for (const slot of plan.slots) {
             await conn.execute(`
                 INSERT INTO \`asterisk\`.\`gsm_dongles\`
@@ -2609,7 +2617,14 @@ async function applyDongleMappingPlan(plan) {
         }
     }
 
-    return { errors: actionErrors };
+    if (retargets.length) {
+        for (const item of retargets) {
+            console.log(`DONGLE-RECONCILE: trunk ${item.trunkid} retargeted ${item.from} -> ${item.to} (${item.dongleName} modem replaced)`);
+        }
+        const reload = await reloadPbxConfigPromise();
+        if (!reload.success) actionErrors.push(`PBX reload after trunk retarget failed: ${reload.error}`);
+    }
+    return { errors: actionErrors, retargets };
 }
 
 let reconcileInFlight = null;
