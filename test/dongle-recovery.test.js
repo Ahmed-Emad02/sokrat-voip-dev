@@ -370,6 +370,9 @@ function manualAddHandler(f, apply) {
         withProvisionLock: task => task(),
         appendDongleRestartAudit: entry => f.audit.push(entry),
         dongleRuntime: f.runtime,
+        // Port resolution is covered by its own tests; this handler test only
+        // exercises the reload/rollback path, so the request passes through.
+        completeAddPorts: body => body,
         applyProvisionedSlots: apply
     });
     return handler;
@@ -384,7 +387,10 @@ for (const busy of [false, true]) {
         });
         let response;
         const res = { status() { return this; }, json(value) { response = value; return this; } };
-        await handler({ body: { slot: 'dongle2', imei: '555555555555555' } }, res);
+        await handler({ body: {
+            slot: 'dongle2', imei: '555555555555555',
+            audioPort: '/dev/ttyUSB8', dataPort: '/dev/ttyUSB9'
+        } }, res);
         assert.equal(response.success, false);
         assert.match(response.error, /Apply transport failed/);
         assert.equal(readDongleSections(f.configPath).has('dongle2'), busy);

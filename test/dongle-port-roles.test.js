@@ -66,3 +66,28 @@ test('uses the conservative standard only for an exact 0/1/2 topology', () => {
     const nonStandard = resolveInterfaceRoles({ byInterface: interfaces([0, 1, 2, 3]) });
     assert.equal(nonStandard.source, 'unresolved');
 });
+
+const { candidateRoles } = require('../lib/dongle-port-roles');
+
+test('probe interface map selects the port that never answers AT as audio', () => {
+    const roles = { '12d1:1506': { variants: [{ interfaces: [0, 2, 3], audio: 2, data: 3 }] } };
+    const resolved = candidateRoles({
+        product: '12d1:1506',
+        byInterface: { 0: '/dev/serial/a', 2: '/dev/serial/b', 3: '/dev/serial/c' }
+    }, roles);
+    assert.deepEqual(resolved, { audioPort: '/dev/serial/b', dataPort: '/dev/serial/c', source: 'topology' });
+});
+
+test('a probe without an interface map never produces a role pair', () => {
+    const roles = { '12d1:1506': { variants: [{ interfaces: [0, 2, 3], audio: 2, data: 3 }] } };
+    assert.equal(candidateRoles({ product: '12d1:1506' }, roles), null);
+    assert.equal(candidateRoles({ product: '12d1:1506', byInterface: {} }, roles), null);
+});
+
+test('an unknown topology is unresolved instead of guessed', () => {
+    const roles = { '12d1:1506': { variants: [{ interfaces: [0, 1, 2], audio: 1, data: 2 }] } };
+    assert.equal(candidateRoles({
+        product: '12d1:1506',
+        byInterface: { 0: '/dev/serial/a', 2: '/dev/serial/b', 3: '/dev/serial/c' }
+    }, roles), null);
+});

@@ -44,6 +44,82 @@ def usb_device(tty_path, sys_root):
     return None
 
 
+def interface_number(tty_path, sys_root):
+    """USB interface number of a tty.
+
+    /sys/class/tty/ttyUSBn/device resolves to the tty device node inside the
+    interface directory (e.g. 3-2:1.2/ttyUSB1), so the interface is found by
+    walking up to the directory whose name carries <config>.<interface>.
+    """
+    try:
+        device = (tty_path / "device").resolve(strict=True)
+    except (FileNotFoundError, OSError):
+        return None
+    if sys_root not in device.parents:
+        return None
+    for candidate in (device,) + tuple(device.parents):
+        if candidate == sys_root:
+            break
+        match = re.search(r":\d+\.(\d+)$", candidate.name)
+        if not match:
+            continue
+        try:
+            return int((candidate / "bInterfaceNumber").read_text().strip(), 16)
+        except (OSError, ValueError):
+            return int(match.group(1))
+    return None
+
+
+def topology_links(port, dev_root, sys_root):
+    """Every tty of the same modem, keyed by USB interface number.
+
+    Roles are chosen from this map, so the stable /dev/serial/by-path link is
+    preferred over the enumeration-order tty name.
+    """
+    try:
+        sys_root = Path(sys_root).resolve(strict=True)
+        interface = (sys_root / "class" / "tty" / Path(port).name / "device").resolve(strict=True)
+    except (FileNotFoundError, OSError):
+        return {}, ""
+    device = usb_device(sys_root / "class" / "tty" / Path(port).name, sys_root)
+    if device is None:
+        return {}, ""
+    try:
+        product = "%s:%s" % (
+            (device / "idVendor").read_text().strip().lower(),
+            (device / "idProduct").read_text().strip().lower(),
+        )
+    except OSError:
+        product = ""
+    by_path = {}
+    try:
+        for entry in os.listdir(os.path.join(dev_root, "serial", "by-path")):
+            link = os.path.join(dev_root, "serial", "by-path", entry)
+            by_path.setdefault(os.path.basename(os.path.realpath(link)), link)
+    except OSError:
+        by_path = {}
+    links = {}
+    tty_names = set()
+    try:
+        names = os.listdir(sys_root / "class" / "tty")
+    except OSError:
+        return {}, product
+    for name in names:
+        tty = sys_root / "class" / "tty" / name
+        if usb_device(tty, sys_root) != device:
+            continue
+        number = interface_number(tty, sys_root)
+        if number is None:
+            continue
+        tty_names.add(name)
+        links[str(number)] = by_path.get(name, os.path.join(dev_root, name))
+    # Drop the map when the probed tty itself is absent from it: an incomplete
+    # topology would pick roles from a partial device.
+    if not links or Path(port).name not in tty_names:
+        return {}, product
+    return links, product
+
+
 def inventory(dev_root, sys_root):
     """Map candidates to every tty sibling; an uncertain inventory is unusable."""
     try:
@@ -249,6 +325,11 @@ def scan_locked(dev_root, sys_root, proc_root, lock_dirs):
             entry["imsi"] = result["imsi"]
         if result.get("simReady"):
             entry["simReady"] = True
+        if "byInterface" not in entry:
+            links, product = topology_links(port, dev_root, sys_root)
+            if links:
+                entry["byInterface"] = links
+                entry["product"] = product
 
     results = []
     for entry in grouped.values():

@@ -4781,7 +4781,9 @@ async function probeUnconfiguredModems() {
         maxBuffer: 1024 * 1024
     });
     const parsed = JSON.parse(String(stdout || '[]'));
-    return Array.isArray(parsed) ? parsed : [];
+    // The probe reports every tty of a modem keyed by USB interface number;
+    // audio and data roles come from that map, not from tty enumeration order.
+    return withTopologyPorts(Array.isArray(parsed) ? parsed : []);
 }
 
 async function countActiveChannels() {
@@ -13197,7 +13199,7 @@ function stablePortLink(port) {
 // firmwares do not even expose interface 1. The map is data, not code, so a
 // new model on any server is configured by adding one line.
 const DONGLE_PORT_ROLES_FILE = '/etc/sokrat/dongle-port-roles.json';
-const { resolveInterfaceRoles } = require('./lib/dongle-port-roles');
+const { resolveInterfaceRoles, candidateRoles } = require('./lib/dongle-port-roles');
 // Each entry is matched against the complete USB interface topology. Never
 // add a bare {audio, data} product rule: a product ID can span firmwares with
 // different layouts. Existing working pins always take priority.
@@ -13271,12 +13273,62 @@ async function resolvePortRoles(link, observed, { preserveObserved = false } = {
 }
 
 async function pinningFieldsFor(candidate, { preserveObserved = false } = {}) {
+    // A probe that reports the device's interface map is authoritative: the
+    // audio port never answers AT, so it cannot be detected by probing alone.
+    const topology = candidateRoles(candidate, portRoles());
+    if (topology) {
+        const fromTopology = {
+            audioPort: stablePortLink(topology.audioPort),
+            dataPort: stablePortLink(topology.dataPort)
+        };
+        if (fromTopology.audioPort && fromTopology.dataPort && fromTopology.audioPort !== fromTopology.dataPort) {
+            return { ...fromTopology, source: `probe-topology:${topology.source}` };
+        }
+    }
     const audio = stablePortLink(candidate && candidate.audioPort);
     const data = stablePortLink(candidate && candidate.dataPort);
     if (!audio || !data || audio === data) return {};
     const resolved = await resolvePortRoles(audio, { audioPort: audio, dataPort: data }, { preserveObserved });
     if (!resolved.audioPort || !resolved.dataPort) return {};
     return { audioPort: resolved.audioPort, dataPort: resolved.dataPort, source: resolved.source };
+}
+
+/** Probe-reported roles, preferred over tty enumeration order. */
+function withTopologyPorts(candidates) {
+    return (Array.isArray(candidates) ? candidates : []).map(entry => {
+        const topology = candidateRoles(entry, portRoles());
+        if (!topology) return entry;
+        return { ...entry, audioPort: topology.audioPort, dataPort: topology.dataPort };
+    });
+}
+
+/**
+ * Fill in the serial pair of an add request from the modem's USB topology.
+ * Only the modem that owns the requested IMEI is used, so an operator can
+ * never bind one device's ports to another device's identity.
+ */
+async function completeAddPorts(body) {
+    const request = { ...(body || {}) };
+    const hasAudio = Boolean(String(request.audioPort || '').trim());
+    const hasData = Boolean(String(request.dataPort || '').trim());
+    if (hasAudio && hasData) return request;
+    const imei = String(request.imei || '').trim();
+    if (!/^[0-9]{15}$/.test(imei)) return request;
+    let probed = [];
+    try {
+        probed = await probeUnconfiguredModems();
+    } catch (_) {
+        return request;
+    }
+    const match = probed.find(item => String(item && item.imei || '').trim() === imei);
+    if (!match) return request;
+    const pinned = await pinningFieldsFor(match);
+    if (!pinned.audioPort || !pinned.dataPort) return request;
+    request.audioPort = hasAudio ? request.audioPort : pinned.audioPort;
+    request.dataPort = hasData ? request.dataPort : pinned.dataPort;
+    if (!String(request.imsi || '').trim()) request.imsi = String(match.imsi || '').trim();
+    if (!Number(request.baud) && Number(match.baud) === 57600) request.baud = 57600;
+    return request;
 }
 
 /** Ports to pin for a configured-but-unbound slot, probe pair when it is
@@ -13797,7 +13849,12 @@ app.post('/api/gsm-dongles/provision/add', requireAuth, requireDongleRoot, async
     const source = 'api:/api/gsm-dongles/provision/add';
     try {
         const applied = await withProvisionLock(async () => {
-            const validation = validateAddRequest(body, readDongleSections(DONGLE_CONF_PATH));
+            // The browser cannot know which tty carries PCM audio, so a request
+            // that arrives without both ports is completed from the modem's own
+            // USB topology. A request that still has no pair is refused instead
+            // of writing a section chan_dongle can never open.
+            const request = await completeAddPorts(body);
+            const validation = validateAddRequest(request, readDongleSections(DONGLE_CONF_PATH));
             if (!validation.ok) {
                 const error = new Error(validation.error);
                 error.status = 400;
@@ -13807,8 +13864,8 @@ app.post('/api/gsm-dongles/provision/add', requireAuth, requireDongleRoot, async
             const backup = appendSection(DONGLE_CONF_PATH, validation.section);
             appendDongleRestartAudit({
                 type: 'provision', phase: 'conf_written', dongleId: validation.slot,
-                imei: String(body.imei || '').trim(), audioPort: String(body.audioPort || '').trim(),
-                dataPort: String(body.dataPort || '').trim(), backup, source
+                imei: String(request.imei || '').trim(), audioPort: String(request.audioPort || '').trim(),
+                dataPort: String(request.dataPort || '').trim(), backup, source
             });
             try {
                 const result = await applyProvisionedSlots([validation.slot], source);

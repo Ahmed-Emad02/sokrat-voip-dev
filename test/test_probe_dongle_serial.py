@@ -174,6 +174,42 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(results[0]["dataPort"], seen[1])
         self.assertEqual(results[0]["port"], seen[1])
 
+    def test_probe_reports_interface_map_so_audio_is_not_an_at_port(self):
+        # Real Huawei 12d1:1506 topology: the PCM port (interface 2) never
+        # answers AT, so enumeration order alone cannot identify it.
+        usb = "3-2"
+        parent = self.sys / "devices" / usb
+        parent.mkdir(parents=True, exist_ok=True)
+        (parent / "idVendor").write_text("12d1\n")
+        (parent / "idProduct").write_text("1506\n")
+        for name, iface in (("ttyUSB0", "0"), ("ttyUSB1", "2"), ("ttyUSB2", "3")):
+            interface = parent / (usb + ":1." + iface)
+            interface.mkdir()
+            tty = self.sys / "class" / "tty" / name
+            tty.mkdir(exist_ok=True)
+            link = tty / "device"
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(interface)
+            (self.dev / name).touch()
+
+        def fake_probe(port, ownership_check):
+            if not port.endswith(("ttyUSB0", "ttyUSB2")):
+                return None
+            return {"port": port, "baud": 115200, "imei": "868402001657641",
+                    "imsi": "602030125503183", "model": "E173", "simReady": True}
+
+        with self.forbid_serial_io(), mock.patch.object(probe, "probe", side_effect=fake_probe):
+            results = self.scan()
+        self.assertEqual(len(results), 1)
+        entry = results[0]
+        self.assertEqual(entry["product"], "12d1:1506")
+        self.assertEqual(entry["byInterface"], {
+            "0": str(self.dev / "ttyUSB0"),
+            "2": str(self.dev / "ttyUSB1"),
+            "3": str(self.dev / "ttyUSB2"),
+        })
+
     def test_scan_lock_excludes_other_scans(self):
         fd = probe.acquire_scan_lock(str(self.scan_lock))
         try:
