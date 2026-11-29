@@ -279,7 +279,7 @@ test('Federation Phase 1 dashboard: node rail renders bilingual cards and listen
 test('Federation contacts: the address book merges remote rows read-only', () => {
     const view = fs.readFileSync(path.join(__dirname, '..', 'views', 'contacts.ejs'), 'utf8');
     assert.match(view, /contact\.is_remote/, 'remote contacts must be flagged');
-    assert.match(view, /Site <%= contact\.site_code %>/, 'remote contacts must show their site');
+    assert.match(view, /fedSiteTag\(contact\.site_code\)/, 'remote contacts must show which server they come from');
     assert.match(view, /read-only/, 'remote contacts must be read-only');
     const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert.match(server, /getFederationRemoteContacts\(scope\)/, 'the contacts page must merge remote rows');

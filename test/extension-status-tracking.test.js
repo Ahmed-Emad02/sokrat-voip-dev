@@ -83,6 +83,7 @@ test('API: /api/ext-overview returns status telemetry and metrics', async () => 
             assert.ok('incallSec' in first, 'Overview item must include incallSec');
             assert.ok('availabilityRate' in first, 'Overview item must include availabilityRate');
             assert.ok('isWebRTC' in first, 'Overview item must include isWebRTC');
+            assert.equal(first.supportsAgentStatus, true, 'Overview item must declare agent status support');
         }
     } finally {
         server.close();
@@ -108,6 +109,7 @@ test('API: /api/ext-stats/:extension returns status breakdown, logs, and agentSt
         assert.ok(Array.isArray(data.statusLogs), 'Stats response must include statusLogs array');
         assert.ok('agentStatusReport' in data, 'Stats response must include agentStatusReport');
         assert.ok(typeof data.agentStatusReport.isWebRTC === 'boolean', 'agentStatusReport must have isWebRTC');
+        assert.ok(typeof data.agentStatusReport.supportsAgentStatus === 'boolean', 'agentStatusReport must have supportsAgentStatus');
         assert.ok(Array.isArray(data.agentStatusReport.totals), 'agentStatusReport must have totals array');
         assert.ok(Array.isArray(data.agentStatusReport.history), 'agentStatusReport must have history array');
     } finally {

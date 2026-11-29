@@ -471,7 +471,7 @@ test('Live panel: remote cards render call details and never borrow a local exte
 test('Live panel: every connected PBX is rendered regardless of the report scope', () => {
     const operator = fs.readFileSync(path.join(__dirname, '..', 'views', 'operator.ejs'), 'utf8');
     assert.doesNotMatch(operator, /fedScopeSites/, 'The live panel must not filter its roster with the report scope cookie');
-    assert.match(operator, /The Live Panel has its own per-node filter buttons/, 'The decoupling must stay documented');
+    assert.doesNotMatch(operator, /filterOperatorByNode/, 'Node filtering moved to the global PBX scope selector; the panel keeps its own per-node buttons removed');
     assert.match(operator, /var includeLocalSite = true;/, 'Local extensions always render');
     assert.match(operator, /federationRemoteExtensions[^\n]*: \[\]/, 'Remote extensions always render on a central node');
 });

@@ -540,7 +540,7 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                                         <%= contact.name || '' %>
                                         <% if (contact.is_remote) { %>
                                         <span class="ms-2 inline-flex items-center text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)] align-middle" title="<%= contact.node_name || ('Site ' + contact.site_code) %>">
-                                            Site <%= contact.site_code %>
+                                            <%= typeof fedSiteTag === 'function' ? fedSiteTag(contact.site_code) : 'Site ' + contact.site_code %>
                                         </span>
                                         <% } %>
                                     </td>

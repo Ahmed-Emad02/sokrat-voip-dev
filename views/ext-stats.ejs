@@ -79,7 +79,7 @@ const words = {
         allDepartments: "All Departments",
         ungrouped: "Ungrouped",
         resetFilters: "Reset Filters",
-        agentStatusReport: "WebRTC Agent Status & Presence",
+        agentStatusReport: "Agent Status & Presence",
         agentStatusHistory: "Agent Presence Transition Logs",
         agentStatusAllocation: "Agent Status Allocation",
         totalTrackedTime: "Total Tracked Presence",
@@ -164,7 +164,7 @@ const words = {
         allDepartments: "جميع الأقسام",
         ungrouped: "بدون مجموعة",
         resetFilters: "إعادة ضبط",
-        agentStatusReport: "تقرير حالات وتواجد وكيل WebRTC",
+        agentStatusReport: "تقرير حالات وتواجد الوكيل",
         agentStatusHistory: "سجل تغير حالات تواجد الوكيل",
         agentStatusAllocation: "توزيع حالات الوكيل",
         totalTrackedTime: "إجمالي وقت التواجد المسجل",
@@ -1118,6 +1118,16 @@ const isRtl = currentLang === 'ar';
             return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         }
 
+        // Agent presence/status is a PBX feature shared by local SIP and PJSIP
+        // extensions. Transport metadata (isWebRTC/tech) never gates it; when
+        // the backend reports supportsAgentStatus explicitly, that wins.
+        function supportsAgentStatus(row) {
+            if (!row) return false;
+            if (row.supportsAgentStatus === true) return true;
+            if (row.supportsAgentStatus === false) return false;
+            return row.agentStatus !== undefined && row.agentStatus !== null && row.agentStatus !== '';
+        }
+
         function renderAgentStatusBadge(statusKey, customColor, customLabel) {
             statusKey = String(statusKey || 'offline').toLowerCase();
             const stdColors = {
@@ -1245,7 +1255,7 @@ const isRtl = currentLang === 'ar';
                                 </div>
                             </td>
                             <td class="p-3.5 text-center">${renderStatusBadge(row.liveStatus)}</td>
-                            <td class="p-3.5 text-center whitespace-nowrap">${row.isWebRTC ? renderAgentStatusBadge(row.agentStatus || 'available') : '<span class="text-zinc-600 text-xs font-mono">-</span>'}</td>
+                            <td class="p-3.5 text-center whitespace-nowrap">${supportsAgentStatus(row) ? renderAgentStatusBadge(row.agentStatus || 'available') : '<span class="text-zinc-600 text-xs font-mono">-</span>'}</td>
                             <td class="p-3.5 text-center text-emerald-400 font-bold text-xs font-mono">${fmtHumanDur(row.onlineSec)}</td>
                             <td class="p-3.5 text-center text-amber-400 font-bold text-xs font-mono">${fmtHumanDur(row.idleSec)}</td>
                             <td class="p-3.5 text-center text-white font-bold text-sm">${row.totalCalls}</td>
@@ -1316,8 +1326,11 @@ const isRtl = currentLang === 'ar';
             const startDateVal = document.getElementById('startDate')?.value || '';
             const endDateVal = document.getElementById('endDate')?.value || '';
 
-            const isWebRTC = Boolean(data.agentStatusReport && data.agentStatusReport.isWebRTC);
-            const currentAgentSt = isWebRTC && data.agentStatusReport.currentStatus ? data.agentStatusReport.currentStatus : null;
+            const agentReport = data.agentStatusReport || {};
+            const isWebRTC = Boolean(agentReport.isWebRTC || data.isWebRTC || data.tech === 'pjsip' || data.tech === 'webrtc');
+            const hasAgentStatusTotals = Array.isArray(agentReport.totals) && agentReport.totals.length > 0;
+            const hasAgentStatusHistory = Array.isArray(agentReport.history) && agentReport.history.length > 0;
+            const currentAgentSt = agentReport.currentStatus || null;
             const currentAgentLabel = currentAgentSt ? (<%= isRtl %> ? (currentAgentSt.label_ar || currentAgentSt.label_en) : (currentAgentSt.label_en || currentAgentSt.label_ar)) : '';
 
             // Printable Header Banner with Employee Name & ID
@@ -1421,9 +1434,9 @@ const isRtl = currentLang === 'ar';
                 html += '</div>';
             }
 
-            // WebRTC Agent Custom Statuses Report (Presence, Meetings, Training, etc.)
-            if (isWebRTC && data.agentStatusReport && data.agentStatusReport.totals && data.agentStatusReport.totals.length) {
-                const rep = data.agentStatusReport;
+            // Agent Custom Statuses Report (Presence, Meetings, Training, etc.)
+            if (hasAgentStatusTotals) {
+                const rep = agentReport;
                 html += `<div id="agentStatusKpiCard" class="panel-surface rounded-xl border border-[#27272a]/30 p-5 mb-6 flex flex-col gap-4 shrink-0">
                     <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#27272a]/40">
                         <div class="flex items-center gap-2.5">
@@ -1494,7 +1507,7 @@ const isRtl = currentLang === 'ar';
 
             // Charts Grid
             html += '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 shrink-0">';
-            if (isWebRTC && data.agentStatusReport && data.agentStatusReport.totals && data.agentStatusReport.totals.length) {
+            if (hasAgentStatusTotals) {
                 html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
                     <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.agentStatusAllocation %></h4>
                     <div id="agentStatusChart" class="w-full h-72 min-h-[280px]"></div>
@@ -1573,9 +1586,9 @@ const isRtl = currentLang === 'ar';
                 html += '</tbody></table></div></div>';
             }
 
-            // WebRTC Agent Status Transition History Log Table
-            if (isWebRTC && data.agentStatusReport && data.agentStatusReport.history && data.agentStatusReport.history.length) {
-                const rep = data.agentStatusReport;
+            // Agent Status Transition History Log Table
+            if (hasAgentStatusHistory) {
+                const rep = agentReport;
                 const distinctKeys = [...new Set(rep.history.map(h => h.status))];
                 html += `<div id="agentStatusLogsCard" class="panel-surface rounded-xl border border-[#27272a]/30 overflow-hidden flex flex-col shrink-0 mt-6">
                     <div class="px-4 py-3 border-b border-[#27272a] bg-black/25 shrink-0 flex items-center justify-between flex-wrap gap-2">
@@ -1645,15 +1658,15 @@ const isRtl = currentLang === 'ar';
             panel.innerHTML = html;
             currentStatusLogs = data.statusLogs || [];
             filterStatusLogs('all');
-            if (isWebRTC && data.agentStatusReport && data.agentStatusReport.history) {
-                currentAgentStatusLogs = data.agentStatusReport.history;
+            if (hasAgentStatusHistory) {
+                currentAgentStatusLogs = agentReport.history;
                 filterAgentStatusLogs('all');
             }
 
             // Trigger ECharts rendering
             setTimeout(() => {
-                if (isWebRTC && data.agentStatusReport && data.agentStatusReport.totals && data.agentStatusReport.totals.length) {
-                    initAgentStatusChart(data.agentStatusReport.totals);
+                if (hasAgentStatusTotals) {
+                    initAgentStatusChart(agentReport.totals);
                 }
                 if (data.statusBreakdown && data.statusBreakdown.length) {
                     initStatusChart(data.statusBreakdown);

@@ -841,7 +841,7 @@ const isRtl = activeLang === 'ar';
             select.innerHTML = FED_NODES.map(node => {
                 const site = String(node.site_code);
                 const isSelected = site === current;
-                return `<option value="${escapeHtml(site)}"${isSelected ? ' selected' : ''}>${escapeHtml(node.node_name || ('Site ' + site))} (Site ${escapeHtml(site)})</option>`;
+                return `<option value="${escapeHtml(site)}"${isSelected ? ' selected' : ''}>${escapeHtml(node.node_name || ('Site ' + site))} (${escapeHtml(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)})</option>`;
             }).join('');
         }
 
@@ -1648,7 +1648,7 @@ const isRtl = activeLang === 'ar';
             div.innerHTML = `
                 <span class="w-2 h-2 rounded-full shrink-0 ${dotClass}"></span>
                 <span class="text-xs font-black text-[var(--text-primary)] truncate">${escapeHtml(nodeName || node.node_name || ('Site ' + site))}</span>
-                <span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeHtml(site)}</span>
+                <span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>
                 <span class="text-[9px] font-extrabold uppercase tracking-wide ms-auto ${statusClass}">${escapeHtml(status)}</span>
             `;
             return div;
@@ -1733,7 +1733,7 @@ const isRtl = activeLang === 'ar';
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0 flex-1 space-y-1.5">
                                     <div class="flex flex-wrap items-center gap-2 ${(multiNode || c.mask_phone_numbers) ? '' : 'hidden'}">
-                                        ${multiNode ? `<span class="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[var(--border-primary)] shrink-0">Site ${escapeHtml(site)}</span>` : ''}
+                                        ${multiNode ? `<span class="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[var(--border-primary)] shrink-0">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>` : ''}
                                         ${c.mask_phone_numbers ? `<span class="px-2 py-0.5 text-[10px] font-mono font-bold rounded-full bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[var(--border-primary)] shrink-0 flex items-center gap-1" title="${escapeHtml(t.mask || 'Mask')}">🔒 <span>${isRtl ? 'مشفر' : 'Masked'}</span></span>` : ''}
                                     </div>
 

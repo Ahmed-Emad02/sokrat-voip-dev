@@ -1006,7 +1006,7 @@ const isRtl = currentLang === 'ar';
                             <div class="flex items-center gap-2 min-w-0">
                                 <span class="w-2 h-2 rounded-full shrink-0 ${dotClass}"></span>
                                 <h4 class="text-xs font-black text-white truncate">${escapeHtml(s.nodeName || ('Site ' + s.siteCode))}</h4>
-                                <span class="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeHtml(s.siteCode)}</span>
+                                <span class="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(s.siteCode) : 'Site ' + s.siteCode)}</span>
                             </div>
                             <span class="text-[10px] font-bold font-mono ${isOnline ? 'text-emerald-400' : 'text-rose-400'}">${escapeHtml(statusText)}</span>
                         </div>
@@ -1083,7 +1083,7 @@ const isRtl = currentLang === 'ar';
                             <div class="flex items-center gap-2">
                                 <span class="w-2 h-2 rounded-full shrink-0 ${dotClass}"></span>
                                 <span class="font-bold text-white">${escapeHtml(s.nodeName || ('Site ' + s.siteCode))}</span>
-                                <span class="text-[9px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">Site ${escapeHtml(s.siteCode)}</span>
+                                <span class="text-[9px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(s.siteCode) : 'Site ' + s.siteCode)}</span>
                             </div>
                         </td>
                         <td class="py-2.5 px-3">

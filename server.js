@@ -146,6 +146,19 @@ const {
     formatRemoteDestination
 } = require('./lib/federation-engine');
 const {
+    normalizeNumberingMode,
+    parseExtensionRange,
+    rangeFromRow,
+    formatRange,
+    remoteDialAlias
+} = require('./lib/federation-numbering');
+const {
+    CLUSTER_NUMBERING_PATH,
+    runClusterNumbering,
+    changeClusterNumbering,
+    checkRangeClaims
+} = require('./lib/federation-cluster');
+const {
     bootstrapPeer,
     qualifyIaxPeer,
     syncRemotePeerEntities,
@@ -3879,7 +3892,7 @@ async function getTrunkStatusMap() {
         }
 
         try {
-            const [fedPeers] = await pool.query('SELECT id, node_name, host, site_code, iax_port, status FROM `asterisk`.`sokrat_federation_peers`');
+            const [fedPeers] = await pool.query('SELECT id, node_name, host, site_code, iax_port, status, ext_range_start, ext_range_end FROM `asterisk`.`sokrat_federation_peers`');
             for (const fp of (fedPeers || [])) {
                 const outboundName = `fed_out_site${fp.site_code}`;
                 const isOnline = (iaxCliPresence[outboundName] === true) || (fp.status === 'online');
@@ -3916,16 +3929,23 @@ async function getTrunkStatusMap() {
                     }
                 }
 
+                // Range mode labels the trunk by server name and hides the site
+                // code; site_code mode keeps "(#<site>)".
+                const fedTrunkMode = normalizeNumberingMode((cachedFedSettings && cachedFedSettings.numbering_mode) || 'site_code');
+                const fedTrunkName = fedTrunkMode === 'range'
+                    ? (fp.node_name || 'Server')
+                    : `${fp.node_name || 'Site ' + fp.site_code} (#${fp.site_code})`;
                 statusMap[trunkKey] = {
                     trunkid: trunkKey,
-                    name: `${fp.node_name || 'Site ' + fp.site_code} (#${fp.site_code})`,
+                    name: fedTrunkName,
                     tech: 'IAX2 (Federation)',
                     channelid: `IAX2/${outboundName}`,
                     host: fp.host,
                     online: isOnline,
                     statusText: isOnline ? 'OK' : 'Offline',
                     activeCalls: activeCount,
-                    isFederation: true
+                    isFederation: true,
+                    siteCode: fp.site_code
                 };
             }
         } catch (_) {}
@@ -5208,14 +5228,17 @@ app.use(async (req, res, next) => {
         res.locals.employeeGroups = cachedEmployeeGroupNames;
         res.locals.roster = roster.map(emp => {
             const isPjsip = Boolean(emp.isPjsip || agentStatusService.isPjsipTech(emp.tech));
+            const agentRow = agentStatusMap[emp.extension] || null;
             return {
                 ...emp,
                 online: onlineMap[emp.extension] || false,
                 ip: peerIPs[emp.extension] || null,
                 tech: emp.tech || (isPjsip ? 'pjsip' : 'sip'),
                 isPjsip: isPjsip,
-                agentStatus: isPjsip ? (agentStatusMap[emp.extension] ? agentStatusMap[emp.extension].status : 'available') : null,
-                agentStatusTime: (isPjsip && agentStatusMap[emp.extension]) ? agentStatusMap[emp.extension].last_update : null
+                isWebRTC: isPjsip,
+                supportsAgentStatus: true,
+                agentStatus: agentRow ? agentRow.status : 'available',
+                agentStatusTime: agentRow ? agentRow.last_update : null
             };
         });
         res.locals.peerIPs = peerIPs;
@@ -5269,7 +5292,7 @@ app.use(async (req, res, next) => {
             try {
                 const [sRows] = await pool.query('SELECT * FROM `asterisk`.`sokrat_federation_settings` WHERE id = 1');
                 if (sRows && sRows[0]) cachedFedSettings = sRows[0];
-                const [pRows] = await pool.query('SELECT id, node_name, host, site_code, status, allow_report_read, last_sync_at FROM `asterisk`.`sokrat_federation_peers`');
+                const [pRows] = await pool.query('SELECT id, node_name, host, site_code, status, allow_report_read, last_sync_at, ext_range_start, ext_range_end FROM `asterisk`.`sokrat_federation_peers`');
                 cachedFedPeers = pRows || [];
                 const [reRows] = await pool.query('SELECT * FROM `asterisk`.`sokrat_federation_remote_extensions`');
                 cachedFedRemoteExts = reRows || [];
@@ -5279,6 +5302,44 @@ app.use(async (req, res, next) => {
         res.locals.federationSettings = cachedFedSettings;
         res.locals.federationPeers = cachedFedPeers;
         res.locals.federationRemoteExtensions = cachedFedRemoteExts;
+        // Numbering mode + number blocks for the Live Panel. Range mode labels
+        // servers by their range and never exposes site codes; site_code mode
+        // keeps the legacy (#<site>) labels.
+        const fedNumberingMode = normalizeNumberingMode((cachedFedSettings && cachedFedSettings.numbering_mode) || 'site_code');
+        const fedLocalRange = rangeFromRow(cachedFedSettings && cachedFedSettings.local_ext_range_start, cachedFedSettings && cachedFedSettings.local_ext_range_end);
+        const fedPeerRanges = {};
+        (cachedFedPeers || []).forEach(p => {
+            const r = rangeFromRow(p.ext_range_start, p.ext_range_end);
+            if (r) fedPeerRanges[String(p.site_code)] = { start: r.start, end: r.end };
+        });
+        res.locals.federationNumbering = {
+            mode: fedNumberingMode,
+            localRange: fedLocalRange ? { start: fedLocalRange.start, end: fedLocalRange.end } : null,
+            peerRanges: fedPeerRanges
+        };
+        // Short server tag shown next to node names on every federated page:
+        // "Site 30" in site_code mode, the server's range in range mode (where
+        // the site code is only an internal ID and is never shown).
+        const fedSiteTags = {};
+        const fedTagFor = (site, range) => {
+            if (fedNumberingMode !== 'range') return `Site ${site}`;
+            return range ? `${range.start}–${range.end}` : `ID ${site}`;
+        };
+        const fedLocalSiteForTags = String((cachedFedSettings && cachedFedSettings.local_site_code) || '10');
+        fedSiteTags[fedLocalSiteForTags] = fedTagFor(fedLocalSiteForTags, fedLocalRange);
+        (cachedFedPeers || []).forEach(p => {
+            fedSiteTags[String(p.site_code)] = fedTagFor(String(p.site_code), fedPeerRanges[String(p.site_code)]);
+        });
+        res.locals.fedSiteTags = fedSiteTags;
+        res.locals.fedSiteTag = (site) => fedSiteTags[String(site)] || fedTagFor(String(site), null);
+        // Standalone server badges (call history rows, Live Panel cards): the
+        // server name in range mode, "Site N" in site_code mode.
+        const fedServerNames = { [fedLocalSiteForTags]: (cachedFedSettings && cachedFedSettings.local_node_name) || 'Main PBX' };
+        (cachedFedPeers || []).forEach(p => { fedServerNames[String(p.site_code)] = p.node_name || `ID ${p.site_code}`; });
+        res.locals.fedServerNames = fedServerNames;
+        res.locals.fedServerLabel = (site) => (fedNumberingMode === 'range'
+            ? (fedServerNames[String(site)] || `ID ${site}`)
+            : `Site ${site}`);
 
         // --- GLOBAL PBX SCOPE ---
         // One selector drives dashboard, call history and extension stats. The
@@ -10030,7 +10091,8 @@ app.get('/api/ext-overview', async (req, res) => {
                 tech: emp.tech,
                 isPjsip: isPjsip,
                 isWebRTC: isPjsip,
-                agentStatus: emp.agentStatus || (isPjsip ? 'available' : null),
+                supportsAgentStatus: true,
+                agentStatus: emp.agentStatus || 'available',
                 agentStatusTime: emp.agentStatusTime || null,
                 totalCalls: 0,
                 inboundCalls: 0,
@@ -10179,11 +10241,6 @@ app.get('/api/ext-overview', async (req, res) => {
             emp.onlineSec = emp.idleSec + emp.incallSec + emp.ringingSec;
             const totalTrackedSec = emp.onlineSec + emp.offlineSec;
             emp.availabilityRate = totalTrackedSec > 0 ? Math.round((emp.onlineSec / totalTrackedSec) * 100) : (emp.online ? 100 : 0);
-
-            const isPjsip = Boolean(emp.isPjsip || agentStatusService.isPjsipTech(emp.tech));
-            emp.isWebRTC = isPjsip;
-            emp.agentStatus = emp.agentStatus || (isPjsip ? 'available' : null);
-            emp.agentStatusTime = emp.agentStatusTime || null;
 
             return emp;
         });
@@ -10517,7 +10574,7 @@ app.get('/api/ext-stats/:extension', async (req, res) => {
         try {
             stats.agentStatusReport = await agentStatusService.getAgentStatusReport(pool, extension, startDate, endDate);
         } catch (_) {
-            stats.agentStatusReport = { isWebRTC: false, totals: [], history: [], currentStatus: null };
+            stats.agentStatusReport = { isWebRTC: false, supportsAgentStatus: false, totals: [], history: [], currentStatus: null };
         }
 
         res.json(stats);
@@ -18548,7 +18605,7 @@ app.delete('/api/employee/groups/:id', requireAuth, async (req, res) => {
     }
 });
 
-// --- PJSIP / AGENT STATUS MUTATION FOR OPERATOR PANEL ---
+// --- AGENT STATUS MUTATION FOR OPERATOR PANEL ---
 app.post('/api/employee/agent-status', requireAuth, async (req, res) => {
     const { extension, status, display_name } = req.body || {};
     const ext = String(extension || '').trim();
@@ -18594,7 +18651,7 @@ app.post('/api/employee/agent-status', requireAuth, async (req, res) => {
     }
 });
 
-// --- PJSIP / AGENT STATUS DEFINITIONS CRUD (CONNECTED TO GROUPS) ---
+// --- AGENT STATUS DEFINITIONS CRUD (CONNECTED TO GROUPS) ---
 async function ensureAgentStatusDefinitionsTable() {
     await pool.query(`
         CREATE TABLE IF NOT EXISTS asterisk.synq_agent_status_definitions (
@@ -18743,7 +18800,11 @@ app.put('/api/employee/extras/:extension', requireAuth, async (req, res) => {
     try {
         const extension = String(req.params.extension || '').trim();
         const title = String(req.body.title || '').trim();
-        const empGroup = String(req.body.emp_group || '').trim();
+        // An omitted emp_group means "leave the current group alone": a central
+        // PBX relaying an extension edit only knows its own group names, so it
+        // must not overwrite the peer's group with one that PBX does not have.
+        const groupProvided = req.body.emp_group !== undefined;
+        const empGroup = groupProvided ? String(req.body.emp_group || '').trim() : '';
         const photo = req.body.photo ? String(req.body.photo).trim() : null;
 
         if (!/^\d+$/.test(extension)) {
@@ -18774,11 +18835,13 @@ app.put('/api/employee/extras/:extension', requireAuth, async (req, res) => {
         }
 
         const [currentRows] = await pool.query(
-            `SELECT photo, is_group_admin FROM ${tables.employeeExtras} WHERE extension = ?`,
+            `SELECT photo, is_group_admin, emp_group FROM ${tables.employeeExtras} WHERE extension = ?`,
             [extension]
         );
         const previousPhoto = currentRows[0]?.photo || null;
         const currentIsAdmin = currentRows[0]?.is_group_admin ? 1 : 0;
+        const currentGroup = currentRows[0]?.emp_group || null;
+        const nextGroup = groupProvided ? (empGroup || null) : currentGroup;
         let isGroupAdmin = currentIsAdmin;
 
         if (req.body.is_group_admin !== undefined || req.body.isGroupAdmin !== undefined) {
@@ -18790,7 +18853,7 @@ app.put('/api/employee/extras/:extension', requireAuth, async (req, res) => {
                 isGroupAdmin = requestedAdmin;
             }
         }
-        if (!photo && !title && !empGroup && !isGroupAdmin) {
+        if (!photo && !title && !nextGroup && !isGroupAdmin) {
             await pool.query(`DELETE FROM ${tables.employeeExtras} WHERE extension = ?`, [extension]);
         } else {
             await pool.query(`
@@ -18801,14 +18864,14 @@ app.put('/api/employee/extras/:extension', requireAuth, async (req, res) => {
                     title = VALUES(title),
                     emp_group = VALUES(emp_group),
                     is_group_admin = VALUES(is_group_admin)
-            `, [extension, photo, title || null, empGroup || null, isGroupAdmin]);
+            `, [extension, photo, title || null, nextGroup, isGroupAdmin]);
         }
 
         if (previousPhoto && previousPhoto !== photo) removeEmployeePhoto(previousPhoto);
         syncExtensionCallPickupGroups().catch(() => {});
         res.json({
             success: true,
-            extras: { photo, title: title || null, emp_group: empGroup || null, is_group_admin: Boolean(isGroupAdmin) }
+            extras: { photo, title: title || null, emp_group: nextGroup, is_group_admin: Boolean(isGroupAdmin) }
         });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
@@ -24535,6 +24598,7 @@ app.get('/api/config/federation/settings', requireAuth, async (req, res) => {
     try {
         const [rows] = await pool.query('SELECT * FROM `asterisk`.`sokrat_federation_settings` WHERE id = 1');
         const settings = rows[0] || { id: 1, local_site_code: '10', local_node_name: 'Main PBX', panel_role: 'local' };
+        settings.numbering_mode = normalizeNumberingMode(settings.numbering_mode);
         res.json({ success: true, settings });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -24550,6 +24614,20 @@ app.put('/api/config/federation/settings', requireAuth, async (req, res) => {
         const nodeName = String(local_node_name || 'Main PBX').trim();
         const role = panel_role === 'central' ? 'central' : 'local';
 
+        const [currentRows] = await pool.query('SELECT * FROM `asterisk`.`sokrat_federation_settings` WHERE id = 1');
+        const current = currentRows[0] || {};
+        const currentSite = String(current.local_site_code || '10').trim();
+        const currentMode = normalizeNumberingMode(current.numbering_mode);
+        const numberingMode = normalizeNumberingMode(req.body.numbering_mode !== undefined ? req.body.numbering_mode : current.numbering_mode);
+        const parsedRange = parseExtensionRange(
+            req.body.local_ext_range_start !== undefined ? req.body.local_ext_range_start : current.local_ext_range_start,
+            req.body.local_ext_range_end !== undefined ? req.body.local_ext_range_end : current.local_ext_range_end
+        );
+        if (parsedRange.error) return res.status(400).json({ success: false, error: parsedRange.error });
+        const localRange = parsedRange.range;
+        const currentRange = rangeFromRow(current.local_ext_range_start, current.local_ext_range_end);
+        const numberingChanged = numberingMode !== currentMode || formatRange(localRange) !== formatRange(currentRange);
+
         // A peer may never use this PBX's own site code: the prefix dialplan
         // would then route every local extension to that peer.
         const [collision] = await pool.query(
@@ -24561,6 +24639,19 @@ app.put('/api/config/federation/settings', requireAuth, async (req, res) => {
                 success: false,
                 error: `Site code ${siteCode} already belongs to peer "${collision[0].node_name}". Pick a different local site code.`
             });
+        }
+
+        // Numbering is a cluster-wide setting: validated on every linked
+        // server first, then applied on all of them.
+        let cluster = { success: true, warnings: [], errors: [] };
+        if (numberingChanged) {
+            cluster = await changeClusterNumbering(pool, {
+                numbering_mode: numberingMode,
+                ranges: { [currentSite]: localRange ? { start: localRange.start, end: localRange.end } : null }
+            }, { decryptFn: decrypt });
+            if (!cluster.success && cluster.stage === 'validation') {
+                return res.status(409).json({ success: false, error: cluster.errors.join(' '), errors: cluster.errors, warnings: cluster.warnings });
+            }
         }
 
         await pool.query(`
@@ -24575,7 +24666,22 @@ app.put('/api/config/federation/settings', requireAuth, async (req, res) => {
         }
         invalidateFederationShellCache();
 
-        res.json({ success: true, settings: { id: 1, local_site_code: siteCode, local_node_name: nodeName, panel_role: role } });
+        const [savedRows] = await pool.query('SELECT * FROM `asterisk`.`sokrat_federation_settings` WHERE id = 1');
+        const saved = savedRows[0] || {};
+        res.json({
+            success: cluster.success,
+            error: cluster.success ? undefined : cluster.errors.join(' '),
+            errors: cluster.errors,
+            warnings: cluster.warnings,
+            applied: cluster.applied,
+            settings: {
+                id: 1, local_site_code: siteCode, local_node_name: nodeName, panel_role: role,
+                numbering_mode: normalizeNumberingMode(saved.numbering_mode),
+                local_ext_range_start: saved.local_ext_range_start || null,
+                local_ext_range_end: saved.local_ext_range_end || null,
+                cluster_id: saved.cluster_id || null
+            }
+        });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -24632,7 +24738,7 @@ app.post('/api/config/federation/peers', requireAuth, async (req, res) => {
             allow_internal_dialing, allow_outbound_egress,
             api_base_url,
             allow_report_read, allow_contact_write, allow_dongle_control, allow_campaign_control,
-            allow_config_write
+            allow_config_write, ext_range_start, ext_range_end
         } = req.body;
         if (!host || !site_code) {
             return res.status(400).json({ success: false, error: 'Host and Site Code are required.' });
@@ -24648,6 +24754,16 @@ app.post('/api/config/federation/peers', requireAuth, async (req, res) => {
                 success: false,
                 error: `Site code ${cleanSiteCode} is this PBX's own site code. A peer needs a different prefix or every local extension would be routed to it.`
             });
+        }
+        const parsedRange = parseExtensionRange(ext_range_start, ext_range_end);
+        if (parsedRange.error) return res.status(400).json({ success: false, error: parsedRange.error });
+        const [modeRows] = await pool.query('SELECT numbering_mode FROM `asterisk`.`sokrat_federation_settings` WHERE id = 1');
+        if (normalizeNumberingMode(modeRows[0]?.numbering_mode) === 'range' && !parsedRange.range && allow_internal_dialing !== 0) {
+            return res.status(400).json({ success: false, error: 'This cluster uses extension ranges: the new server needs its own extension range.' });
+        }
+        const rangeCheck = await checkRangeClaims(pool, parsedRange.range, 0);
+        if (rangeCheck.errors.length) {
+            return res.status(409).json({ success: false, error: rangeCheck.errors.join(' '), errors: rangeCheck.errors });
         }
         const cleanNodeName = String(node_name || `Site ${cleanSiteCode}`).trim();
         const secret = String(iax_secret || crypto.randomBytes(24).toString('hex')).trim();
@@ -24665,9 +24781,9 @@ app.post('/api/config/federation/peers', requireAuth, async (req, res) => {
                 iax_secret_enc, api_base_url, api_key_enc, api_version,
                 allow_internal_dialing, allow_outbound_egress,
                 allow_report_read, allow_contact_write, allow_dongle_control, allow_campaign_control,
-                allow_config_write,
+                allow_config_write, ext_range_start, ext_range_end,
                 status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'offline')
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'offline')
         `, [
             cleanNodeName,
             host.trim(),
@@ -24684,7 +24800,9 @@ app.post('/api/config/federation/peers', requireAuth, async (req, res) => {
             allow_contact_write ? 1 : 0,
             allow_dongle_control ? 1 : 0,
             allow_campaign_control ? 1 : 0,
-            allow_config_write ? 1 : 0
+            allow_config_write ? 1 : 0,
+            parsedRange.range ? parsedRange.range.start : null,
+            parsedRange.range ? parsedRange.range.end : null
         ]);
 
         await syncFederationAsteriskConfig(pool, decrypt);
@@ -24714,7 +24832,7 @@ app.put('/api/config/federation/peers/:id', requireAuth, async (req, res) => {
         const {
             node_name, host, api_base_url, allow_internal_dialing, allow_outbound_egress, status,
             allow_report_read, allow_contact_write, allow_dongle_control, allow_campaign_control,
-            allow_config_write
+            allow_config_write, ext_range_start, ext_range_end
         } = req.body;
         const updates = [];
         const params = [];
@@ -24763,18 +24881,48 @@ app.put('/api/config/federation/peers/:id', requireAuth, async (req, res) => {
             updates.push('status = ?');
             params.push(status);
         }
+        // A peer's extension range is cluster state: it is validated on and
+        // pushed to every linked server, the peer itself included.
+        let cluster = null;
+        if (ext_range_start !== undefined || ext_range_end !== undefined) {
+            const parsedRange = parseExtensionRange(ext_range_start, ext_range_end);
+            if (parsedRange.error) return res.status(400).json({ success: false, error: parsedRange.error });
+            const [peerRows] = await pool.query('SELECT site_code, ext_range_start, ext_range_end FROM `asterisk`.`sokrat_federation_peers` WHERE id = ?', [peerId]);
+            const peerRow = peerRows && peerRows[0];
+            if (!peerRow) return res.status(404).json({ success: false, error: 'Peer not found.' });
+            const storedRange = rangeFromRow(peerRow.ext_range_start, peerRow.ext_range_end);
+            if (formatRange(storedRange) !== formatRange(parsedRange.range)) {
+                cluster = await changeClusterNumbering(pool, {
+                    ranges: {
+                        [String(peerRow.site_code).trim()]: parsedRange.range
+                            ? { start: parsedRange.range.start, end: parsedRange.range.end }
+                            : null
+                    }
+                }, { decryptFn: decrypt });
+                if (!cluster.success && cluster.stage === 'validation') {
+                    return res.status(409).json({ success: false, error: cluster.errors.join(' '), errors: cluster.errors, warnings: cluster.warnings });
+                }
+            }
+        }
 
-        if (updates.length === 0) {
+        if (updates.length === 0 && !cluster) {
             return res.json({ success: true, message: 'No updates provided.' });
         }
 
-        params.push(peerId);
-        await pool.query(`UPDATE \`asterisk\`.\`sokrat_federation_peers\` SET ${updates.join(', ')} WHERE id = ?`, params);
+        if (updates.length > 0) {
+            params.push(peerId);
+            await pool.query(`UPDATE \`asterisk\`.\`sokrat_federation_peers\` SET ${updates.join(', ')} WHERE id = ?`, params);
+        }
 
         await syncFederationAsteriskConfig(pool, decrypt);
         if (federationHub) await federationHub.reloadSettingsAndPeers();
 
-        res.json({ success: true, message: 'Peer updated successfully.' });
+        res.json({
+            success: cluster ? cluster.success : true,
+            message: 'Peer updated successfully.',
+            error: cluster && !cluster.success ? cluster.errors.join(' ') : undefined,
+            warnings: cluster ? cluster.warnings : []
+        });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -24815,7 +24963,7 @@ app.delete('/api/config/federation/peers/:id', requireAuth, async (req, res) => 
         // Auto-revert panel_role to 'local' if no peers remain
         const [remainingPeers] = await pool.query('SELECT COUNT(*) as c FROM `asterisk`.`sokrat_federation_peers`');
         if (!remainingPeers[0] || remainingPeers[0].c === 0) {
-            await pool.query("UPDATE `asterisk`.`sokrat_federation_settings` SET panel_role = 'local' WHERE id = 1");
+            await pool.query("UPDATE `asterisk`.`sokrat_federation_settings` SET panel_role = 'local', cluster_id = NULL WHERE id = 1");
         }
 
         invalidateFederationShellCache();
@@ -24881,9 +25029,17 @@ app.post('/api/config/federation/peers/:id/sync', requireAuth, async (req, res) 
             const getRemotePeerIdCmd = `MYSQL_PWD='${rDbPass}' mysql -u ${rDbUser} asterisk -Nse "SELECT id FROM sokrat_federation_peers WHERE site_code='${localSiteCode}' LIMIT 1"`;
             const remotePeerId = (await execRemoteSsh(peer.host, sshPort, sshUser, sshPassword, getRemotePeerIdCmd)) || '1';
 
+            // How the remote PBX dials this one under the cluster numbering.
+            const [aliasRows] = await pool.query('SELECT numbering_mode, local_ext_range_start, local_ext_range_end FROM `asterisk`.`sokrat_federation_settings` WHERE id = 1');
+            const localAliasPolicy = {
+                mode: normalizeNumberingMode(aliasRows[0]?.numbering_mode),
+                siteCode: localSiteCode,
+                range: rangeFromRow(aliasRows[0]?.local_ext_range_start, aliasRows[0]?.local_ext_range_end)
+            };
             const extInserts = [];
             for (const le of (localExtRows || [])) {
-                const dAlias = `${localSiteCode}${le.extension}`;
+                const dAlias = remoteDialAlias(localAliasPolicy, le.extension);
+                if (!dAlias) continue;
                 const dName = (le.name || le.extension).replace(/'/g, "\\'");
                 extInserts.push(`(${remotePeerId}, '${le.extension}', '${dAlias}', '${dName}', 'online', NOW())`);
             }
@@ -24969,7 +25125,12 @@ app.post('/api/config/federation/bootstrap', requireAuth, async (req, res) => {
             localNodeName,
             allowInternalDialing = 1,
             allowOutboundEgress = 1,
-            codeSync = 'auto'
+            codeSync = 'auto',
+            numberingMode,
+            localRangeStart,
+            localRangeEnd,
+            remoteRangeStart,
+            remoteRangeEnd
         } = req.body;
 
         if (!host || !sshPassword || !siteCode) {
@@ -24994,7 +25155,10 @@ app.post('/api/config/federation/bootstrap', requireAuth, async (req, res) => {
             localNodeName: localNodeName ? String(localNodeName).trim() : undefined,
             allowInternalDialing: Number(allowInternalDialing) !== 0 ? 1 : 0,
             allowOutboundEgress: Number(allowOutboundEgress) !== 0 ? 1 : 0,
-            codeSync: codeSyncMode
+            codeSync: codeSyncMode,
+            numberingMode: numberingMode ? normalizeNumberingMode(numberingMode) : undefined,
+            localRange: localRangeStart || localRangeEnd ? { start: localRangeStart, end: localRangeEnd } : null,
+            remoteRange: remoteRangeStart || remoteRangeEnd ? { start: remoteRangeStart, end: remoteRangeEnd } : null
         });
 
         if (federationHub) {
@@ -25044,7 +25208,9 @@ app.get('/api/federation/v1/meta', async (req, res) => {
                 site_code: settings.local_site_code || '10',
                 name: settings.local_node_name || 'Main PBX',
                 version: APP_VERSION,
-                asterisk_version: null
+                asterisk_version: null,
+                numbering_mode: normalizeNumberingMode(settings.numbering_mode),
+                ext_range: formatRange(rangeFromRow(settings.local_ext_range_start, settings.local_ext_range_end)) || null
             },
             capabilities: {
                 live_state: true,
@@ -25098,6 +25264,34 @@ app.get('/api/federation/v1/health', async (req, res) => {
     }
 });
 
+// 13a. POST /api/federation/v1/cluster/numbering - Cluster numbering change
+// A linked server validates (dry_run) or applies the cluster's numbering mode
+// and extension ranges, then forwards it to its own peers.
+app.post(CLUSTER_NUMBERING_PATH, async (req, res) => {
+    try {
+        const senderSite = String(req.federationSiteCode || '').trim();
+        const body = req.body || {};
+        const state = body.state;
+        if (!senderSite || !state || typeof state !== 'object') {
+            return res.status(400).json({ success: false, error: 'Cluster numbering state is required.' });
+        }
+        const visited = Array.isArray(body.visited) ? body.visited.map(String) : [];
+        if (!visited.includes(senderSite)) visited.push(senderSite);
+        const result = await runClusterNumbering(pool, state, {
+            dryRun: body.dry_run !== false,
+            visited,
+            decryptFn: decrypt
+        });
+        if (body.dry_run === false) {
+            invalidateFederationShellCache();
+            if (federationHub) await federationHub.reloadSettingsAndPeers();
+        }
+        res.json(result);
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message, errors: [err.message] });
+    }
+});
+
 // 13b. POST /api/federation/v1/depart - A peer unlinks itself from this node
 // Called by the hub that is being removed so the remaining node can drop the
 // stale peer row, its mirrors, and the generated IAX/dialplan entries for it.
@@ -25128,7 +25322,7 @@ app.post('/api/federation/v1/depart', async (req, res) => {
 
         const [remaining] = await pool.query('SELECT COUNT(*) as c FROM `asterisk`.`sokrat_federation_peers`');
         if (!remaining[0] || remaining[0].c === 0) {
-            await pool.query("UPDATE `asterisk`.`sokrat_federation_settings` SET panel_role = 'local' WHERE id = 1");
+            await pool.query("UPDATE `asterisk`.`sokrat_federation_settings` SET panel_role = 'local', cluster_id = NULL WHERE id = 1");
         }
 
         invalidateFederationShellCache();

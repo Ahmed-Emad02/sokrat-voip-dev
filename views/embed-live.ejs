@@ -47,7 +47,7 @@ const isRtl = (lang === 'ar');
             <div class="flex items-center gap-3 self-end sm:self-auto">
                 <button type="button" onclick="openGroupManager()" class="text-xs font-extrabold bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm transition cursor-pointer">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                    <span><%= isRtl ? 'إدارة المجموعات وحالات PJSIP' : 'Manage Groups & PJSIP' %></span>
+                    <span><%= isRtl ? 'إدارة المجموعات وحالات الوكلاء' : 'Manage Groups & Agent Statuses' %></span>
                 </button>
 
                 <span id="crmUserNameBadge" class="text-xs font-bold bg-white text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200"></span>
@@ -173,6 +173,17 @@ const isRtl = (lang === 'ar');
             let searchQuery = '';
             let isDomInitialized = false;
 
+            // Agent status is a PBX presence feature for local SIP and PJSIP
+            // extensions alike. Transport (tech/isPjsip) only describes the
+            // media stack; the backend's supportsAgentStatus flag governs
+            // eligibility when it is present.
+            function supportsAgentStatus(info) {
+                if (!info) return false;
+                if (info.supportsAgentStatus === true) return true;
+                if (info.supportsAgentStatus === false) return false;
+                return Boolean(info.agentStatus || info.isPjsip || info.tech === 'pjsip' || info.tech === 'webrtc' || info.tech === 'sip');
+            }
+
             socket.on('connect_error', (err) => {
                 const grid = document.getElementById('extensionsGrid');
                 grid.replaceChildren();
@@ -202,13 +213,12 @@ const isRtl = (lang === 'ar');
                 updateAllCardsInPlace();
             });
 
-            // Presence status duration timers (dynamic states only - PJSIP only - no timer for static available/offline)
+            // Presence status duration timers (dynamic states only - no timer for static available/offline)
             setInterval(() => {
                 const exts = Object.keys(localPeerStatus);
                 exts.forEach(ext => {
                     const info = localPeerStatus[ext] || {};
-                    const isPjsip = Boolean(info.isPjsip || info.tech === 'pjsip' || ext === '150');
-                    if (!isPjsip) return;
+                    if (!supportsAgentStatus(info)) return;
                     const presenceTimer = document.getElementById('presenceTimer-' + ext);
                     if (presenceTimer && info.agentStatus && info.agentStatusTime) {
                         const isDynamic = (info.agentStatus !== 'available' && info.agentStatus !== 'offline');
@@ -359,8 +369,8 @@ const isRtl = (lang === 'ar');
                                 </div>
                             </div>
 
-                            <!-- Live Agent Presence Status Box (PJSIP Extensions Only) -->
-                            <div id="presenceBox-${ext}" class="mt-2 text-xs font-mono p-2 rounded-lg border space-y-1 transition-all bg-slate-50 border-slate-200/80 ${info.isPjsip || info.tech === 'pjsip' || ext === '150' ? '' : 'hidden'}">
+                            <!-- Live Agent Presence Status Box -->
+                            <div id="presenceBox-${ext}" class="mt-2 text-xs font-mono p-2 rounded-lg border space-y-1 transition-all bg-slate-50 border-slate-200/80 ${supportsAgentStatus(info) ? '' : 'hidden'}">
                                 <div class="flex justify-between items-center">
                                     <span id="presenceLabel-${ext}" class="font-mono text-xs font-bold text-slate-800">متاح (Available)</span>
                                     <strong id="presenceTimer-${ext}" class="font-mono text-xs font-bold text-slate-600 hidden">00:00</strong>
@@ -502,10 +512,9 @@ const isRtl = (lang === 'ar');
                     dot.className = 'w-2 h-2 rounded-full ' + (isAnswered ? 'bg-amber-500' : (isBusy ? 'bg-yellow-500' : (isOnline ? 'bg-emerald-500' : 'bg-slate-400')));
                     badgeText.textContent = isBusy ? (isAnswered ? 'في مكالمة' : 'يرن...') : (isOnline ? 'متصل' : 'غير متصل');
 
-                    // Live Agent Presence Status (PJSIP extensions only)
+                    // Live Agent Presence Status (all local SIP/PJSIP extensions)
                     if (presenceBox && presenceLabel) {
-                        const isPjsip = Boolean(info.isPjsip || info.tech === 'pjsip' || ext === '150');
-                        if (!isPjsip) {
+                        if (!supportsAgentStatus(info)) {
                             presenceBox.classList.add('hidden');
                         } else {
                             presenceBox.classList.remove('hidden');
@@ -645,7 +654,7 @@ const isRtl = (lang === 'ar');
             }
         })();
 
-        // Group & PJSIP Status Manager
+        // Group & Agent Status Manager
         let cachedGroupsData = [];
         const isRtl = <%= isRtl %>;
 
@@ -949,16 +958,16 @@ const isRtl = (lang === 'ar');
         }
     </script>
 
-    <!-- Enhanced Group & PJSIP Status Manager Modal -->
+    <!-- Enhanced Group & Agent Status Manager Modal -->
     <div id="groupManagerModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200] flex items-center justify-center hidden p-4">
         <div class="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 text-slate-900 shadow-2xl flex flex-col max-h-[90vh]">
             <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
                 <div>
                     <h3 class="text-base font-extrabold flex items-center gap-2">
                         <svg class="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                        <span><%= isRtl ? 'إدارة المجموعات وحالات الوكلاء (PJSIP)' : 'Manage Groups & PJSIP Statuses' %></span>
+                        <span><%= isRtl ? 'إدارة المجموعات وحالات الوكلاء' : 'Manage Groups & Agent Statuses' %></span>
                     </h3>
-                    <p class="text-xs text-slate-500 mt-1"><%= isRtl ? 'ربط حالات الوكلاء بمجموعات العمل والتحويلات للسنترال و CRM' : 'Configure extension groups and connected PJSIP presence statuses' %></p>
+                    <p class="text-xs text-slate-500 mt-1"><%= isRtl ? 'ربط حالات الوكلاء بمجموعات العمل والتحويلات للسنترال و CRM' : 'Configure extension groups and connected agent presence statuses' %></p>
                 </div>
                 <button type="button" onclick="closeGroupManager()" class="text-slate-400 hover:text-slate-800 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100">&#10005;</button>
             </div>
@@ -969,7 +978,7 @@ const isRtl = (lang === 'ar');
                     <%= isRtl ? 'مجموعات الموظفين (Groups)' : 'Employee Groups' %>
                 </button>
                 <button type="button" id="tabBtnStatuses" onclick="switchGroupModalTab('statuses')" class="flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition text-slate-500 hover:text-slate-800 cursor-pointer">
-                    <%= isRtl ? 'حالات الوكلاء و PJSIP (Statuses)' : 'PJSIP Agent Statuses' %>
+                    <%= isRtl ? 'حالات الوكلاء (Statuses)' : 'Agent Statuses' %>
                 </button>
             </div>
 
@@ -1001,7 +1010,7 @@ const isRtl = (lang === 'ar');
                 </div>
             </div>
 
-            <!-- TAB 2: PJSIP AGENT STATUSES (CONNECTED TO GROUPS) -->
+            <!-- TAB 2: AGENT STATUSES (CONNECTED TO GROUPS) -->
             <div id="tabContentStatuses" class="hidden space-y-4 flex-1 overflow-y-auto pr-1">
                 <!-- Static Core Statuses Notice -->
                 <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -1021,7 +1030,7 @@ const isRtl = (lang === 'ar');
                     </div>
                 </div>
 
-                <!-- Add Dynamic PJSIP Status Form -->
+                <!-- Add Dynamic Agent Status Form -->
                 <form id="pjsipStatusForm" onsubmit="addPjsipStatus(event)" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
                     <div class="text-xs font-extrabold text-slate-800 flex items-center justify-between">
                         <span>+ إضافة حالة ديناميكية جديدة</span>

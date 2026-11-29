@@ -1,3 +1,24 @@
+<script>
+    // Server tag next to node names: "Site 30" in site_code mode, the server's
+    // extension range in range mode (the site code is then an internal ID only).
+    // fedServerLabel is for standalone badges: the server name in range mode.
+    (function (cfg) {
+        window.fedSiteTag = function (site) {
+            const key = String(site == null ? '' : site);
+            if (cfg.tags[key]) return cfg.tags[key];
+            return cfg.mode === 'range' ? 'ID ' + key : 'Site ' + key;
+        };
+        window.fedServerLabel = function (site) {
+            const key = String(site == null ? '' : site);
+            if (cfg.mode !== 'range') return 'Site ' + key;
+            return cfg.names[key] || ('ID ' + key);
+        };
+    })(<%- JSON.stringify({
+        mode: (typeof federationNumbering !== 'undefined' && federationNumbering && federationNumbering.mode) || 'site_code',
+        tags: (typeof fedSiteTags !== 'undefined' && fedSiteTags) || {},
+        names: (typeof fedServerNames !== 'undefined' && fedServerNames) || {}
+    }).replace(/</g, '\\u003c') %>);
+</script>
 <%
 /**
  * Global PBX scope selector.
@@ -120,7 +141,7 @@ if (fedScopeEnabled) {
                         <span class="fed-scope-dot" style="background:<%= dotColor %>"></span>
                         <span class="min-w-0 flex-1">
                             <span class="block truncate font-bold text-[var(--text-primary)]"><%= node.node_name %></span>
-                            <span class="block truncate text-[10px] text-[var(--text-muted)] font-mono">Site <%= node.site_code %><%= node.is_local ? (isRtl ? ' · محلي' : ' · local') : '' %></span>
+                            <span class="block truncate text-[10px] text-[var(--text-muted)] font-mono"><%= typeof fedSiteTag === 'function' ? fedSiteTag(node.site_code) : 'Site ' + node.site_code %><%= node.is_local ? (isRtl ? ' · محلي' : ' · local') : '' %></span>
                         </span>
                         <span class="text-[9px] font-extrabold uppercase tracking-wide <%= reportRead ? (node.status === 'online' ? 'text-emerald-400' : (node.status === 'offline' ? 'text-red-400' : 'text-amber-400')) : 'text-[var(--text-muted)]' %>"><%= reportRead ? node.status : (isRtl ? 'لا تقارير' : 'no reports') %></span>
                     </label>
@@ -172,7 +193,7 @@ if (fedScopeEnabled) {
         <span class="fed-control-note-devices hidden"><%= isRtl ? 'قائمة الأجهزة وكل الأوامر في هذه الصفحة تُنفَّذ على هذا السيرفر.' : 'the device list and every command on this page run on that PBX.' %></span>
         <span class="fed-control-note-config"><%= isRtl ? 'التغييرات في هذه الصفحة تُطبَّق على هذا السيرفر، بينما القيم المعروضة تأتي من السيرفر الحالي. استخدم زر «فتح اللوحة» لرؤية قيم السيرفر البعيد قبل تعديلها.' : 'changes on this page are applied to that PBX, while the values shown come from this server. Use the "open panel" button to see that PBX\'s own values before editing.' %></span>
     </span>
-    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30">Site <%= fedControlSite %></span>
+    <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30"><%= typeof fedSiteTag === 'function' ? fedSiteTag(fedControlSite) : 'Site ' + fedControlSite %></span>
     <% if (fedControlNode && fedControlNode.status !== 'online') { %>
     <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-red-300"><%= isRtl ? 'غير متصل' : 'offline' %></span>
     <% } %>

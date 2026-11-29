@@ -3037,19 +3037,22 @@ function isTabAllowed(tabName) {
                             const fedLocalSite = (typeof federationSettings !== 'undefined' && federationSettings.local_site_code) ? federationSettings.local_site_code : '10';
                             const fedLocalName = (typeof federationSettings !== 'undefined' && federationSettings.local_node_name) ? federationSettings.local_node_name : 'Main PBX';
                             const fedLocalRole = (typeof federationSettings !== 'undefined' && federationSettings.panel_role) ? federationSettings.panel_role : 'local';
+                            const fedNumberingMode = (typeof federationSettings !== 'undefined' && federationSettings.numbering_mode === 'range') ? 'range' : 'site_code';
+                            const fedRangeStart = (typeof federationSettings !== 'undefined' && federationSettings.local_ext_range_start) ? federationSettings.local_ext_range_start : '';
+                            const fedRangeEnd = (typeof federationSettings !== 'undefined' && federationSettings.local_ext_range_end) ? federationSettings.local_ext_range_end : '';
                             %>
                             <div class="flex items-center gap-2.5 flex-wrap">
                                 <h2 class="text-lg font-black text-[var(--text-primary)] tracking-tight">
                                     <%= isRtl ? 'الربط السحابي بين السيرفرات (IAX2 PBX Federation)' : 'Multi-Server PBX Federation (IAX2)' %>
                                 </h2>
-                                <span id="fedLocalSiteBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                                <span id="fedLocalSiteBadge" data-site-code="<%= fedLocalSite %>" data-numbering-mode="<%= fedNumberingMode %>" data-range-start="<%= fedRangeStart %>" data-range-end="<%= fedRangeEnd %>" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-400 border border-amber-500/30">
                                     Site <%= fedLocalSite %>
                                 </span>
                                 <span id="fedLocalRoleBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold <%= fedLocalRole === 'central' ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' : 'bg-blue-500/20 text-blue-400 border border-blue-500/30' %>">
                                     <%= fedLocalRole === 'central' ? (isRtl ? 'لوحة مركزية موحدة' : 'Central Live Panel') : (isRtl ? 'سيرفر محلي' : 'Local PBX') %>
                                 </span>
                             </div>
-                            <p class="text-xs text-[var(--text-muted)] mt-1">
+                            <p id="fedHeaderDescription" class="text-xs text-[var(--text-muted)] mt-1">
                                 <%= isRtl ? 'ربط موحد بين سيرفرات أستيركس عبر بروتوكول IAX2 مع اتصال داخلي مباشر بالبادئة، ومشاركة خطوط GSM ومجموعات الرنين واللوحة الموحدة.' : 'Seamless inter-server VoIP federation over IAX2 with prefix site codes, shared GSM dongle egress, unified queues/ring groups, and central operator live panel.' %>
                             </p>
                         </div>
@@ -3096,7 +3099,7 @@ function isTabAllowed(tabName) {
                         <thead>
                             <tr class="border-b border-[var(--border-primary)] text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
                                 <th class="py-3 px-4"><%= isRtl ? 'السيرفر' : 'Node / PBX' %></th>
-                                <th class="py-3 px-4"><%= isRtl ? 'كود الموقع (Site Code)' : 'Site Code' %></th>
+                                <th id="fedPeersCodeHeader" class="py-3 px-4"><%= isRtl ? 'كود الموقع (Site Code)' : 'Site Code' %></th>
                                 <th class="py-3 px-4"><%= isRtl ? 'العنوان / IP' : 'Host / IP' %></th>
                                 <th class="py-3 px-4"><%= isRtl ? 'الحالة (Latency)' : 'Status' %></th>
                                 <th class="py-3 px-4"><%= isRtl ? 'التحويلات المرتبطة' : 'Remote Extensions' %></th>
@@ -3122,7 +3125,7 @@ function isTabAllowed(tabName) {
                         <h3 class="text-base font-extrabold text-[var(--text-primary)]">
                             <%= isRtl ? 'دليل التحويلات البعيدة (Remote Extensions Directory)' : 'Remote Extensions Directory' %>
                         </h3>
-                        <p class="text-xs text-[var(--text-muted)]">
+                        <p id="fedDirectoryDescription" class="text-xs text-[var(--text-muted)]">
                             <%= isRtl ? 'التحويلات المتاحة للاتصال المباشر عبر بادئة كود الموقع (مثل 20101 للاتصال بتحويلة 101 في الموقع 20)' : 'Remote extensions reachable via site code prefix dialing (e.g. dial 20101 to reach ext 101 on Site 20)' %>
                         </p>
                     </div>
@@ -5594,13 +5597,42 @@ function isTabAllowed(tabName) {
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-primary)]">
                     <div>
-                        <label class="block text-xs font-bold text-amber-400 uppercase mb-1" for="connRemoteSiteCode"><%= isRtl ? 'كود الموقع البعيد (Site Code) *' : 'Remote Site Code (Prefix) *' %></label>
+                        <label id="connRemoteSiteCodeLabel" class="block text-xs font-bold text-amber-400 uppercase mb-1" for="connRemoteSiteCode"><%= isRtl ? 'كود الموقع البعيد (Site Code) *' : 'Remote Site Code (Prefix) *' %></label>
                         <input type="text" id="connRemoteSiteCode" required placeholder="20" maxlength="6" class="config-input w-full font-mono text-xs font-bold text-amber-400">
-                        <span class="text-[10px] text-[var(--text-muted)] block mt-0.5"><%= isRtl ? 'البادئة للاتصال بتحويلات هذا السيرفر (مثال 20)' : 'Prefix used to dial this server (e.g. 20 -> 20101)' %></span>
+                        <span id="connRemoteSiteCodeHint" class="text-[10px] text-[var(--text-muted)] block mt-0.5"><%= isRtl ? 'البادئة للاتصال بتحويلات هذا السيرفر (مثال 20)' : 'Prefix used to dial this server (e.g. 20 -> 20101)' %></span>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="connRemoteNodeName"><%= isRtl ? 'اسم السيرفر / الفرع *' : 'Remote PBX Name *' %></label>
                         <input type="text" id="connRemoteNodeName" required placeholder="Branch Office" class="config-input w-full text-xs">
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-[var(--border-primary)] space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-amber-400 uppercase mb-1" for="connNumberingMode"><%= isRtl ? 'طريقة ترقيم المجموعة (Cluster) *' : 'Cluster Extension Numbering *' %></label>
+                        <select id="connNumberingMode" onchange="toggleConnectRangeFields()" class="config-input w-full text-xs">
+                            <option value="site_code"><%= isRtl ? 'كود الموقع — اطلب كود السيرفر ثم التحويلة' : 'Site code prefix — dial <site><ext>' %></option>
+                            <option value="range"><%= isRtl ? 'نطاقات تحويلات — لكل سيرفر نطاق أرقام خاص به' : 'Extension ranges — each server owns a number block' %></option>
+                        </select>
+                        <span id="connNumberingHint" class="text-[10px] text-[var(--text-muted)] block mt-1 leading-relaxed"><%= isRtl ? 'كل السيرفرات المرتبطة ببعضها تستخدم نفس طريقة الترقيم.' : 'Every server linked together uses the same numbering mode.' %></span>
+                    </div>
+                    <div id="connRangeFields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="connLocalRangeStart"><%= isRtl ? 'نطاق هذا السيرفر *' : 'This PBX Range *' %></label>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="connLocalRangeStart" inputmode="numeric" maxlength="6" placeholder="1000" class="config-input w-full font-mono text-xs">
+                                <span class="text-xs text-[var(--text-muted)]">–</span>
+                                <input type="text" id="connLocalRangeEnd" inputmode="numeric" maxlength="6" placeholder="1999" class="config-input w-full font-mono text-xs">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="connRemoteRangeStart"><%= isRtl ? 'نطاق السيرفر الجديد *' : 'New Server Range *' %></label>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="connRemoteRangeStart" inputmode="numeric" maxlength="6" placeholder="2000" class="config-input w-full font-mono text-xs">
+                                <span class="text-xs text-[var(--text-muted)]">–</span>
+                                <input type="text" id="connRemoteRangeEnd" inputmode="numeric" maxlength="6" placeholder="2999" class="config-input w-full font-mono text-xs">
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -5664,6 +5696,15 @@ function isTabAllowed(tabName) {
                     <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="editPeerHost"><%= isRtl ? 'عنوان السيرفر / IP *' : 'Host / IP *' %></label>
                     <input type="text" id="editPeerHost" required class="config-input w-full font-mono text-xs">
                 </div>
+                <div>
+                    <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="editPeerRangeStart"><%= isRtl ? 'نطاق تحويلات السيرفر (اختياري)' : 'Peer Extension Range (optional)' %></label>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="editPeerRangeStart" inputmode="numeric" maxlength="6" placeholder="2000" class="config-input w-full font-mono text-xs">
+                        <span class="text-xs text-[var(--text-muted)]">–</span>
+                        <input type="text" id="editPeerRangeEnd" inputmode="numeric" maxlength="6" placeholder="2999" class="config-input w-full font-mono text-xs">
+                    </div>
+                    <span class="text-[10px] text-[var(--text-muted)] block mt-0.5"><%= isRtl ? 'يُستخدم في وضع النطاقات: الأرقام داخل هذا النطاق تُوجَّه لهذا السيرفر بدون كود موقع. اتركه فارغاً لإلغائه.' : 'Used in range numbering: numbers in this block are dialled natively and routed to this peer. Leave blank to clear.' %></span>
+                </div>
                 <div class="space-y-2 pt-2">
                     <label for="editPeerAllowInternal" class="flex items-center gap-2 p-3 bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-xl cursor-pointer hover:border-[var(--border-accent)] transition">
                         <input type="checkbox" id="editPeerAllowInternal" class="rounded border-zinc-700 text-amber-500 focus:ring-amber-500 bg-zinc-900">
@@ -5711,13 +5752,34 @@ function isTabAllowed(tabName) {
             </div>
             <form onsubmit="saveFederationSettings(event)" class="p-6 space-y-4">
                 <div>
-                    <label class="block text-xs font-bold text-amber-400 uppercase mb-1" for="localSiteCodeInput"><%= isRtl ? 'كود هذا الموقع (Local Site Code) *' : 'Local Site Code *' %></label>
+                    <label id="localSiteCodeLabel" class="block text-xs font-bold text-amber-400 uppercase mb-1" for="localSiteCodeInput"><%= isRtl ? 'كود هذا الموقع (Local Site Code) *' : 'Local Site Code *' %></label>
                     <input type="text" id="localSiteCodeInput" value="<%= fedLocalSite %>" required placeholder="10" maxlength="6" class="config-input w-full font-mono text-xs font-bold text-amber-400">
-                    <span class="text-[10px] text-[var(--text-muted)] block mt-0.5"><%= isRtl ? 'كود موقع هذا السيرفر الذي تستخدمه السيرفرات الأخرى للاتصال به' : 'Numeric site code used by other servers to route calls to this PBX' %></span>
+                    <span id="localSiteCodeHint" class="text-[10px] text-[var(--text-muted)] block mt-0.5"><%= isRtl ? 'كود موقع هذا السيرفر الذي تستخدمه السيرفرات الأخرى للاتصال به' : 'Numeric site code used by other servers to route calls to this PBX' %></span>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="localNodeNameInput"><%= isRtl ? 'اسم هذا السيرفر *' : 'Local PBX Name *' %></label>
                     <input type="text" id="localNodeNameInput" value="<%= fedLocalName %>" required placeholder="Main PBX" class="config-input w-full text-xs">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="localNumberingModeSelect"><%= isRtl ? 'طريقة ترقيم المجموعة (Cluster)' : 'Cluster Extension Numbering' %></label>
+                    <select id="localNumberingModeSelect" onchange="toggleFederationRangeFields()" class="config-input w-full text-xs">
+                        <option value="site_code"><%= isRtl ? 'كود الموقع — اطلب كود السيرفر ثم التحويلة (مثال 20101)' : 'Site code prefix — dial <site><ext> (e.g. 20101)' %></option>
+                        <option value="range"><%= isRtl ? 'نطاقات تحويلات — لكل سيرفر نطاق أرقام خاص به' : 'Extension ranges — each server owns a number block' %></option>
+                    </select>
+                    <span class="text-[10px] text-[var(--text-muted)] block mt-1 leading-relaxed"><%= isRtl
+                        ? 'مشتركة بين كل السيرفرات المرتبطة: يتم التحقق من التغيير على كل سيرفر ثم تطبيقه عليها جميعاً.'
+                        : 'Shared by every linked server: a change is validated on each of them, then applied to all.' %></span>
+                </div>
+                <div id="localExtRangeFields" class="hidden">
+                    <label class="block text-xs font-bold text-amber-400 uppercase mb-1" for="localExtRangeStart"><%= isRtl ? 'نطاق تحويلات هذا السيرفر *' : 'This PBX Extension Range *' %></label>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="localExtRangeStart" inputmode="numeric" maxlength="6" placeholder="1000" class="config-input w-full font-mono text-xs">
+                        <span class="text-xs text-[var(--text-muted)]">–</span>
+                        <input type="text" id="localExtRangeEnd" inputmode="numeric" maxlength="6" placeholder="1999" class="config-input w-full font-mono text-xs">
+                    </div>
+                    <span class="text-[10px] text-[var(--text-muted)] block mt-1 leading-relaxed"><%= isRtl
+                        ? 'من 3 إلى 6 أرقام، لا يبدأ بـ 0 أو 9، ولا يتداخل مع أكواد الخدمات (مثل 555 و666 و7777 و888) أو أماكن الانتظار 70-78 أو نطاقات السيرفرات الأخرى. حدد نطاق كل سيرفر مرتبط من زر التعديل.'
+                        : '3-6 digits, not starting with 0 or 9, free of Asterisk feature codes (e.g. 555, 666, 7777, 888), parking 70-78 and other servers\' ranges. Set each peer\'s range from its Edit button.' %></span>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="localPanelRoleSelect"><%= isRtl ? 'دور لوحة المراقبة (Operator Panel Role)' : 'Operator Panel Role' %></label>

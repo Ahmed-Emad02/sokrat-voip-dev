@@ -121,22 +121,123 @@ function reportFor(extension, metadata) {
     );
 }
 
-test('SIP accounts do not gain agent reports from their extension number', async () => {
-    for (const extension of ['150', '151', '2401']) {
-        const report = await reportFor(extension, { tech: 'sip' });
-        assert.deepEqual(report, { isWebRTC: false, totals: [], history: [], currentStatus: null });
-    }
+test('an unknown extension cannot create agent status or history', async () => {
+    const pool = statusPool({ tech: '' });
+    await assert.rejects(
+        agentStatus.setAgentStatus(pool, '998', 'available'),
+        { code: 'agent_status_unsupported_extension' },
+    );
 });
 
-test('unknown accounts do not gain agent reports from their extension number', async () => {
+function statusPool({ tech = 'sip' } = {}) {
+    const statementLog = [];
+    let storedStatus = null;
+    let storedAt = null;
+    const conn = {
+        async beginTransaction() {},
+        async commit() {},
+        async rollback() {},
+        release() {},
+        async query(sql, params) {
+            statementLog.push(sql);
+            if (sql.includes('synq_agent_status_log')) return [{}];
+            if (sql.includes('synq_agent_status') && sql.includes('FOR UPDATE')) {
+                return [storedStatus ? [{ status: storedStatus, display_name: 'SIP Agent', last_update: storedAt }] : []];
+            }
+            if (sql.includes('`users`')) return [[{ name: 'SIP Agent' }]];
+            if (sql.includes('extension_policies') && sql.includes('FOR UPDATE')) {
+                return [[{ dnd: 'user_choice' }]];
+            }
+            if (sql.includes('INSERT INTO `asterisk`.`synq_agent_status`')) {
+                storedStatus = params[2];
+                storedAt = new Date();
+                return [{}];
+            }
+            throw new Error('Unexpected status write query: ' + sql);
+        },
+    };
+
+    return {
+        statementLog,
+        async getConnection() {
+            return conn;
+        },
+        async query(sql, params) {
+            statementLog.push(sql);
+            if (sql.includes('`devices`')) return [[{ tech }]];
+            if (sql.includes('`ps_endpoints`')) return [[]];
+            if (sql.includes('employee_extras')) return [[]];
+            if (sql.includes('synq_agent_status_definitions')) {
+                return [[{
+                    key: 'meeting', label_ar: 'اجتماع', label_en: 'Meeting',
+                    color: '#8b5cf6', sort_order: 3,
+                }]];
+            }
+            if (sql.includes('synq_agent_status') && sql.includes('LIMIT 1')) {
+                return [storedStatus ? [{ extension: '150', display_name: 'SIP Agent', status: storedStatus, last_update: storedAt }] : []];
+            }
+            if (sql.includes('`users`')) return [[{ name: 'SIP Agent' }]];
+            if (sql.includes('extension_policies')) return [[{ dnd: 'user_choice' }]];
+            if (sql.includes('queues_details')) return [[]];
+            if (sql.includes('`sip`')) return [[]];
+            throw new Error('Unexpected status read query: ' + sql);
+        },
+    };
+}
+
+test('SIP extensions receive the full dynamic agent status catalogue', async () => {
+    const result = await agentStatus.readAgentStatus(statusPool(), '150');
+
+    assert.equal(result.tech, 'sip');
+    assert.equal(result.is_pjsip, false);
+    assert.equal(result.supportsAgentStatus, true);
+    assert.deepEqual(result.definitions.map((definition) => definition.key), [
+        'available', 'meeting', 'offline',
+    ]);
+});
+
+test('setAgentStatus accepts SIP extensions and is not PJSIP-gated', async () => {
+    const pool = statusPool();
+    const commands = [];
+    const execFileAsync = async (_bin, args) => {
+        commands.push(args[1]);
+        return { stdout: '' };
+    };
+
+    const result = await agentStatus.setAgentStatus(pool, '150', 'meeting', { execFileAsync });
+
+    assert.equal(result.status, 'meeting');
+    assert.equal(result.tech, 'sip');
+    assert.equal(result.is_pjsip, false);
+    assert.equal(result.supportsAgentStatus, true);
+    assert.equal(result.unchanged, false);
+    assert.equal(result.queue_paused, true);
+    assert.ok(commands.includes('database put DND 150 YES'));
+    assert.ok(pool.statementLog.some((sql) => sql.includes('INSERT INTO `asterisk`.`synq_agent_status`')));
+});
+
+test('SIP accounts get agent reports with transport metadata separate from status support', async () => {
+    const report = await reportFor('150', { tech: 'sip' });
+    assert.equal(report.isWebRTC, false);
+    assert.equal(report.supportsAgentStatus, true);
+    assert.equal(report.currentStatus.key, 'available');
+    assert.ok(Array.isArray(report.totals));
+    assert.deepEqual(report.history, []);
+});
+
+test('unknown accounts do not receive a fabricated agent report', async () => {
     assert.deepEqual(await reportFor('150'), await reportFor('2401'));
-    assert.equal((await reportFor('2401')).isWebRTC, false);
+    const report = await reportFor('2401');
+    assert.equal(report.isWebRTC, false);
+    assert.equal(report.supportsAgentStatus, false);
+    assert.equal(report.currentStatus, null);
 });
 
 test('configured PJSIP accounts retain agent reports after renumbering', async () => {
     const original = await reportFor('150', { tech: 'pjsip' });
     const renumbered = await reportFor('5072', { tech: 'pjsip' });
     assert.equal(original.isWebRTC, true);
+    assert.equal(original.supportsAgentStatus, true);
     assert.deepEqual(renumbered, original);
 });
 
@@ -144,13 +245,15 @@ test('WebRTC metadata and endpoint fallbacks remain number-independent', async (
     for (const metadata of [{ tech: 'webrtc' }, { endpoint: true }, { webrtcFlag: true }]) {
         assert.equal((await reportFor('150', metadata)).isWebRTC, true);
         assert.equal((await reportFor('2401', metadata)).isWebRTC, true);
+        assert.equal((await reportFor('150', metadata)).supportsAgentStatus, true);
     }
 });
 
-test('historical agent records remain readable after renumbering', async () => {
+test('historical agent records remain readable after renumbering without reclassifying SIP as WebRTC', async () => {
     const original = await reportFor('150', { history: true });
     const renumbered = await reportFor('2401', { history: true });
-    assert.equal(original.isWebRTC, true);
+    assert.equal(original.isWebRTC, false);
+    assert.equal(original.supportsAgentStatus, true);
     assert.deepEqual(renumbered, original);
     assert.equal(renumbered.history[0].durationSeconds, 600);
     assert.equal(renumbered.totalTrackedSeconds, 600);

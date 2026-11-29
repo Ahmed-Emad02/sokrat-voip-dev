@@ -2544,7 +2544,7 @@ function syncStatusChecklistUI() {
                                     <span class="text-xs font-extrabold text-[var(--text-primary)] truncate">${name}</span>
                                 </div>
                                 <div class="text-[10px] font-mono text-[var(--text-muted)] mt-0.5">
-                                    ${isLocal ? labels.local : ('Site ' + site)}
+                                    ${isLocal ? labels.local : esc(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}
                                     ${latency ? ' · ' + esc(latency) : ''}
                                 </div>
                             </div>

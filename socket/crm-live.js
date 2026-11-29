@@ -4,6 +4,7 @@
 
 const { verifyEmbedSession, logCrmAudit } = require('../lib/integration-auth');
 const { executeCallSpy, executeCallHangup, executeCallHijack, executeCallTransfer } = require('../lib/call-control');
+const { isPjsipTech } = require('../lib/agent-status');
 function registerCrmLiveSocket(io, pool, dependencies = {}) {
     const { getPeerStatus, getActiveCalls, getAmiClient, ASTERISK_BIN } = dependencies;
     const crmNamespace = io.of('/crm-live');
@@ -70,19 +71,12 @@ function registerCrmLiveSocket(io, pool, dependencies = {}) {
                     isOnline = statusVal.toLowerCase().includes('ok') || Boolean(data.online);
                 }
 
-                const tech = String(r.tech || (ext === '150' ? 'pjsip' : 'sip')).toLowerCase();
-                const isPjsip = (tech === 'pjsip');
+                const tech = String(r.tech || 'sip').toLowerCase();
+                const isPjsip = isPjsipTech(tech);
+                const supportsAgentStatus = isPjsip || tech === 'sip';
 
                 const statusRow = statusMapByExt[ext];
-                let agentStatus = null;
-                let agentStatusTime = null;
-                if (isPjsip) {
-                    agentStatus = statusRow ? statusRow.status : 'available';
-                    if (statusRow && statusRow.last_update) {
-                        const d = new Date(statusRow.last_update);
-                        agentStatusTime = !isNaN(d.getTime()) ? d.getTime() : null;
-                    }
-                }
+                const updatedAt = statusRow?.last_update ? new Date(statusRow.last_update).getTime() : NaN;
 
                 sanitized[ext] = {
                     extension: ext,
@@ -90,8 +84,10 @@ function registerCrmLiveSocket(io, pool, dependencies = {}) {
                     online: isOnline,
                     tech: tech,
                     isPjsip: isPjsip,
-                    agentStatus: agentStatus,
-                    agentStatusTime: agentStatusTime
+                    isWebRtc: isPjsip,
+                    supportsAgentStatus,
+                    agentStatus: supportsAgentStatus ? (statusRow?.status || 'available') : null,
+                    agentStatusTime: supportsAgentStatus && Number.isFinite(updatedAt) ? updatedAt : null
                 };
             }
         } catch (err) {

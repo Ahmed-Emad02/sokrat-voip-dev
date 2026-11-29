@@ -1729,8 +1729,14 @@
                 });
         }
 
+        // Group value loaded into the extension modal: only a deliberate change
+        // is sent on save, so editing a relayed extension never pushes this
+        // server's group name onto a peer that does not have it.
+        let loadedExtGroupValue = '';
+
         function resetEmployeeProfileFields() {
             document.getElementById('extTitle').value = '';
+            loadedExtGroupValue = '';
             const isGroupAdminEl = document.getElementById('extIsGroupAdmin');
             if (isGroupAdminEl) isGroupAdminEl.checked = false;
             const groupSelect = document.getElementById('extGroup');
@@ -1791,6 +1797,7 @@
             });
             select.value = selectedValue;
             select.disabled = false;
+            loadedExtGroupValue = selectedValue || '';
         }
 
         async function loadEmployeeGroups(selectedValue = '') {
@@ -2144,20 +2151,22 @@
         async function saveEmployeeExtras(extNum) {
             const title = document.getElementById('extTitle').value.trim();
             const empGroup = document.getElementById('extGroup').value;
+            const payload = {
+                title: title || null,
+                is_group_admin: document.getElementById('extIsGroupAdmin')?.checked ? 1 : 0
+            };
+            if ((empGroup || '') !== (loadedExtGroupValue || '')) payload.emp_group = empGroup || null;
 
             const response = await fetch('/api/employee/extras/' + encodeURIComponent(extNum), {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    title: title || null,
-                    emp_group: empGroup || null,
-                    is_group_admin: document.getElementById('extIsGroupAdmin')?.checked ? 1 : 0
-                })
+                body: JSON.stringify(payload)
             });
             const data = await response.json();
             if (!response.ok || !data.success) {
                 throw new Error(data.error || 'Failed to save employee profile');
             }
+            loadedExtGroupValue = empGroup || '';
             return data.extras;
         }
         window.openExtensionModal = openExtensionModal;
@@ -11707,6 +11716,79 @@
         // two deletes and surface a spurious failure toast.
         let federationBusyPeerId = null;
 
+        // Labels that depend on the cluster numbering mode. In range mode the
+        // site code is no longer an extension prefix: it only identifies the
+        // server inside the cluster (IAX2 trunk names, signed API identity) and
+        // prefixes calls out through that server's lines (9 + ID + number).
+        const FED_NUMBERING_TEXT = {
+            site_code: {
+                headerDescription: isRtl ? 'ربط موحد بين سيرفرات أستيركس عبر بروتوكول IAX2 مع اتصال داخلي مباشر بالبادئة، ومشاركة خطوط GSM ومجموعات الرنين واللوحة الموحدة.' : 'Seamless inter-server VoIP federation over IAX2 with prefix site codes, shared GSM dongle egress, unified queues/ring groups, and central operator live panel.',
+                peersCodeHeader: isRtl ? 'كود الموقع (Site Code)' : 'Site Code',
+                directoryDescription: isRtl ? 'التحويلات المتاحة للاتصال المباشر عبر بادئة كود الموقع (مثل 20101 للاتصال بتحويلة 101 في الموقع 20)' : 'Remote extensions reachable via site code prefix dialing (e.g. dial 20101 to reach ext 101 on Site 20)',
+                localIdLabel: isRtl ? 'كود هذا الموقع (Local Site Code) *' : 'Local Site Code *',
+                localIdHint: isRtl ? 'كود موقع هذا السيرفر الذي تستخدمه السيرفرات الأخرى للاتصال به' : 'Numeric site code used by other servers to route calls to this PBX',
+                remoteIdLabel: isRtl ? 'كود الموقع البعيد (Site Code) *' : 'Remote Site Code (Prefix) *',
+                remoteIdHint: isRtl ? 'البادئة للاتصال بتحويلات هذا السيرفر (مثال 20)' : 'Prefix used to dial this server (e.g. 20 -> 20101)'
+            },
+            range: {
+                headerDescription: isRtl ? 'ربط موحد بين سيرفرات أستيركس عبر بروتوكول IAX2 مع نطاق تحويلات خاص بكل سيرفر، ومشاركة خطوط GSM ومجموعات الرنين واللوحة الموحدة.' : 'Inter-server VoIP federation over IAX2 with a dedicated extension range per server, shared GSM dongle egress, unified queues/ring groups, and central operator live panel.',
+                peersCodeHeader: isRtl ? 'النطاق / المعرّف' : 'Range / Server ID',
+                directoryDescription: isRtl ? 'التحويلات البعيدة تُطلب برقمها الأصلي داخل نطاق كل سيرفر، بدون أي بادئة.' : 'Remote extensions are dialled by their own number inside each server\'s range, with no prefix.',
+                localIdLabel: isRtl ? 'معرّف هذا السيرفر (Server ID) *' : 'Server ID *',
+                localIdHint: isRtl ? 'معرّف داخلي لهذا السيرفر داخل المجموعة (اسم نفق IAX2 وهوية الربط). التحويلات تُطلب بالنطاق وليس بهذا المعرّف؛ والسيرفرات الأخرى تتصل خارجياً عبر خطوطه بـ 9 + المعرّف + الرقم.' : 'Internal ID of this PBX in the cluster (IAX2 trunk and API identity). Extensions are dialled by range, not by this ID; other servers call out through this PBX\'s lines with 9 + ID + number.',
+                remoteIdLabel: isRtl ? 'معرّف السيرفر البعيد (Server ID) *' : 'Remote Server ID *',
+                remoteIdHint: isRtl ? 'معرّف داخلي فريد للسيرفر الجديد داخل المجموعة. التحويلات تُطلب بالنطاق؛ والاتصال الخارجي عبر خطوطه يكون 9 + المعرّف + الرقم.' : 'Unique internal ID of the new server in the cluster. Extensions are dialled by range; calling out through its lines uses 9 + ID + number.',
+                idTooltip: isRtl ? 'معرّف السيرفر داخل المجموعة؛ الاتصال الخارجي عبر خطوطه يكون 9 + المعرّف + الرقم' : 'Server ID inside the cluster; calling out through its lines uses 9 + ID + number'
+            }
+        };
+
+        // The page renders the numbering mode into the header badge, so the
+        // first peers render (which can beat the settings fetch) is already right.
+        const seededFederationNumbering = (() => {
+            const badge = document.getElementById('fedLocalSiteBadge');
+            if (!badge || !badge.dataset.numberingMode) return null;
+            return {
+                local_site_code: badge.dataset.siteCode || '10',
+                numbering_mode: badge.dataset.numberingMode,
+                local_ext_range_start: badge.dataset.rangeStart || null,
+                local_ext_range_end: badge.dataset.rangeEnd || null
+            };
+        })();
+
+        function federationNumbering() {
+            const s = loadedFederationSettings || seededFederationNumbering || {};
+            return {
+                mode: s.numbering_mode === 'range' ? 'range' : 'site_code',
+                siteCode: String(s.local_site_code || '10'),
+                rangeStart: s.local_ext_range_start || '',
+                rangeEnd: s.local_ext_range_end || ''
+            };
+        }
+
+        function fedNumberingText(mode) {
+            return FED_NUMBERING_TEXT[mode === 'range' ? 'range' : 'site_code'];
+        }
+
+        function fedRangeLabel(start, end) {
+            return start && end ? `${start}–${end}` : '';
+        }
+
+        function setFedText(id, text) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = text;
+        }
+
+        function applyFederationNumberingLabels() {
+            const numbering = federationNumbering();
+            const text = fedNumberingText(numbering.mode);
+            const range = fedRangeLabel(numbering.rangeStart, numbering.rangeEnd);
+            setFedText('fedLocalSiteBadge', numbering.mode === 'range' && range ? `${range} · ID ${numbering.siteCode}` : `Site ${numbering.siteCode}`);
+            setFedText('fedHeaderDescription', text.headerDescription);
+            setFedText('fedPeersCodeHeader', text.peersCodeHeader);
+            setFedText('fedDirectoryDescription', text.directoryDescription);
+        }
+        applyFederationNumberingLabels();
+
         function setFederationBusy(peerId) {
             federationBusyPeerId = peerId === null || peerId === undefined ? null : Number(peerId);
             renderFederationPeersTable(loadedFederationPeersList || []);
@@ -11718,8 +11800,7 @@
                 .then(data => {
                     if (data.success && data.settings) {
                         loadedFederationSettings = data.settings;
-                        const siteBadge = document.getElementById('fedLocalSiteBadge');
-                        if (siteBadge) siteBadge.textContent = `Site ${data.settings.local_site_code || '10'}`;
+                        applyFederationNumberingLabels();
                         const roleBadge = document.getElementById('fedLocalRoleBadge');
                         if (roleBadge) {
                             if (data.settings.panel_role === 'central') {
@@ -11729,6 +11810,11 @@
                                 roleBadge.textContent = isRtl ? 'سيرفر محلي' : 'Local PBX';
                                 roleBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-500/20 text-blue-400 border border-blue-500/30';
                             }
+                        }
+                        // Peers may have rendered before the mode was known.
+                        if (Array.isArray(loadedFederationPeersList) && loadedFederationPeersList.length) {
+                            renderFederationPeersTable(loadedFederationPeersList);
+                            renderRemoteExtensionsGrid(loadedFederationPeersList);
                         }
                     }
                 })
@@ -11778,6 +11864,8 @@
                 return;
             }
 
+            const rangeMode = federationNumbering().mode === 'range';
+            const rangeText = fedNumberingText('range');
             tbody.innerHTML = peers.map(peer => {
                 const peerId = Number(peer.id);
                 const peerName = escapeHtml(peer.node_name || ('Site ' + peer.site_code));
@@ -11802,7 +11890,7 @@
                         <td class="py-3 px-4">
                             <div class="flex items-center gap-2.5">
                                 <div class="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 font-bold text-xs">
-                                    ${peerSite}
+                                    ${rangeMode ? escapeHtml(String(peer.node_name || '?').trim().charAt(0).toUpperCase() || '?') : peerSite}
                                 </div>
                                 <div>
                                     <span class="font-extrabold text-[var(--text-primary)] block">${peerName}</span>
@@ -11811,9 +11899,15 @@
                             </div>
                         </td>
                         <td class="py-3 px-4">
-                            <span class="px-2 py-0.5 rounded font-mono font-black text-xs bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                            ${rangeMode
+                                ? `${peer.ext_range_start
+                                        ? `<span class="px-2 py-0.5 rounded font-mono font-black text-xs bg-amber-500/20 text-amber-400 border border-amber-500/30">${escapeHtml(peer.ext_range_start)}–${escapeHtml(peer.ext_range_end || '')}</span>`
+                                        : `<span class="text-[11px] font-bold text-red-400">${isRtl ? 'لم يُحدد نطاق' : 'No range assigned'}</span>`}
+                                   <span class="block mt-1 text-[10px] font-mono text-[var(--text-muted)]" title="${escapeHtml(rangeText.idTooltip)}">ID ${peerSite}</span>`
+                                : `<span class="px-2 py-0.5 rounded font-mono font-black text-xs bg-amber-500/20 text-amber-400 border border-amber-500/30">
                                 ${peerSite}
                             </span>
+                            ${peer.ext_range_start ? `<span class="block mt-1 text-[10px] font-mono text-[var(--text-muted)]">${escapeHtml(peer.ext_range_start)}–${escapeHtml(peer.ext_range_end || '')}</span>` : ''}`}
                         </td>
                         <td class="py-3 px-4 font-mono text-xs text-[var(--text-secondary)]">
                             ${peerHost}:${escapeHtml(peer.iax_port || 4569)}
@@ -11867,10 +11961,14 @@
             if (!grid) return;
 
             let allCards = [];
+            const rangeMode = federationNumbering().mode === 'range';
             for (const peer of (peers || [])) {
                 const peerName = escapeHtml(peer.node_name || ('Site ' + peer.site_code));
                 const peerHost = escapeHtml(peer.host || '');
                 const peerSite = escapeHtml(peer.site_code || '');
+                const peerRange = peer.ext_range_start ? `${escapeHtml(peer.ext_range_start)}–${escapeHtml(peer.ext_range_end || '')}` : '';
+                const exampleRow = (loadedRemoteExtensionsList || []).find(re => Number(re.peer_id) === Number(peer.id));
+                const example = exampleRow ? String(exampleRow.dial_alias || '') : '';
                 allCards.push(`
                     <div class="panel-surface p-3.5 rounded-xl border border-[var(--border-primary)] hover:border-amber-500/30 transition flex flex-col justify-between gap-3">
                         <div class="flex items-start justify-between gap-2">
@@ -11878,13 +11976,23 @@
                                 <span class="text-xs font-bold text-[var(--text-primary)] block">${peerName}</span>
                                 <span class="text-[10px] text-[var(--text-muted)] font-mono">${peerHost}</span>
                             </div>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-400 font-mono">
+                            ${rangeMode
+                                ? (peerRange
+                                    ? `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-400 font-mono">${peerRange}</span>`
+                                    : `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-500/15 text-red-400 font-mono">${isRtl ? 'بدون نطاق' : 'No range'}</span>`)
+                                : `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-400 font-mono">
                                 Site ${peerSite}
-                            </span>
+                            </span>`}
                         </div>
                         <div class="p-2 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-primary)] text-[11px] font-mono text-[var(--text-secondary)]">
                             <span class="text-[10px] text-[var(--text-muted)] block uppercase mb-0.5">${isRtl ? 'نمط الاتصال الداخلي' : 'Dial Format'}:</span>
-                            <span class="text-amber-400 font-bold">${peerSite}XXX</span> ${isRtl ? '(مثال ' + peerSite + '101)' : '(e.g. ' + peerSite + '101)'}
+                            ${rangeMode
+                                ? (peerRange
+                                    ? (example
+                                        ? `${isRtl ? 'مثال' : 'e.g.'} <span class="text-amber-400 font-bold">${escapeHtml(example)}</span> ${isRtl ? '(رقم التحويلة مباشرة، بدون بادئة)' : '(the extension number, no prefix)'}`
+                                        : `<span class="text-amber-400 font-bold">${isRtl ? 'رقم التحويلة مباشرة' : 'Extension number, no prefix'}</span>`)
+                                    : `<span class="text-red-400 font-bold">${isRtl ? 'لم يُحدد نطاق' : 'No range assigned'}</span>`)
+                                : `<span class="text-amber-400 font-bold">${peerSite}XXX</span> ${isRtl ? '(مثال ' + peerSite + '101)' : '(e.g. ' + peerSite + '101)'}`}
                         </div>
                     </div>
                 `);
@@ -11913,6 +12021,41 @@
             if (statusArea) statusArea.classList.add('hidden');
             const btn = document.getElementById('connBootstrapSubmitBtn');
             if (btn) btn.disabled = false;
+            prepareConnectNumbering();
+        }
+
+        // Every linked server shares one numbering mode. Once this PBX is in a
+        // cluster the mode and its own range are fixed here; change them from
+        // the cluster settings instead.
+        function prepareConnectNumbering() {
+            const numbering = federationNumbering();
+            const inCluster = (loadedFederationPeersList || []).length > 0;
+            const modeSel = document.getElementById('connNumberingMode');
+            const hint = document.getElementById('connNumberingHint');
+            const localStart = document.getElementById('connLocalRangeStart');
+            const localEnd = document.getElementById('connLocalRangeEnd');
+            if (modeSel) {
+                modeSel.value = numbering.mode;
+                modeSel.disabled = inCluster;
+            }
+            if (localStart) { localStart.value = numbering.rangeStart; localStart.readOnly = inCluster; }
+            if (localEnd) { localEnd.value = numbering.rangeEnd; localEnd.readOnly = inCluster; }
+            if (hint) {
+                hint.textContent = inCluster
+                    ? (isRtl ? 'هذا السيرفر ضمن مجموعة بالفعل: السيرفر الجديد ينضم بنفس طريقة الترقيم.' : 'This PBX is already in a cluster: the new server joins with the same numbering mode.')
+                    : (isRtl ? 'كل السيرفرات المرتبطة ببعضها تستخدم نفس طريقة الترقيم.' : 'Every server linked together uses the same numbering mode.');
+            }
+            toggleConnectRangeFields();
+        }
+
+        function toggleConnectRangeFields() {
+            const modeSel = document.getElementById('connNumberingMode');
+            const fields = document.getElementById('connRangeFields');
+            const mode = modeSel && modeSel.value === 'range' ? 'range' : 'site_code';
+            if (fields) fields.classList.toggle('hidden', mode !== 'range');
+            const text = fedNumberingText(mode);
+            setFedText('connRemoteSiteCodeLabel', text.remoteIdLabel);
+            setFedText('connRemoteSiteCodeHint', text.remoteIdHint);
         }
 
         function submitBootstrapPbx(e) {
@@ -11926,6 +12069,8 @@
             const allowInternal = document.getElementById('connAllowInternal').checked ? 1 : 0;
             const allowEgress = document.getElementById('connAllowEgress').checked ? 1 : 0;
             const forceCodeSync = document.getElementById('connSyncCode') ? document.getElementById('connSyncCode').checked : false;
+            const numberingMode = document.getElementById('connNumberingMode')?.value || 'site_code';
+            const rangeValue = (id) => (numberingMode === 'range' ? (document.getElementById(id)?.value.trim() || '') : '');
 
             const statusArea = document.getElementById('connBootstrapStatusArea');
             const statusText = document.getElementById('connBootstrapStatusText');
@@ -11947,7 +12092,12 @@
                     nodeName,
                     allowInternalDialing: allowInternal,
                     allowOutboundEgress: allowEgress,
-                    codeSync: forceCodeSync ? 'force' : 'auto'
+                    codeSync: forceCodeSync ? 'force' : 'auto',
+                    numberingMode,
+                    localRangeStart: rangeValue('connLocalRangeStart'),
+                    localRangeEnd: rangeValue('connLocalRangeEnd'),
+                    remoteRangeStart: rangeValue('connRemoteRangeStart'),
+                    remoteRangeEnd: rangeValue('connRemoteRangeEnd')
                 })
             })
             .then(res => res.json())
@@ -11955,6 +12105,7 @@
                 if (submitBtn) submitBtn.disabled = false;
                 if (data.success) {
                     showToast(isRtl ? `تم ربط السيرفر بنجاح! الاستجابة: ${data.latencyMs || 1}ms (${data.extensionsSynced || 0} تحويلة)` : `PBX connected successfully! Latency: ${data.latencyMs || 1}ms (${data.extensionsSynced || 0} exts)`, 'success');
+                    ((data.numbering && data.numbering.warnings) || []).forEach(w => showToast(w, 'warning'));
                     closeModal('connectPbxModal');
                     // Clear the previous server's values so a second connect
                     // does not silently reuse them.
@@ -11990,8 +12141,25 @@
                 if (nameInp) nameInp.value = loadedFederationSettings.local_node_name || 'Main PBX';
                 const roleSel = document.getElementById('localPanelRoleSelect');
                 if (roleSel) roleSel.value = loadedFederationSettings.panel_role || 'local';
+                const modeSel = document.getElementById('localNumberingModeSelect');
+                if (modeSel) modeSel.value = loadedFederationSettings.numbering_mode === 'range' ? 'range' : 'site_code';
+                const rangeStart = document.getElementById('localExtRangeStart');
+                if (rangeStart) rangeStart.value = loadedFederationSettings.local_ext_range_start || '';
+                const rangeEnd = document.getElementById('localExtRangeEnd');
+                if (rangeEnd) rangeEnd.value = loadedFederationSettings.local_ext_range_end || '';
             }
+            toggleFederationRangeFields();
             openModal('federationSettingsModal');
+        }
+
+        function toggleFederationRangeFields() {
+            const modeSel = document.getElementById('localNumberingModeSelect');
+            const fields = document.getElementById('localExtRangeFields');
+            const mode = modeSel && modeSel.value === 'range' ? 'range' : 'site_code';
+            if (fields) fields.classList.toggle('hidden', mode !== 'range');
+            const text = fedNumberingText(mode);
+            setFedText('localSiteCodeLabel', text.localIdLabel);
+            setFedText('localSiteCodeHint', text.localIdHint);
         }
 
         function saveFederationSettings(e) {
@@ -11999,19 +12167,22 @@
             const local_site_code = document.getElementById('localSiteCodeInput').value.trim();
             const local_node_name = document.getElementById('localNodeNameInput').value.trim();
             const panel_role = document.getElementById('localPanelRoleSelect').value;
+            const numbering_mode = document.getElementById('localNumberingModeSelect')?.value || 'site_code';
+            const local_ext_range_start = document.getElementById('localExtRangeStart')?.value.trim() || '';
+            const local_ext_range_end = document.getElementById('localExtRangeEnd')?.value.trim() || '';
 
             fetch('/api/config/federation/settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ local_site_code, local_node_name, panel_role })
+                body: JSON.stringify({ local_site_code, local_node_name, panel_role, numbering_mode, local_ext_range_start, local_ext_range_end })
             })
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
                     showToast(isRtl ? 'تم حفظ إعدادات السيرفر وتحديث النفق بنجاح' : 'Local PBX settings updated and IAX2 configuration reloaded', 'success');
+                    (data.warnings || []).forEach(w => showToast(w, 'warning'));
                     closeModal('federationSettingsModal');
-                    fetchFederationSettings();
-                    fetchFederationPeers();
+                    fetchFederationSettings().then(fetchFederationPeers);
                 } else {
                     showToast(data.error || 'Failed to update settings', 'error');
                 }
@@ -12025,6 +12196,10 @@
             document.getElementById('editPeerId').value = peer.id;
             document.getElementById('editPeerNodeName').value = peer.node_name || '';
             document.getElementById('editPeerHost').value = peer.host || '';
+            const peerRangeStart = document.getElementById('editPeerRangeStart');
+            if (peerRangeStart) peerRangeStart.value = peer.ext_range_start || '';
+            const peerRangeEnd = document.getElementById('editPeerRangeEnd');
+            if (peerRangeEnd) peerRangeEnd.value = peer.ext_range_end || '';
             document.getElementById('editPeerAllowInternal').checked = Number(peer.allow_internal_dialing) !== 0;
             document.getElementById('editPeerAllowEgress').checked = Number(peer.allow_outbound_egress) !== 0;
             const reportRead = document.getElementById('editPeerAllowReportRead');
@@ -12052,6 +12227,8 @@
             const allow_dongle_control = document.getElementById('editPeerAllowDongleControl')?.checked ? 1 : 0;
             const allow_campaign_control = document.getElementById('editPeerAllowCampaignControl')?.checked ? 1 : 0;
             const allow_config_write = document.getElementById('editPeerAllowConfigWrite')?.checked ? 1 : 0;
+            const ext_range_start = document.getElementById('editPeerRangeStart')?.value.trim() || '';
+            const ext_range_end = document.getElementById('editPeerRangeEnd')?.value.trim() || '';
 
             fetch(`/api/config/federation/peers/${id}`, {
                 method: 'PUT',
@@ -12059,13 +12236,14 @@
                 body: JSON.stringify({
                     node_name, host, allow_internal_dialing, allow_outbound_egress,
                     allow_report_read, allow_contact_write, allow_dongle_control, allow_campaign_control,
-                    allow_config_write
+                    allow_config_write, ext_range_start, ext_range_end
                 })
             })
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
                     showToast(isRtl ? 'تم تحديث بيانات السيرفر بنجاح' : 'Peer updated successfully', 'success');
+                    (data.warnings || []).forEach(w => showToast(w, 'warning'));
                     closeModal('editPeerModal');
                     fetchFederationPeers();
                 } else {

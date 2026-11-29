@@ -1713,9 +1713,6 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
         .sms-chat-stream {
             background-color: transparent;
         }
-        #sms-messages-stream .sms-message-text {
-            color: #ffffff !important;
-        }
         .sms-inbox-scroll {
             min-height: 0;
             overscroll-behavior: contain;
@@ -4401,7 +4398,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 <div class="fed-dongle-node-divider col-span-full w-full flex items-center gap-2 pt-1 pb-0.5 border-b border-[var(--border-primary)]/70">
                     <span class="w-2 h-2 rounded-full shrink-0 ${dotClass}"></span>
                     <span class="text-[11px] font-extrabold text-[var(--text-primary)] truncate">${escapeHtml(node.node_name || ('Site ' + site))}</span>
-                    <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded-md bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeHtml(site)}</span>
+                    <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded-md bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>
                     <span class="text-[9px] font-extrabold uppercase tracking-wide ${statusClass}">${escapeHtml(statusLabel)}</span>
                     <span class="ms-auto text-[9px] font-bold font-mono text-[var(--text-muted)]">${count} ${isRtl ? 'مودم' : (count === 1 ? 'dongle' : 'dongles')}</span>
                 </div>`;
@@ -5210,6 +5207,11 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 orderedDevices.forEach((dev) => {
                     const index = loadedDevices.indexOf(dev);
                     const nodeSite = String(dev.nodeSite || FED_LOCAL_SITE);
+                    // With several PBXs (and especially with dongle groups, which
+                    // drop the per-server dividers) every card names its server.
+                    const nodeTagHtml = nodeCount > 1
+                        ? `<span class="dongle-node-tag shrink-0 max-w-[9rem] truncate px-2 py-0.5 rounded-md text-[11px] leading-tight font-bold font-mono bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[var(--border-primary)]">${escapeHtml(dev.nodeName || fedNodeName(nodeSite))}</span>`
+                        : '';
                     if (showNodeDividers && nodeSite !== renderedNodeSite) {
                         renderedNodeSite = nodeSite;
                         donglesGrid.insertAdjacentHTML('beforeend', buildDongleNodeDivider(nodeSite));
@@ -5251,7 +5253,9 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6M9 6h.01M12 6h.01M15 6h.01"/></svg>
                                 </div>
                                 <div class="min-w-0">
-                                    <h4 class="text-sm font-black text-[var(--text-primary)] font-mono truncate tracking-tight">${escapeHtml(rawId)}</h4>
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <h4 class="text-sm font-black text-[var(--text-primary)] font-mono truncate tracking-tight">${escapeHtml(rawId)}</h4>${nodeTagHtml}
+                                    </div>
                                     <span class="text-[10px] text-[var(--text-muted)] font-bold truncate block">${escapeHtml(provider)}</span>
                                 </div>
                             </div>
@@ -5314,13 +5318,15 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
 
                         card.innerHTML = `
                             <div class="p-3.5 sm:p-4 flex-1">
-                                <div class="flex items-center justify-between gap-2.5 mb-3">
-                                    <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 mb-3">
+                                    <div class="flex flex-1 items-center gap-2.5 min-w-[60%]">
                                         <div class="w-8 h-8 rounded-xl dongle-icon-box flex items-center justify-center shrink-0">
                                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6M9 6h.01M12 6h.01M15 6h.01"/></svg>
                                         </div>
                                         <div class="min-w-0">
-                                            <h4 class="text-base font-black text-[var(--text-primary)] font-mono truncate tracking-tight">${escapeHtml(rawId)}</h4>
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <h4 class="text-base font-black text-[var(--text-primary)] font-mono truncate tracking-tight">${escapeHtml(rawId)}</h4>${nodeTagHtml}
+                                            </div>
                                             <p class="text-[10px] text-[var(--text-muted)] truncate">${escapeHtml(provider)}</p>
                                         </div>
                                     </div>
@@ -5394,10 +5400,12 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
 
                         card.innerHTML = `
                             <div class="p-3.5 sm:p-4 flex-1">
-                                <div class="dongle-card-header flex items-start justify-between gap-2.5 mb-3">
-                                    <div class="flex items-center min-w-0">
+                                <div class="dongle-card-header flex flex-wrap items-start justify-between gap-x-2.5 gap-y-2 mb-3">
+                                    <div class="flex flex-1 items-center min-w-[60%]">
                                         <div class="min-w-0">
-                                            <h4 class="text-xl sm:text-2xl font-black text-[var(--text-primary)] font-mono truncate tracking-tight">${escapeHtml(rawId)}</h4>
+                                            <div class="flex items-center gap-2.5 min-w-0">
+                                                <h4 class="text-xl sm:text-2xl font-black text-[var(--text-primary)] font-mono truncate tracking-tight">${escapeHtml(rawId)}</h4>${nodeTagHtml}
+                                            </div>
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-2 shrink-0 self-center">
@@ -6533,7 +6541,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             <div class="flex items-center gap-2">
                                 <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}"></span>
                                 <span class="text-[11px] font-extrabold text-[var(--text-primary)] truncate">${escapeHtml(nodeName || node.node_name || ('Site ' + site))}</span>
-                                <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeHtml(site)}</span>
+                                <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>
                                 <span class="text-[9px] font-extrabold uppercase tracking-wide ${statusClass}">${escapeHtml(status)}</span>
                             </div>
                         </td>
@@ -6724,7 +6732,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             <div class="fed-sms-node-divider sticky top-0 z-10 flex items-center gap-2 px-2.5 py-1.5 bg-[var(--bg-secondary)]/95 backdrop-blur border-y border-[var(--border-primary)]/60">
                                 <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}"></span>
                                 <span class="text-[10px] font-extrabold text-[var(--text-primary)] truncate">${escapeHtml(t.nodeName)}</span>
-                                <span class="text-[8px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeHtml(t.nodeSite)}</span>
+                                <span class="text-[8px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(t.nodeSite) : 'Site ' + t.nodeSite)}</span>
                             </div>`;
                     }
                     const isActive = activeThreadKey === t.key;
@@ -6871,7 +6879,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         html += `
                             <div class="flex justify-end select-text">
                                 <div class="max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-br-md bg-gradient-to-br from-[var(--accent-color)] to-rose-700 text-white px-3.5 py-2.5 shadow-[0_10px_30px_-18px_rgba(220,38,38,0.9)] flex flex-col gap-1 text-start" dir="auto">
-                                    <p class="sms-message-text text-xs leading-relaxed whitespace-pre-wrap font-mono break-words text-white text-start" dir="auto">${escapeHtml(msg.content)}</p>
+                                    <p class="sms-message-text text-xs leading-relaxed whitespace-pre-wrap font-mono break-words text-start" dir="auto">${escapeHtml(msg.content)}</p>
                                     <div class="flex items-center justify-end gap-1.5 text-[9px] font-mono text-white/80">
                                         <span>${escapeHtml(timeStr)}</span>
                                         <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M2 13l4 4L16 7M9 17l2 2L22 8"/></svg>
@@ -6883,7 +6891,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         html += `
                             <div class="flex justify-start select-text">
                                 <div class="max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-bl-md bg-[var(--bg-card)] border border-[var(--border-primary)] text-[var(--text-primary)] px-3.5 py-2.5 shadow-sm flex flex-col gap-1 text-start" dir="auto">
-                                    <p class="sms-message-text text-xs leading-relaxed whitespace-pre-wrap font-mono break-words text-white text-start" dir="auto">${escapeHtml(msg.content)}</p>
+                                    <p class="sms-message-text text-xs leading-relaxed whitespace-pre-wrap font-mono break-words text-start" dir="auto">${escapeHtml(msg.content)}</p>
                                     <div class="flex items-center justify-start gap-1.5 text-[9px] font-mono text-[var(--text-muted)] mt-0.5">
                                         <span class="px-1 py-0.5 rounded bg-[var(--bg-hover)] border border-[var(--border-primary)] text-[var(--text-muted)] text-[8px] uppercase font-mono">${escapeHtml(msg.dongleId || 'dongle')}</span>
                                         <span>${escapeHtml(timeStr)}</span>
@@ -7280,7 +7288,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     <div class="col-span-full flex items-center gap-2 py-1.5 px-3 rounded-xl bg-[var(--bg-card)]/80 border border-[var(--border-primary)] mt-1 mb-0.5">
                         <span class="w-2 h-2 rounded-full shrink-0 ${dotClass}"></span>
                         <span class="text-xs font-black text-[var(--text-primary)] truncate">${escapeUsbText(nodeName || node.node_name || ('Site ' + site))}</span>
-                        <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeUsbText(site)}</span>
+                        <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeUsbText(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>
                         <span class="text-[9px] font-extrabold uppercase tracking-wide ms-auto ${statusClass}">${escapeUsbText(status)}</span>
                     </div>`;
             }
@@ -7327,7 +7335,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                     <span class="font-black text-xs text-[var(--text-primary)] truncate">${escapeUsbText(modem.vendorName || '')} ${escapeUsbText(modem.modelName || 'GSM Modem')}</span>
                                 </div>
                                 <div class="flex items-center gap-1 shrink-0">
-                                    ${multiNode ? `<span class="px-1.5 py-0.2 text-[9px] font-mono font-bold rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeUsbText(site)}</span>` : ''}
+                                    ${multiNode ? `<span class="px-1.5 py-0.2 text-[9px] font-mono font-bold rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeUsbText(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>` : ''}
                                     <span class="px-2 py-0.5 rounded text-[10px] font-mono font-black bg-purple-300 border border-purple-400 shrink-0 text-black">${escapeUsbText(modem.hardwareId)}</span>
                                 </div>
                             </div>
@@ -7394,7 +7402,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                 <span class="font-mono text-sm font-bold text-[var(--text-primary)]">${escapeUsbText(device.name)}</span>
                             </div>
                             <div class="flex items-center gap-1 flex-wrap justify-center">
-                                ${multiNode ? `<span class="text-[9px] font-mono px-1 py-0.2 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeUsbText(site)}</span>` : ''}
+                                ${multiNode ? `<span class="text-[9px] font-mono px-1 py-0.2 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeUsbText(window.fedSiteTag ? window.fedSiteTag(site) : 'Site ' + site)}</span>` : ''}
                                 <span class="text-[9px] font-bold uppercase tracking-wider ${mapped ? 'text-emerald-400' : 'text-zinc-500'}">${escapeUsbText(label)}</span>
                             </div>
                         </div>`;
@@ -8738,7 +8746,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                     <div class="flex items-center gap-2">
                                         <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}"></span>
                                         <span class="text-[11px] font-extrabold text-[var(--text-primary)] truncate">${escapeHtml(item.nodeName || node.node_name || ('Site ' + itemSite))}</span>
-                                        <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">Site ${escapeHtml(itemSite)}</span>
+                                        <span class="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)]">${escapeHtml(window.fedSiteTag ? window.fedSiteTag(itemSite) : 'Site ' + itemSite)}</span>
                                     </div>
                                 </td>
                             </tr>`;

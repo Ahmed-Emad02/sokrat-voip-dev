@@ -190,9 +190,9 @@ sections above.
 - **Public gateway:** `13.140.209.230`
 - **Control UI:** `https://13.140.209.230/control/`
 - **Gateway root SSH:** `ssh root@13.140.209.230`
-  - **Password:** `^uBZH£7]1Gx400`
-  - The sixth character is the pound sign `£` (U+00A3), not `f`. The value has no
-    trailing newline; copy it exactly.
+  - **Password:** `n&6!C&aY2£^ji[8/p£>z` (rotated by the owner on 2026-11-28; old value revoked)
+  - The 10th and 18th characters are the pound sign `£` (U+00A3); 20 characters, no trailing newline.
+  - fail2ban bans an IP for 30 min after 3 failed SSH logins in 10 min (repeat offenders longer, up to 1 week).
 - **PBX management IPv4 (Tailscale):** `100.98.185.86` — **management only**
 - **PBX root SSH:** `ssh root@100.98.185.86`
   - **Password:** `Admin@123`

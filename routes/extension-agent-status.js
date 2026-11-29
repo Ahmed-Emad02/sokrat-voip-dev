@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Extension-scoped PJSIP agent status API.
+ * Extension-scoped agent status API for SIP, PJSIP and WebRTC extensions.
  *
  * The extension is always taken from the verified HMAC signature; the body may
  * contain only the requested status. This keeps one agent from changing

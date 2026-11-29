@@ -305,6 +305,15 @@ function fmtDur(s) {
             border-color: #94a3b8 !important;
             font-weight: 800;
         }
+        /* Server name on federated call rows: text only, readable in both themes */
+        .cdr-node-tag {
+            color: #a5b4fc;
+            font-weight: 800;
+        }
+        .light-theme .cdr-node-tag {
+            color: #0f172a !important;
+            font-weight: 800;
+        }
         .cdr-failover-dst {
             color: #f59e0b;
             font-weight: 800;
@@ -769,10 +778,7 @@ function fmtDur(s) {
                                             <span class="text-xs text-white font-mono font-bold"><%= moment(call.calldate).format('YYYY-MM-DD') %></span>
                                             <span class="text-[11px] text-zinc-300 font-mono font-semibold"><%= moment(call.calldate).format('HH:mm:ss') %></span>
                                             <% if (call.node_site_code && (call.is_local === 0 || call.is_local === '0')) { %>
-                                            <span class="inline-flex items-center gap-1 text-[9px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 whitespace-nowrap" title="<%= call.node_name || ('Site ' + call.node_site_code) %>">
-                                                <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="6" rx="2"/><rect x="2" y="15" width="20" height="6" rx="2"/></svg>
-                                                Site <%= call.node_site_code %>
-                                            </span>
+                                            <span class="cdr-node-tag text-[10px] font-mono whitespace-nowrap" title="<%= call.node_name || ('Site ' + call.node_site_code) %>"><%= typeof fedServerLabel === 'function' ? fedServerLabel(call.node_site_code) : 'Site ' + call.node_site_code %></span>
                                             <% } %>
                                         </div>
                                     </td>
