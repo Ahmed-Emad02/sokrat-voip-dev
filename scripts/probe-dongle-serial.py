@@ -70,7 +70,7 @@ def interface_number(tty_path, sys_root):
     return None
 
 
-def topology_links(port, dev_root, sys_root):
+def topology_links(port, siblings, dev_root, sys_root):
     """Every tty of the same modem, keyed by USB interface number.
 
     Roles are chosen from this map, so the stable /dev/serial/by-path link is
@@ -78,8 +78,7 @@ def topology_links(port, dev_root, sys_root):
     """
     try:
         sys_root = Path(sys_root).resolve(strict=True)
-        interface = (sys_root / "class" / "tty" / Path(port).name / "device").resolve(strict=True)
-    except (FileNotFoundError, OSError):
+    except OSError:
         return {}, ""
     device = usb_device(sys_root / "class" / "tty" / Path(port).name, sys_root)
     if device is None:
@@ -93,30 +92,19 @@ def topology_links(port, dev_root, sys_root):
         product = ""
     by_path = {}
     try:
-        for entry in os.listdir(os.path.join(dev_root, "serial", "by-path")):
+        for entry in sorted(os.listdir(os.path.join(dev_root, "serial", "by-path"))):
             link = os.path.join(dev_root, "serial", "by-path", entry)
             by_path.setdefault(os.path.basename(os.path.realpath(link)), link)
     except OSError:
         by_path = {}
     links = {}
-    tty_names = set()
-    try:
-        names = os.listdir(sys_root / "class" / "tty")
-    except OSError:
-        return {}, product
-    for name in names:
+    for sibling in siblings:
+        name = Path(sibling).name
         tty = sys_root / "class" / "tty" / name
-        if usb_device(tty, sys_root) != device:
-            continue
         number = interface_number(tty, sys_root)
-        if number is None:
-            continue
-        tty_names.add(name)
-        links[str(number)] = by_path.get(name, os.path.join(dev_root, name))
-    # Drop the map when the probed tty itself is absent from it: an incomplete
-    # topology would pick roles from a partial device.
-    if not links or Path(port).name not in tty_names:
-        return {}, product
+        if usb_device(tty, sys_root) != device or number is None or str(number) in links:
+            return {}, product
+        links[str(number)] = by_path.get(name, sibling)
     return links, product
 
 
@@ -315,34 +303,24 @@ def scan_locked(dev_root, sys_root, proc_root, lock_dirs):
         result = probe(port, lambda: device_owned(siblings, proc_root, lock_dirs))
         if not result:
             continue
-        entry = grouped.get(result["imei"])
+        key = (siblings, result["imei"])
+        entry = grouped.get(key)
         if not entry:
             entry = dict(result)
             entry["ports"] = []
-            grouped[result["imei"]] = entry
+            grouped[key] = entry
         entry["ports"].append({"port": port, "baud": result["baud"]})
         if result.get("imsi") and not entry.get("imsi"):
             entry["imsi"] = result["imsi"]
         if result.get("simReady"):
             entry["simReady"] = True
         if "byInterface" not in entry:
-            links, product = topology_links(port, dev_root, sys_root)
+            links, product = topology_links(port, siblings, dev_root, sys_root)
             if links:
                 entry["byInterface"] = links
                 entry["product"] = product
 
-    results = []
-    for entry in grouped.values():
-        port_numbers = sorted(
-            {item["port"] for item in entry.get("ports", [])},
-            key=lambda p: int("".join(c for c in p if c.isdigit()) or 0)
-        )
-        if port_numbers:
-            entry["audioPort"] = port_numbers[0]
-            entry["dataPort"] = port_numbers[-1]
-        entry["port"] = entry["dataPort"] or entry.get("port")
-        results.append(entry)
-    return results
+    return list(grouped.values())
 
 
 def main():

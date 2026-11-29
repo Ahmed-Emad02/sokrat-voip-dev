@@ -1114,13 +1114,9 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div class="min-w-0">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]"><%= isRtl ? 'المودمات المكتشفة' : 'Discovered modems' %></span>
-                        <p class="text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'يملأ الخانات الفارغة المهيأة فقط؛ أنشئ خانة من قسم خانات الدونجل أولاً.' : 'Fills empty configured slots only — create a slot under Dongle slots first.' %></p>
+                        <p class="text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'تُربط المودمات بخانة متاحة باستخدام مسارات USB ثابتة.' : 'Add to an available slot using stable USB paths.' %></p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                        <label class="flex items-center gap-1.5 text-[10px] font-bold text-[var(--text-muted)] cursor-pointer">
-                            <input type="checkbox" id="add-dongle-pin-ports" class="accent-[var(--accent-color)]">
-                            <span><%= isRtl ? 'تثبيت المنافذ' : 'Pin ports' %></span>
-                        </label>
                         <label class="flex items-center gap-1.5 text-[10px] font-bold text-[var(--text-muted)] cursor-pointer" title="<%= isRtl ? 'استيعاب تلقائي عند توصيل مودم (بعد استقرار المنفذ)' : 'Adopt on hotplug after the port settles' %>">
                             <input type="checkbox" id="add-dongle-auto" class="accent-[var(--accent-color)]" onchange="setDongleAutoAdopt(this.checked)">
                             <span><%= isRtl ? 'استيعاب تلقائي' : 'Auto-adopt' %></span>
@@ -2185,7 +2181,8 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            ${configured ? '' : `
+                            ${configured ? '' : !candidate.audioPort || !candidate.dataPort
+                                ? `<span class="text-[10px] text-[var(--text-muted)]">${isRtl ? 'المنافذ غير معروفة؛ أدخلها يدوياً' : 'Ports unresolved — enter them manually'}</span>` : `
                             <select data-provision-slot="${index}" class="text-[10px] font-mono">${slotOptions(provisionSuggestedSlot)}</select>
                             <button type="button" data-provision-add="${index}" class="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[10px] font-bold text-emerald-300 cursor-pointer">${isRtl ? 'إضافة' : 'Add'}</button>`}
                         </div>
@@ -2196,15 +2193,9 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         const index = Number(button.dataset.provisionAdd);
                         const candidate = list[index] || {};
                         const slotSelect = provisionListEl.querySelector(`[data-provision-slot="${index}"]`);
-                        const pinPorts = document.getElementById('add-dongle-pin-ports');
-                        const pin = Boolean(pinPorts && pinPorts.checked);
                         window.addProvisionedDongle({
                             slot: slotSelect ? slotSelect.value : provisionSuggestedSlot,
                             imei: candidate.imei,
-                            imsi: candidate.imsi,
-                            audioPort: pin ? candidate.audioPort : '',
-                            dataPort: pin ? candidate.dataPort : '',
-                            baud: pin ? candidate.baud : 0,
                             button
                         });
                     });

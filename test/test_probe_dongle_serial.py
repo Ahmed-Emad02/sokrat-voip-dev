@@ -170,9 +170,7 @@ class OwnershipTests(unittest.TestCase):
             results = self.scan()
         self.assertEqual(seen, [str(self.dev / "ttyUSB2"), str(self.dev / "ttyUSB3")])
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["audioPort"], seen[0])
-        self.assertEqual(results[0]["dataPort"], seen[1])
-        self.assertEqual(results[0]["port"], seen[1])
+        self.assertEqual([item["port"] for item in results[0]["ports"]], seen)
 
     def test_probe_reports_interface_map_so_audio_is_not_an_at_port(self):
         # Real Huawei 12d1:1506 topology: the PCM port (interface 2) never
@@ -182,22 +180,26 @@ class OwnershipTests(unittest.TestCase):
         parent.mkdir(parents=True, exist_ok=True)
         (parent / "idVendor").write_text("12d1\n")
         (parent / "idProduct").write_text("1506\n")
+        by_path = self.dev / "serial" / "by-path"
+        by_path.mkdir(parents=True)
         for name, iface in (("ttyUSB0", "0"), ("ttyUSB1", "2"), ("ttyUSB2", "3")):
             interface = parent / (usb + ":1." + iface)
-            interface.mkdir()
+            device = interface / name
+            device.mkdir(parents=True)
             tty = self.sys / "class" / "tty" / name
             tty.mkdir(exist_ok=True)
             link = tty / "device"
             if link.is_symlink():
                 link.unlink()
-            link.symlink_to(interface)
+            link.symlink_to(device)
             (self.dev / name).touch()
+            (by_path / ("usb-fixture:1." + iface + "-port0")).symlink_to(self.dev / name)
 
         def fake_probe(port, ownership_check):
             if not port.endswith(("ttyUSB0", "ttyUSB2")):
                 return None
-            return {"port": port, "baud": 115200, "imei": "868402001657641",
-                    "imsi": "602030125503183", "model": "E173", "simReady": True}
+            return {"port": port, "baud": 115200, "imei": "123456789012345",
+                    "imsi": "111111111111111", "model": "E173", "simReady": True}
 
         with self.forbid_serial_io(), mock.patch.object(probe, "probe", side_effect=fake_probe):
             results = self.scan()
@@ -205,9 +207,8 @@ class OwnershipTests(unittest.TestCase):
         entry = results[0]
         self.assertEqual(entry["product"], "12d1:1506")
         self.assertEqual(entry["byInterface"], {
-            "0": str(self.dev / "ttyUSB0"),
-            "2": str(self.dev / "ttyUSB1"),
-            "3": str(self.dev / "ttyUSB2"),
+            number: str(by_path / ("usb-fixture:1." + number + "-port0"))
+            for number in ("0", "2", "3")
         })
 
     def test_scan_lock_excludes_other_scans(self):

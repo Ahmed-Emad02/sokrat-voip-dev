@@ -13026,13 +13026,13 @@ app.post('/api/gsm-dongles/:dongleId/start', requireAuth, requireDongleRoot, asy
 // the operator adopt one explicitly. Nothing here runs on a timer.
 app.get('/api/gsm-dongles/provision/candidates', requireAuth, requireDongleRoot, async (req, res) => {
     try {
-        const sections = parseProvisioningState(DONGLE_CONF_PATH);
+        const sections = readDongleSections(DONGLE_CONF_PATH);
         const probedRaw = await probeUnconfiguredModems();
         const probed = annotateCandidates(probedRaw, sections);
-        const rows = await dongleDeviceRows().catch(() => new Map());
-        const vacantSlots = new Set(findVacantSlots(sections, probedRaw, new Map(
-            [...rows.entries()].map(([slot, row]) => [slot, String(row.State || '')])
-        )));
+        const rows = await dongleDeviceRows();
+        const states = new Map([...rows].map(([slot, row]) => [slot, String(row.State || '')]));
+        const vacantSlots = new Set(findVacantSlots(sections, probedRaw, states));
+        const available = [...emptyAddSlots(sections, states), ...listFreeSlots(sections)];
 
         // The probe only sees ttys that chan_dongle has not locked, so a modem
         // that is bound (or whose ports are all held) disappears from a pure
@@ -13085,8 +13085,8 @@ app.get('/api/gsm-dongles/provision/candidates', requireAuth, requireDongleRoot,
         res.json({
             success: true,
             candidates,
-            freeSlots: listFreeSlots(sections),
-            suggestedSlot: listFreeSlots(sections, 1)[0] || null,
+            freeSlots: available,
+            suggestedSlot: available[0] || null,
             activeChannels: await countActiveChannels()
         });
     } catch (error) {
@@ -13273,18 +13273,6 @@ async function resolvePortRoles(link, observed, { preserveObserved = false } = {
 }
 
 async function pinningFieldsFor(candidate, { preserveObserved = false } = {}) {
-    // A probe that reports the device's interface map is authoritative: the
-    // audio port never answers AT, so it cannot be detected by probing alone.
-    const topology = candidateRoles(candidate, portRoles());
-    if (topology) {
-        const fromTopology = {
-            audioPort: stablePortLink(topology.audioPort),
-            dataPort: stablePortLink(topology.dataPort)
-        };
-        if (fromTopology.audioPort && fromTopology.dataPort && fromTopology.audioPort !== fromTopology.dataPort) {
-            return { ...fromTopology, source: `probe-topology:${topology.source}` };
-        }
-    }
     const audio = stablePortLink(candidate && candidate.audioPort);
     const data = stablePortLink(candidate && candidate.dataPort);
     if (!audio || !data || audio === data) return {};
@@ -13293,42 +13281,44 @@ async function pinningFieldsFor(candidate, { preserveObserved = false } = {}) {
     return { audioPort: resolved.audioPort, dataPort: resolved.dataPort, source: resolved.source };
 }
 
-/** Probe-reported roles, preferred over tty enumeration order. */
+/** Resolve stable roles; the selected data interface must answer the probe. */
 function withTopologyPorts(candidates) {
-    return (Array.isArray(candidates) ? candidates : []).map(entry => {
-        const topology = candidateRoles(entry, portRoles());
-        if (!topology) return entry;
-        return { ...entry, audioPort: topology.audioPort, dataPort: topology.dataPort };
+    const roles = portRoles();
+    const counts = new Map();
+    for (const entry of candidates) counts.set(entry.imei, (counts.get(entry.imei) || 0) + 1);
+    return candidates.map(entry => {
+        const topology = counts.get(entry.imei) === 1 ? candidateRoles(entry, roles) : null;
+        const audioPort = topology && stablePortLink(topology.audioPort);
+        const dataPort = topology && stablePortLink(topology.dataPort);
+        const control = dataPort && entry.ports?.find(port => {
+            try { return fs.realpathSync(port.port) === fs.realpathSync(dataPort); } catch (_) { return false; }
+        });
+        if (!audioPort || audioPort === dataPort || !control) {
+            return { ...entry, audioPort: '', dataPort: '', baud: 0 };
+        }
+        return { ...entry, audioPort, dataPort, baud: control.baud };
     });
 }
 
-/**
- * Fill in the serial pair of an add request from the modem's USB topology.
- * Only the modem that owns the requested IMEI is used, so an operator can
- * never bind one device's ports to another device's identity.
- */
+function emptyAddSlots(sections, states) {
+    return [...sections].filter(([slot, section]) =>
+        /^dongle[0-9]+$/.test(slot) && !slotIntentionallyDisabled(section) &&
+        ['imei', 'imsi', 'audio', 'data'].every(key => !section[key]) &&
+        (!states.has(slot) || /^stopped$/i.test(states.get(slot)))
+    ).map(([slot]) => slot).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
+}
+
+/** A manual override must supply the complete pair, never one half. */
 async function completeAddPorts(body) {
-    const request = { ...(body || {}) };
-    const hasAudio = Boolean(String(request.audioPort || '').trim());
-    const hasData = Boolean(String(request.dataPort || '').trim());
-    if (hasAudio && hasData) return request;
-    const imei = String(request.imei || '').trim();
-    if (!/^[0-9]{15}$/.test(imei)) return request;
-    let probed = [];
-    try {
-        probed = await probeUnconfiguredModems();
-    } catch (_) {
-        return request;
-    }
-    const match = probed.find(item => String(item && item.imei || '').trim() === imei);
-    if (!match) return request;
-    const pinned = await pinningFieldsFor(match);
-    if (!pinned.audioPort || !pinned.dataPort) return request;
-    request.audioPort = hasAudio ? request.audioPort : pinned.audioPort;
-    request.dataPort = hasData ? request.dataPort : pinned.dataPort;
-    if (!String(request.imsi || '').trim()) request.imsi = String(match.imsi || '').trim();
-    if (!Number(request.baud) && Number(match.baud) === 57600) request.baud = 57600;
-    return request;
+    const hasAudio = Boolean(String(body.audioPort || '').trim());
+    const hasData = Boolean(String(body.dataPort || '').trim());
+    if (hasAudio || hasData) return body;
+    const imei = String(body.imei || '').trim();
+    if (!/^[0-9]{15}$/.test(imei)) return body;
+    const matches = (await probeUnconfiguredModems()).filter(item => item.imei === imei);
+    if (matches.length !== 1 || !matches[0].dataPort) return body;
+    const { audioPort, dataPort, imsi, baud } = matches[0];
+    return { ...body, audioPort, dataPort, imsi: body.imsi || imsi, baud };
 }
 
 /** Ports to pin for a configured-but-unbound slot, probe pair when it is
@@ -13635,17 +13625,21 @@ async function runAdoptionPass(trigger) {
             }
             if (op.kind === 'reclaim') {
                 const pinned = await pinningFieldsFor(candidate);
+                if (!pinned.audioPort || !pinned.dataPort) {
+                    skipped.push({ imei: op.imei, reason: 'ports unresolved' });
+                    continue;
+                }
                 await dongleRuntime.requireIdle([op.slot]);
                 const current = readDongleSections(DONGLE_CONF_PATH).get(op.slot);
                 if (!current || slotIntentionallyDisabled(current)) {
                     skipped.push({ imei: op.imei, reason: 'slot removed or intentionally disabled' });
                     continue;
                 }
-                const previous = Object.fromEntries(['imei', 'imsi', 'audio', 'data'].map(key => [key, String(current[key] || '').trim() || null]));
+                const fields = { imei: op.imei, imsi: op.imsi || null, audio: pinned.audioPort, data: pinned.dataPort };
+                if (Number(candidate.baud) === 57600) fields.baud = '57600';
+                const previous = Object.fromEntries(Object.keys(fields).map(key => [key, current[key] ?? null]));
                 assertAuthorized();
-                const result = upsertSection(DONGLE_CONF_PATH, op.slot, {
-                    imei: op.imei, imsi: op.imsi || null, audio: pinned.audioPort || null, data: pinned.dataPort || null
-                });
+                const result = upsertSection(DONGLE_CONF_PATH, op.slot, fields);
                 appendDongleRestartAudit({
                     type: 'provision', phase: 'auto_reclaimed', dongleId: op.slot, imei: op.imei,
                     previousImei: previous.imei || '', pinnedPorts: Boolean(pinned.audioPort), backup: result.backup, source
@@ -13698,17 +13692,6 @@ async function runAdoptionPass(trigger) {
         }
         for (const item of adopted) {
             if (pending(item.slot) || usable(states.get(item.slot))) continue;
-            const pinned = await pinningFieldsFor(item.candidate);
-            if (pinned.audioPort && pinned.dataPort) {
-                await dongleRuntime.requireIdle([item.slot]);
-                if (!recoveryEligible(readDongleSections(DONGLE_CONF_PATH).get(item.slot))) continue;
-                assertAuthorized();
-                upsertSection(DONGLE_CONF_PATH, item.slot, { audio: pinned.audioPort, data: pinned.dataPort });
-                repaired.push({ slot: item.slot, audioPort: pinned.audioPort, dataPort: pinned.dataPort });
-                const singleApplied = await apply([item.slot], ':repair');
-                states = singleApplied.states;
-                if (usable(states.get(item.slot))) continue;
-            }
             await rollback(item, item.reclaimed ? item.previous : null, { restoredImei: item.previous?.imei });
         }
         for (const item of refreshed) {
@@ -13854,14 +13837,22 @@ app.post('/api/gsm-dongles/provision/add', requireAuth, requireDongleRoot, async
             // USB topology. A request that still has no pair is refused instead
             // of writing a section chan_dongle can never open.
             const request = await completeAddPorts(body);
-            const validation = validateAddRequest(request, readDongleSections(DONGLE_CONF_PATH));
+            const { states } = await dongleRuntime.requireIdle();
+            const sections = readDongleSections(DONGLE_CONF_PATH);
+            const validation = validateAddRequest(request, sections, emptyAddSlots(sections, states));
             if (!validation.ok) {
                 const error = new Error(validation.error);
                 error.status = 400;
                 throw error;
             }
-            await dongleRuntime.requireIdle([validation.slot]);
-            const backup = appendSection(DONGLE_CONF_PATH, validation.section);
+            const previous = validation.fields ? Object.fromEntries(Object.keys(validation.fields)
+                .map(key => [key, sections.get(validation.slot)[key] ?? null])) : null;
+            const backup = validation.fields
+                ? upsertSection(DONGLE_CONF_PATH, validation.slot, validation.fields).backup
+                : appendSection(DONGLE_CONF_PATH, validation.section);
+            const rollbackSlot = () => dongleRuntime.rollbackSlot({
+                slot: validation.slot, previous, source: `${source}:rollback`
+            });
             appendDongleRestartAudit({
                 type: 'provision', phase: 'conf_written', dongleId: validation.slot,
                 imei: String(request.imei || '').trim(), audioPort: String(request.audioPort || '').trim(),
@@ -13870,10 +13861,10 @@ app.post('/api/gsm-dongles/provision/add', requireAuth, requireDongleRoot, async
             try {
                 const result = await applyProvisionedSlots([validation.slot], source);
                 const failure = result.failed.find(entry => entry.slot === validation.slot);
-                const rollback = failure ? await dongleRuntime.rollbackSlot({ slot: validation.slot, source: `${source}:rollback` }) : null;
+                const rollback = failure ? await rollbackSlot() : null;
                 return { ...result, slot: validation.slot, failure, rollback, backup };
             } catch (error) {
-                const rollback = await dongleRuntime.rollbackSlot({ slot: validation.slot, source: `${source}:rollback` });
+                const rollback = await rollbackSlot();
                 return { slot: validation.slot, failure: { state: 'unknown' }, error: error.message, rollback, backup };
             }
         });

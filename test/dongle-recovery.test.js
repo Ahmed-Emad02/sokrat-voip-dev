@@ -263,7 +263,7 @@ function adoptionPass(f, { normalize = false, reclaim = false, repair = false, o
         probeUnconfiguredModems: async () => normalize || repair ? [] : [{ imei: reclaim ? '555555555555555' : '123456789012345', imsi: '444444444444444' }],
         dongleStates: async () => new Map(f.states),
         findVacantSlots: () => reclaim ? ['dongle0'] : [],
-        pinningFieldsFor: async () => ({}),
+        pinningFieldsFor: async () => reclaim ? { audioPort: '/dev/ttyUSB8', dataPort: '/dev/ttyUSB9' } : {},
         repairPinningFields: async candidate => repair && candidate.slot === 'dongle0' ? { audioPort: '/dev/ttyUSB8', dataPort: '/dev/ttyUSB9' } : {},
         normalizeConfiguredSlots: async () => {
             if (!normalize) return [];
@@ -347,7 +347,7 @@ test('unknown detail state is not made safe by zero numeric counters', async t =
     assert.match(result.reason, /Unknown/);
 });
 
-function manualAddHandler(f, apply) {
+function manualAddHandler(f, apply, candidates = []) {
     const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     const start = server.indexOf("app.post('/api/gsm-dongles/provision/add'");
     assert.ok(start >= 0, 'provision/add anchor must exist');
@@ -356,7 +356,8 @@ function manualAddHandler(f, apply) {
     let handler;
     const auth = () => {};
     const root = () => {};
-    vm.runInNewContext(server.slice(start, end), {
+    const helpers = server.slice(server.indexOf('function withTopologyPorts('), server.indexOf('/** Ports to pin for a configured-but-unbound'));
+    vm.runInNewContext(helpers + '\nconst probeUnconfiguredModems = () => withTopologyPorts(candidates);\n' + server.slice(start, end), {
         app: { post(route, actualAuth, actualRoot, callback) {
             assert.equal(actualAuth, auth);
             assert.equal(actualRoot, root);
@@ -367,12 +368,16 @@ function manualAddHandler(f, apply) {
         readDongleSections,
         validateAddRequest: provisioning.validateAddRequest,
         appendSection: provisioning.appendSection,
+        upsertSection: provisioning.upsertSection,
+        slotIntentionallyDisabled,
+        candidates,
+        fs: { realpathSync: port => port },
+        candidateRoles: require('../lib/dongle-port-roles').candidateRoles,
+        portRoles: () => ({ '12d1:1506': { variants: [{ interfaces: [0, 2, 3], audio: 2, data: 3 }] } }),
+        stablePortLink: port => port,
         withProvisionLock: task => task(),
         appendDongleRestartAudit: entry => f.audit.push(entry),
         dongleRuntime: f.runtime,
-        // Port resolution is covered by its own tests; this handler test only
-        // exercises the reload/rollback path, so the request passes through.
-        completeAddPorts: body => body,
         applyProvisionedSlots: apply
     });
     return handler;
@@ -399,6 +404,46 @@ for (const busy of [false, true]) {
         assert.deepEqual(f.mutations(), busy ? [] : ['module reload chan_dongle.so']);
     });
 }
+
+test('empty-port Add fills a reservation and a failed activation restores it', async t => {
+    const reserved = CONFIG + '\n[dongle2]\nimei=\nrxgain=7\n';
+    const ports = { 0: '/dev/serial/by-path/if0', 2: '/dev/serial/by-path/if2', 3: '/dev/serial/by-path/if3' };
+    const imei = '555555555555555';
+    const modem = { imei, product: '12d1:1506', byInterface: ports,
+        ports: [{ port: ports[0], baud: 115200 }, { port: ports[3], baud: 57600 }] };
+    for (const fail of [false, true]) {
+        const f = fixture(t, reserved);
+        const add = manualAddHandler(f, async () => {
+            const slot = readDongleSections(f.configPath).get('dongle2');
+            assert.equal(slot.imei, imei);
+            assert.equal(slot.audio, ports[2]);
+            assert.equal(slot.data, ports[3]);
+            assert.equal(slot.baud, '57600');
+            assert.equal(slot.rxgain, '7');
+            return { failed: fail ? [{ slot: 'dongle2', state: 'Not connected' }] : [] };
+        }, [modem]);
+        let response;
+        await add({ body: { imei } }, { status() { return this; }, json(value) { response = value; } });
+        assert.equal(response.success, !fail, response.error);
+        assert.equal(response.slot, 'dongle2');
+        if (fail) assert.equal(f.bytes(), reserved);
+    }
+});
+
+test('Add does not write a partial override or guess roles when the data interface did not answer', async t => {
+    const imei = '555555555555555';
+    const ports = { 0: '/dev/serial/by-path/if0', 2: '/dev/serial/by-path/if2', 3: '/dev/serial/by-path/if3' };
+    const modem = { imei, product: '12d1:1506', byInterface: ports, ports: [{ port: ports[0], baud: 115200 }] };
+    for (const body of [{ imei, audioPort: '/dev/ttyUSB42' }, { imei }]) {
+        const f = fixture(t);
+        const add = manualAddHandler(f, () => assert.fail('unexpected apply'), [modem]);
+        let status;
+        await add({ body }, { status(value) { status = value; return this; }, json() {} });
+        assert.equal(status, 400);
+        assert.equal(f.bytes(), CONFIG);
+        assert.deepEqual(f.mutations(), []);
+    }
+});
 
 test('USB recovery also defers new SMS work and unreadable live state', async t => {
     const f = fixture(t);

@@ -18,6 +18,12 @@ capacity slots. A modem needs an available slot before it can be adopted.
 Serial probing must not open any interface of a modem already owned by
 another process. Unknown models and unknown ownership fail closed.
 
+**Add** offers empty reservations first and fills them without replacing the
+slot's other settings. Discovered modems use an exact USB topology and a
+verified AT data port. If the roles cannot be resolved, manual Add requires
+both ports; it never combines a manual port with an inferred port. A failed
+activation restores the reservation.
+
 The former `scripts/dongle-autoconfig.py` package and its reconciliation timer
 are retired. Do not install or invoke them.
 
