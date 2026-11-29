@@ -107,6 +107,8 @@ const {
     deviceList: webrtcDeviceList,
     buildWebrtcLineBlock,
     setWebrtcLinePassword,
+    upgradeWebrtcLines,
+    upgradeWebrtcPostSections,
     reconcileWebrtcDevices
 } = require('./lib/webrtc-dial');
 const dialerFollowup = require('./lib/dialer-followup');
@@ -1907,6 +1909,7 @@ async function initAuthDb() {
     }
     await conn.end();
     await syncAllExtensionsAstdb();
+    await upgradeWebrtcLineOptions();
     await syncWebrtcLineDevices();
     setInterval(() => { syncWebrtcLineDevices(); }, 60 * 1000).unref();
     ensurePjsipWebRtcTransports();
@@ -2351,6 +2354,7 @@ async function syncExtensionCallPickupGroups() {
                 const targetParams = [
                     'transport=transport-wss',
                     'webrtc=yes',
+                    'inband_progress=yes',
                     'media_encryption=dtls',
                     'dtls_cert_file=/etc/asterisk/keys/asterisk.pem',
                     'dtls_private_key=/etc/asterisk/keys/asterisk.key',
@@ -17352,6 +17356,31 @@ async function syncWebrtcLineDevices(only = null) {
     }
 }
 
+// Bring WebRTC lines and post-config sections written by older versions up
+// to the current option set (in-band ringback), then reload PJSIP once.
+async function upgradeWebrtcLineOptions() {
+    let changed = false;
+    for (const [file, upgrade] of [
+        ['/etc/asterisk/pjsip_custom.conf', upgradeWebrtcLines],
+        ['/etc/asterisk/pjsip_custom_post.conf', upgradeWebrtcPostSections]
+    ]) {
+        try {
+            if (!fs.existsSync(file)) continue;
+            const result = upgrade(fs.readFileSync(file, 'utf8'));
+            if (result.changed) {
+                fs.writeFileSync(file, result.content, 'utf8');
+                changed = true;
+                console.log(`[WebRTC] Upgraded WebRTC options in ${path.basename(file)}`);
+            }
+        } catch (err) {
+            console.error(`[WebRTC] Option upgrade failed for ${file}:`, err.message);
+        }
+    }
+    if (changed) {
+        try { await execFileAsync(ASTERISK_BIN, ['-rx', 'pjsip reload']); } catch (_) {}
+    }
+}
+
 async function syncAllExtensionsAstdb() {
     try {
         const [extensions] = await pool.query(`
@@ -17441,6 +17470,7 @@ function updatePjsipCustomConfig(extNum, secret, displayName, action = 'create',
     const requiredWebrtcParams = [
         'transport=transport-wss',
         'webrtc=yes',
+        'inband_progress=yes',
         'media_encryption=dtls',
         'dtls_cert_file=/etc/asterisk/keys/asterisk.pem',
         'dtls_private_key=/etc/asterisk/keys/asterisk.key',
