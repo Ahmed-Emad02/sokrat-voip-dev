@@ -1097,7 +1097,7 @@
                     </div>
                 </div>`).join('') : `<div class="canvas-form-status">${isRtl ? 'لا توجد ملفات صوتية بعد.' : 'No audio tracks yet.'}</div>`}
                 <div class="canvas-media-row">
-                    <input class="canvas-file-hidden" id="canvas-moh-upload" type="file" accept=".wav,.mp3,.ogg,.gsm">
+                    <input class="canvas-file-hidden" id="canvas-moh-upload" type="file" accept=".wav,.mp3,.ogg,.gsm,.mpeg,.mpg">
                     <div class="canvas-media-actions"><button type="button" class="canvas-btn ghost" id="canvas-moh-upload-btn">${isRtl ? 'رفع ملف صوتي' : 'Upload audio'}</button></div>
                 </div>
             </div>`;
