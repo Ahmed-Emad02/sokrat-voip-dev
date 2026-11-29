@@ -1,0 +1,20 @@
+/*
+ * Tailwind build input for the dashboard.
+ * Build: npm run build:css  ->  public/css/tailwind.css (committed artifact)
+ *
+ * Every view, client script and server-side class map is scanned. Vendor
+ * bundles are excluded: they are minified third-party code whose tokens only
+ * bloat the output.
+ */
+@import "tailwindcss" source(none);
+
+@source "../views";
+@source "../public/js";
+@source "../lib";
+@source "../routes";
+@source "../server.js";
+
+@source not "../public/js/*.min.js";
+@source not "../public/js/xterm.js";
+@source not "../public/js/xterm-addon-fit.js";
+@source not "../public/js/moment-ar.js";

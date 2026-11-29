@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
+const fs = require('./fixtures/view-source').fs;
 const path = require('path');
-const ejs = require('ejs');
+const ejs = require('./fixtures/view-source').ejs;
 
 const sidebarEjsPath = path.join(__dirname, '../views/sidebar.ejs');
 const BASE_URL = 'http://127.0.0.1:8080';

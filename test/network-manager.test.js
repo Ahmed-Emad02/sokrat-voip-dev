@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const fs = require('fs');
+const fs = require('./fixtures/view-source').fs;
 
 const {
     EDITABLE_TYPES,

@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
+const fs = require('./fixtures/view-source').fs;
 const path = require('path');
-const ejs = require('ejs');
+const ejs = require('./fixtures/view-source').ejs;
 const { app } = require('../server');
 
 test('views/login.ejs contains language switcher, theme toggle, and theme persistence scripts', () => {

@@ -1,0 +1,738 @@
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #121212;
+            --bg-card: #18181b;
+            --bg-hover: #27272a;
+            --border-primary: #27272a;
+            --border-accent: #3f3f46;
+            --text-primary: #ffffff;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-color: #ef4444;
+            --accent-hover: #dc2626;
+        }
+        @keyframes trunkGlowPulse {
+            0%, 100% {
+                background-color: rgba(239, 68, 68, 0.22);
+                box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.85), 0 0 16px rgba(239, 68, 68, 0.35);
+            }
+            50% {
+                background-color: rgba(239, 68, 68, 0.12);
+                box-shadow: inset 0 0 0 1.5px rgba(239, 68, 68, 0.5), 0 0 6px rgba(239, 68, 68, 0.15);
+            }
+        }
+        .trunk-highlighted-red {
+            background-color: rgba(239, 68, 68, 0.22) !important;
+            border-left: 4px solid #ef4444 !important;
+            border-right: 4px solid #ef4444 !important;
+            animation: trunkGlowPulse 2.4s ease-in-out infinite;
+            transition: background-color 700ms ease, border-color 700ms ease, box-shadow 700ms ease !important;
+        }
+        .light-theme .trunk-highlighted-red {
+            background-color: #fee2e2 !important;
+            border-left: 4px solid #dc2626 !important;
+            border-right: 4px solid #dc2626 !important;
+        }
+        .outbound-route-highlight {
+            background-color: rgba(245, 158, 11, 0.16) !important;
+            border-left: 4px solid #f59e0b !important;
+            box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.28) !important;
+        }
+        .light-theme .outbound-route-highlight {
+            background-color: #fef3c7 !important;
+            border-left: 4px solid #d97706 !important;
+        }
+
+        /* --- SOKRAT DUAL-RING ROTATING LOADER --- */
+        .loader {
+            --loader-color: currentColor;
+            --loader-thickness: 3px;
+            width: 60px;
+            height: 30px;
+            display: inline-grid;
+            vertical-align: middle;
+            --c: #0000 calc(100% - var(--loader-thickness)),
+                 var(--loader-color) calc(100% - calc(var(--loader-thickness) - 1px)) 96%,
+                 #0000;
+            background:
+                radial-gradient(farthest-side at bottom, var(--c)) 0 0,
+                radial-gradient(farthest-side at top   , var(--c)) 100% 100%;
+            background-size: calc(50% + 1.5px) 50%;
+            background-repeat: no-repeat;
+            animation: sokratLoaderRing 1.5s infinite linear;
+        }
+        .loader::before,
+        .loader::after {
+            content: "";
+            grid-area: 1/1;
+            background: inherit;
+            animation: inherit;
+            animation-duration: 2s;
+        }
+        .loader::after {
+            --s: -1;
+        }
+        @keyframes sokratLoaderRing {
+            100% { transform: rotate(calc(var(--s, 1) * 1turn)); }
+        }
+        /* Button-Sized Modifier */
+        .loader-btn {
+            width: 20px;
+            height: 10px;
+            --loader-thickness: 2px;
+            margin-inline-end: 0.35rem;
+            flex-shrink: 0;
+            display: inline-grid;
+        }
+        /* Extra Compact */
+        .loader-xs {
+            width: 16px;
+            height: 8px;
+            --loader-thickness: 1.6px;
+            margin-inline-end: 0.25rem;
+            flex-shrink: 0;
+            display: inline-grid;
+        }
+        html.light-theme {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #ffffff;
+            --bg-card: #f1f5f9;
+            --bg-hover: #e2e8f0;
+            --border-primary: #cbd5e1;
+            --border-accent: #94a3b8;
+            --text-primary: #0f172a;
+            --text-secondary: #334155;
+            --text-muted: #64748b;
+        }
+        /* --- Config top pills: smooth horizontal scrolling -----------------
+           The pill bar scrolls horizontally; keep the last pill reachable and
+           the scrolling smooth. */
+        #configTopPillsScroll > *:last-child {
+            margin-inline-end: 0.75rem;
+        }
+        /* --- Audio player controls -----------------------------------------
+           The Tailwind arbitrary-value utilities (bg-[var(--accent-color)])
+           are not generated on this page, and the global sidebar stylesheet
+           forces every button[data-player-playpause] / [data-player-mute] to
+           be borderless and transparent - a white icon then sits on an
+           invisible button. These rules are attribute-qualified so they win
+           over that global rule. */
+        body button[data-player-playpause].audio-play-btn {
+            background-color: var(--accent-color) !important;
+            color: #ffffff !important;
+            border: 0 !important;
+        }
+        body button[data-player-playpause].audio-play-btn:hover {
+            background-color: var(--accent-hover) !important;
+        }
+        body button[data-player-playpause].audio-play-btn * {
+            color: #ffffff !important;
+            fill: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        body button[data-player-mute].audio-icon-btn {
+            background-color: var(--bg-card) !important;
+            color: var(--text-secondary) !important;
+            border: 1px solid var(--border-primary) !important;
+        }
+        body button[data-player-mute].audio-icon-btn:hover {
+            background-color: var(--bg-hover) !important;
+            color: #ffffff !important;
+        }
+        body button[data-player-mute].audio-icon-btn * {
+            color: inherit !important;
+            stroke: currentColor !important;
+        }
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            min-height: 100vh;
+        }
+        .config-card {
+            background-color: var(--bg-secondary) !important;
+            border: 1px solid var(--border-primary) !important;
+            border-radius: 1rem !important;
+        }
+        .config-input {
+            background-color: var(--bg-card) !important;
+            border: 1px solid var(--border-primary) !important;
+            color: var(--text-primary) !important;
+            font-size: 0.875rem !important;
+            border-radius: 0.5rem !important;
+            padding: 0.5rem 0.75rem !important;
+        }
+        .config-input:focus {
+            outline: none !important;
+            border-color: var(--accent-color) !important;
+        }
+        .config-btn-primary {
+            background-color: #991b1b !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            border-radius: 0.5rem !important;
+            transition: all 150ms ease-in-out !important;
+        }
+        .config-btn-primary:hover {
+            background-color: #b91c1c !important;
+        }
+        .config-btn-secondary {
+            color: #ffffff !important;
+            border: none !important;
+            font-weight: 600 !important;
+            border-radius: 0.5rem !important;
+            transition: all 150ms ease-in-out !important;
+        }
+        .config-btn-secondary:hover {
+            color: #ffffff !important;
+        }
+        .ext-action-btn,
+        .config-btn-primary.ext-action-btn,
+        .config-btn-secondary.ext-action-btn {
+            height: 36px !important;
+            font-weight: 700 !important;
+        }
+        /* Unified action hierarchy for configuration feature cards. */
+        .config-action-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            min-height: 2.25rem;
+            padding: 0.5rem 0.8rem;
+            color: #ffffff;
+            background: none;
+            border: none;
+            border-radius: 0.625rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            line-height: 1rem;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: transform 150ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+        }
+        .config-action-btn:hover {
+            color: #ffffff;
+            border-color: var(--border-accent);
+            transform: none;
+        }
+        .config-action-btn:active {
+            transform: none;
+        }
+        .config-action-btn:focus-visible {
+            outline: 2px solid var(--accent-color);
+            outline-offset: 2px;
+        }
+        .config-action-btn:disabled {
+            cursor: not-allowed;
+            opacity: 0.45;
+            transform: none;
+        }
+        .config-action-btn svg {
+            width: 0.875rem;
+            height: 0.875rem;
+            flex-shrink: 0;
+        }
+        .config-action-btn--primary {
+            color: #ffffff;
+            background: #991b1b;
+            border-color: rgba(248, 113, 113, 0.55);
+        }
+        .config-action-btn--primary:hover {
+            color: #ffffff;
+            background: #b91c1c;
+            border-color: rgba(254, 202, 202, 0.7);
+        }
+        .config-action-btn--positive {
+            color: #34d399;
+            background: rgba(16, 185, 129, 0.09);
+            border-color: rgba(52, 211, 153, 0.28);
+        }
+        .config-action-btn--positive:hover {
+            color: #6ee7b7;
+            background: rgba(16, 185, 129, 0.16);
+            border-color: rgba(52, 211, 153, 0.45);
+        }
+        .config-action-btn--danger {
+            color: #f87171;
+            background: rgba(239, 68, 68, 0.08);
+            border-color: rgba(248, 113, 113, 0.25);
+        }
+        .config-action-btn--danger:hover {
+            color: #fca5a5;
+            background: rgba(239, 68, 68, 0.15);
+            border-color: rgba(248, 113, 113, 0.42);
+        }
+        .config-action-btn--state-on {
+            color: #34d399;
+            background: rgba(16, 185, 129, 0.1);
+            border-color: rgba(52, 211, 153, 0.3);
+        }
+        .config-action-btn--state-off {
+            color: #f87171;
+            background: rgba(239, 68, 68, 0.09);
+            border-color: rgba(248, 113, 113, 0.28);
+        }
+        .config-action-btn--compact {
+            min-height: 1.875rem;
+            padding: 0.35rem 0.6rem;
+            border-radius: 0.5rem;
+            font-size: 0.6875rem;
+        }
+        .config-metric-tile {
+            min-width: 0;
+            padding: 1rem;
+            background: var(--bg-card);
+        }
+        .config-control-panel {
+            padding: 0.875rem;
+            background: color-mix(in srgb, var(--bg-primary) 68%, transparent);
+            border: 1px solid var(--border-primary);
+            border-radius: 0.75rem;
+        }
+        html.light-theme .config-action-btn {
+            border: none;
+            color: #000000;
+        }
+        html.light-theme .config-action-btn:hover {
+            color: #000000;
+        }
+        html.light-theme .config-action-btn--primary {
+            color: #ffffff;
+            background: #dc2626;
+            border-color: #b91c1c;
+        }
+        html.light-theme .config-action-btn--positive {
+            color: #047857;
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+        }
+        html.light-theme .config-action-btn--danger,
+        html.light-theme .config-action-btn--state-off {
+            color: #b91c1c;
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+        html.light-theme .config-action-btn--state-on {
+            color: #047857;
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+        }
+        /* Extension Device Type Tech Badge Styling & Light Mode High-Contrast Overrides */
+        .ext-tech-badge {
+            padding: 0.2rem 0.55rem;
+            font-size: 0.6875rem;
+            font-weight: 800;
+            border-radius: 0.375rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            width: fit-content;
+        }
+        /* Flat tech badges: no background, no border - only the label colour
+           carries the meaning. */
+        .ext-tech-webrtc {
+            background-color: transparent;
+            color: #d8b4fe;
+            border: 0;
+        }
+        .ext-tech-sip {
+            background-color: transparent;
+            color: #cbd5e1;
+            border: 0;
+        }
+        html.light-theme .ext-tech-webrtc {
+            background-color: transparent !important;
+            color: #581c87 !important;
+            border: 0 !important;
+        }
+        html.light-theme .ext-tech-sip {
+            background-color: transparent !important;
+            color: #0f172a !important;
+            border: 0 !important;
+        }
+        .config-tab-btn {
+            font-weight: 700;
+            font-size: 0.75rem;
+            padding: 0.45rem 0.75rem;
+            border-radius: 0.6rem !important;
+            transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), background 220ms ease, border-color 220ms ease !important;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .config-tab-btn:hover {
+            transform: none !important;
+        }
+        .config-tab-btn:active {
+            transform: none !important;
+        }
+        .config-tab-active {
+            background: #991b1b !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(239, 68, 68, 0.4) !important;
+        }
+        html.light-theme .config-tab-active {
+            background: #b91c1c !important;
+            border-color: rgba(239, 68, 68, 0.4) !important;
+            color: #ffffff !important;
+        }
+        .config-tab-inactive {
+            color: #ffffff !important;
+            border: none !important;
+        }
+        .config-tab-inactive:hover {
+            color: #ffffff !important;
+        }
+        .ext-pill {
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.15s ease;
+        }
+        .ext-pill.active {
+            background-color: rgba(239, 68, 68, 0.2);
+            color: var(--accent-color);
+            border-color: rgba(239, 68, 68, 0.4);
+        }
+        select.config-input option {
+            background-color: var(--bg-card) !important;
+            color: var(--text-primary) !important;
+        }
+        html.light-theme select.config-input option {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+        }
+        html.light-theme .config-card {
+        }
+        /* Switchable PBX Navigation Layouts (Top Bar vs Sub-Sidebar) */
+        html.config-layout-topbar #configSubSidebar {
+            display: none !important;
+        }
+        html.config-layout-sidebar #configTopPillBar {
+            display: none !important;
+        }
+        .config-top-pill {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 0.5rem !important;
+            padding: 0.45rem 0.85rem !important;
+            border-radius: 0.75rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 700 !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+            cursor: pointer !important;
+            transition: all 150ms ease !important;
+            border: 1px solid transparent !important;
+            text-decoration: none !important;
+            user-select: none !important;
+        }
+        .config-top-pill.config-tab-inactive {
+            background: var(--bg-card) !important;
+            border-color: var(--border-primary) !important;
+            color: var(--text-secondary) !important;
+        }
+        .config-top-pill.config-tab-inactive:hover {
+            background: var(--bg-hover) !important;
+            border-color: var(--border-accent) !important;
+            color: var(--text-primary) !important;
+        }
+        .config-top-pill.config-tab-active {
+            background: var(--accent-color, #dc2626) !important;
+            border-color: var(--accent-color, #dc2626) !important;
+            color: #ffffff !important;
+            box-shadow: 0 2px 8px var(--accent-transparent, rgba(239, 68, 68, 0.35)) !important;
+        }
+        #configTopPillsScroll {
+            scrollbar-width: none !important;
+            -ms-overflow-style: none !important;
+            scroll-behavior: smooth !important;   /* smooth wheel / drag / programmatic scrolling */
+            -webkit-overflow-scrolling: touch;
+            scroll-padding-inline: 1rem;
+            cursor: grab;
+            overscroll-behavior-x: contain;
+            touch-action: pan-x;
+        }
+        #configTopPillsScroll::-webkit-scrollbar {
+            display: none !important;
+        }
+        #configTopPillsScroll.is-dragging {
+            cursor: grabbing;
+            user-select: none;
+        }
+        /* While we drive the scroll ourselves the CSS smooth scrolling must be
+           switched off - an !important declaration beats an inline style, so it
+           cannot be done from JavaScript. */
+        #configTopPillsScroll.is-gliding {
+            scroll-behavior: auto !important;
+        }
+        /* Edge fades that appear only when there is content to scroll to,
+           giving the hidden scrollbar a visual affordance. */
+        #configTopPillBar { position: relative; }
+        #configTopPillBar::before,
+        #configTopPillBar::after {
+            content: "";
+            position: absolute;
+            top: 0.625rem;
+            bottom: 0.625rem;
+            width: 2.25rem;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 220ms ease;
+            z-index: 5;
+        }
+        #configTopPillBar::before {
+            inset-inline-start: 0;
+            background: linear-gradient(to right, var(--bg-secondary), transparent);
+        }
+        #configTopPillBar::after {
+            inset-inline-end: 0;
+            background: linear-gradient(to left, var(--bg-secondary), transparent);
+        }
+        #configTopPillBar.can-scroll-start::before { opacity: 1; }
+        #configTopPillBar.can-scroll-end::after { opacity: 1; }
+        #configTopPillsScroll:focus-visible {
+            outline: 2px solid var(--accent-color, #dc2626);
+            outline-offset: 3px;
+            border-radius: 0.75rem;
+        }
+        /* Time Group Rule Pill & Badge High-Contrast Visibility */
+        .timegroup-rule-pill {
+            display: inline-flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 0.375rem !important;
+            padding: 0.35rem 0.65rem !important;
+            border-radius: 0.5rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 700 !important;
+            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            background-color: rgba(99, 102, 241, 0.18) !important;
+            color: #e0e7ff !important;
+            border: 1px solid rgba(129, 140, 248, 0.4) !important;
+            margin: 0.25rem 0.375rem 0.25rem 0 !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
+        }
+        .timegroup-rule-pill .time-segment {
+            color: #a5b4fc !important;
+            font-weight: 800 !important;
+        }
+        .timegroup-rule-pill .date-segment {
+            color: #ffffff !important;
+            font-weight: 700 !important;
+        }
+        .timegroup-rule-pill .pill-dot {
+            color: rgba(165, 180, 252, 0.7) !important;
+            font-weight: bold !important;
+        }
+        .timegroup-rule-pill .pill-icon {
+            color: #818cf8 !important;
+        }
+
+        /* Light Theme Timegroup Pill Overrides */
+        html.light-theme .timegroup-rule-pill {
+            background-color: #eef2ff !important;
+            border-color: #a5b4fc !important;
+            color: #1e1b4b !important;
+        }
+        html.light-theme .timegroup-rule-pill .time-segment {
+            color: #312e81 !important;
+            font-weight: 900 !important;
+        }
+        html.light-theme .timegroup-rule-pill .date-segment {
+            color: #0f172a !important;
+            font-weight: 800 !important;
+        }
+        html.light-theme .timegroup-rule-pill .pill-dot {
+            color: #6366f1 !important;
+        }
+        html.light-theme .timegroup-rule-pill .pill-icon {
+            color: #4338ca !important;
+        }
+
+        /* Time Condition Timegroup Badge */
+        .timegroup-name-badge {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 0.375rem !important;
+            padding: 0.35rem 0.65rem !important;
+            border-radius: 0.5rem !important;
+            font-size: 0.75rem !important;
+            font-weight: 700 !important;
+            background-color: rgba(99, 102, 241, 0.18) !important;
+            color: #e0e7ff !important;
+            border: 1px solid rgba(129, 140, 248, 0.4) !important;
+        }
+        html.light-theme .timegroup-name-badge {
+            background-color: #eef2ff !important;
+            border-color: #a5b4fc !important;
+            color: #312e81 !important;
+            font-weight: 800 !important;
+        }
+        /* High-Contrast Action Buttons (Edit / Delete) */
+        .timegroup-action-btn-edit {
+            color: #a5b4fc !important;
+            border-color: rgba(129, 140, 248, 0.4) !important;
+            background-color: rgba(99, 102, 241, 0.15) !important;
+            font-weight: 700 !important;
+        }
+        .timegroup-action-btn-edit:hover {
+            color: #ffffff !important;
+            background-color: #4f46e5 !important;
+            border-color: #6366f1 !important;
+        }
+        html.light-theme .timegroup-action-btn-edit {
+            color: #312e81 !important;
+            border-color: #818cf8 !important;
+            background-color: #e0e7ff !important;
+            font-weight: 800 !important;
+        }
+        html.light-theme .timegroup-action-btn-edit:hover {
+            color: #ffffff !important;
+            background-color: #3730a3 !important;
+            border-color: #312e81 !important;
+        }
+
+        .timegroup-action-btn-delete {
+            color: #fb7185 !important;
+            border-color: rgba(244, 63, 94, 0.4) !important;
+            background-color: rgba(225, 29, 72, 0.15) !important;
+            font-weight: 700 !important;
+        }
+        .timegroup-action-btn-delete:hover {
+            color: #ffffff !important;
+            background-color: #e11d48 !important;
+            border-color: #f43f5e !important;
+        }
+        html.light-theme .timegroup-action-btn-delete {
+            color: #9f1239 !important;
+            border-color: #fda4af !important;
+            background-color: #ffe4e6 !important;
+            font-weight: 800 !important;
+        }
+        html.light-theme .timegroup-action-btn-delete:hover {
+            color: #ffffff !important;
+            background-color: #be123c !important;
+            border-color: #9f1239 !important;
+        }
+        /* Custom Audio Player Sliders */
+        .media-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(to right, var(--accent-color, #ff3b30) 0%, var(--accent-color, #ff3b30) var(--seek-before-width, 0%), var(--border-primary, #27272a) var(--seek-before-width, 0%), var(--border-primary, #27272a) 100%);
+            border-radius: 9999px;
+            height: 6px;
+            outline: none;
+            cursor: pointer;
+            transition: height 0.15s ease;
+        }
+        .media-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        .media-slider:hover::-webkit-slider-thumb,
+        .media-slider:active::-webkit-slider-thumb {
+            transform: scale(1.25);
+            background: #ffffff;
+        }
+        .media-slider::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border: none;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+        }
+        .vol-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: linear-gradient(to right, var(--accent-color, #ff3b30) 0%, var(--accent-color, #ff3b30) var(--vol-before-width, 100%), var(--border-primary, #27272a) var(--vol-before-width, 100%), var(--border-primary, #27272a) 100%);
+            border-radius: 9999px;
+            height: 5px;
+            outline: none;
+            cursor: pointer;
+        }
+        .vol-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+        }
+        .vol-slider::-moz-range-thumb {
+            width: 10px;
+            height: 10px;
+            border: none;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+
+
+
+
+        /* Sub-Sidebar Custom Styles */
+        @media (min-width: 768px) {
+            #configSubSidebar {
+                width: 220px;
+                transition: width 200ms ease-in-out, padding 200ms ease-in-out;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar,
+            #configSubSidebar.subsidebar-collapsed {
+                width: 72px !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar .subsidebar-text,
+            html.config-subsidebar-collapsed #configSubSidebar .subsidebar-header-title,
+            html.config-subsidebar-collapsed #configSubSidebar .reload-btn-text,
+            #configSubSidebar.subsidebar-collapsed .subsidebar-text,
+            #configSubSidebar.subsidebar-collapsed .subsidebar-header-title,
+            #configSubSidebar.subsidebar-collapsed .reload-btn-text {
+                display: none !important;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar .config-tab-btn,
+            #configSubSidebar.subsidebar-collapsed .config-tab-btn {
+                justify-content: center !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar .config-tab-btn svg,
+            #configSubSidebar.subsidebar-collapsed .config-tab-btn svg {
+                margin-right: 0 !important;
+                margin-left: 0 !important;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar .subsidebar-header-box,
+            #configSubSidebar.subsidebar-collapsed .subsidebar-header-box {
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 0.35rem !important;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar #toggleConfigSubSidebarBtn,
+            #configSubSidebar.subsidebar-collapsed #toggleConfigSubSidebarBtn {
+                width: 100% !important;
+                justify-content: center !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+            html.config-subsidebar-collapsed #configSubSidebar #reloadPbxBtn,
+            #configSubSidebar.subsidebar-collapsed #reloadPbxBtn {
+                padding: 0.4rem !important;
+                justify-content: center !important;
+            }
+        }
+
+    

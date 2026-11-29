@@ -503,9 +503,30 @@ function buildDurationFilterSql(value, column = 'c.duration') {
 //    segment (longest duration, latest sequence as tiebreaker).
 function buildCdrHistoryFiltersSql(sourceTable, options = {}) {
     const table = sourceTable || tables.cdr;
+    const newerSegment = '(cx.duration > c.duration OR (cx.duration = c.duration AND cx.sequence > c.sequence))';
     // In the federated union the same uniqueid can exist on two PBXs, so the
-    // duplicate-segment probe must stay inside one node.
-    const nodeScope = options.isUnion ? ' AND cx.node_site_code = c.node_site_code' : '';
+    // duplicate-segment probe must stay inside one node. Probe the two base
+    // tables directly: a correlated probe against the UNION view materialises
+    // every CDR row on each request, while the base tables answer from their
+    // uniqueid indexes. EXISTS over a UNION ALL equals EXISTS in either branch.
+    const segmentDedup = options.isUnion ? `
+    AND NOT EXISTS (
+        SELECT 1 FROM ${tables.cdr} cx
+        JOIN ${tableName(ASTERISK_DB, 'sokrat_federation_settings')} sx ON sx.id = 1
+        WHERE cx.uniqueid = c.uniqueid AND sx.local_site_code = c.node_site_code
+          AND ${newerSegment}
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM ${tableName(CDR_DB, 'sokrat_federation_remote_cdr')} cx
+        JOIN ${tableName(ASTERISK_DB, 'sokrat_federation_peers')} px ON px.id = cx.peer_id
+        WHERE cx.uniqueid = c.uniqueid AND px.site_code = c.node_site_code
+          AND ${newerSegment}
+    )` : `
+    AND NOT EXISTS (
+        SELECT 1 FROM ${table} cx
+        WHERE cx.uniqueid = c.uniqueid
+          AND ${newerSegment}
+    )`;
     // A call that crosses the federation is written once per PBX. Both rows now
     // carry the shared call id (SOKRAT_FED:<id>); the receiving node marks its
     // copy as a mirrored leg. Drop the mirrored copy only when the originating
@@ -526,12 +547,7 @@ function buildCdrHistoryFiltersSql(sourceTable, options = {}) {
     AND c.channel NOT LIKE 'Local/%'
     AND c.dcontext NOT LIKE 'test-%'
     AND c.dcontext NOT LIKE '%benchmark%'
-    AND c.dcontext <> 'play_audio'
-    AND NOT EXISTS (
-        SELECT 1 FROM ${table} cx
-        WHERE cx.uniqueid = c.uniqueid${nodeScope}
-          AND (cx.duration > c.duration OR (cx.duration = c.duration AND cx.sequence > c.sequence))
-    )${legDedup}
+    AND c.dcontext <> 'play_audio'${segmentDedup}${legDedup}
 `;
 }
 
@@ -589,7 +605,7 @@ app.use((req, res, next) => { res.locals.assetVersion = ASSET_VERSION; next(); }
 
 // Serve pre-compressed JS/CSS from /js and /css. express.static streams files and
 // therefore bypasses the res.send compressor above; this trims the largest
-// render-blocking assets (notably tailwindcss-browser.js) on first load.
+// render-blocking assets (notably the prebuilt tailwind.css) on first load.
 const STATIC_COMPRESS_RE = /\.(?:js|css|svg|json)$/i;
 const staticCompressCache = new Map();
 app.use((req, res, next) => {

@@ -125,6 +125,14 @@ Guidance and operational gotchas for AI agents working in `/opt/sokrat-voip`.
   * If dynamically hiding a `<select>` via JavaScript, you must hide its parent `.custom-select-wrapper` and close any open floating menu. Use `setFieldVisibility(element, false)`.
 * **Bilingual Arabic/English (RTL/LTR):**
   * Every new form input, label, badge, and table header must support Arabic (`isRtl` condition with `Cairo` font).
+* **Tailwind is prebuilt, not compiled in the browser:**
+  * Pages load `public/css/tailwind.css` (v4) or, for `api-keys`, `crm-admin`, `embed-live`, `git-history`, `public/css/tailwind3.css` (v3). Both are committed build artifacts.
+  * After adding or changing Tailwind classes in any view or client script, run `npm run build:css` and commit the regenerated CSS. A class missing from the build renders unstyled.
+  * Write utility classes as complete literals (`'bg-emerald-500'`), never composed (`'bg-' + color + '-500'`); the build only sees literal class names.
+* **Static view assets:**
+  * Page CSS and EJS-free scripts live in `public/css/views/` and `public/js/views/`, loaded in place of the old inline blocks so the browser caches them. Keep per-request data (`<%= %>`) in the view; put static code in these files.
+  * Sidebar scripts read their labels from `window.SIDEBAR_I18N`, emitted inline by `views/sidebar.ejs`. Add new label keys there.
+  * Tests that assert on a page's CSS/JS read views through `test/fixtures/view-source.js`, which re-inlines these assets.
 
 ---
 

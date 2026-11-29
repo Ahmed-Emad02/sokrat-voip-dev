@@ -1,0 +1,2885 @@
+    *, *::before, *::after {
+        box-shadow: none !important;
+        text-shadow: none !important;
+    }
+    :root {
+        --font-sans: 'JetBrains Mono', 'Cairo', monospace;
+        --font-mono: 'JetBrains Mono', 'Cairo', monospace;
+        --bg-primary: #000000; /* Pitch black background */
+        --bg-secondary: #0a0a0d; /* Dark-tech surface */
+        --sidebar-bg: #000000; /* Pitch black sidebar */
+        --bg-card: #101014; /* Card background */
+        --bg-hover: #1c1c24; /* Zinc hover state */
+        --border-primary: rgba(255, 255, 255, 0.08); /* Soft glass border */
+        --border-accent: rgba(255, 255, 255, 0.16); /* Brighter glass border */
+        --text-primary: #f4f4f5; /* High contrast Zinc 50 */
+        --text-secondary: #a1a1aa; /* Muted silver text */
+        --text-muted: #85858f; /* Accessible muted text on OLED surfaces */
+        --accent-color: #ef4444; /* Electric Crimson Red */
+        --accent-hover: #dc2626; /* Crimson Red Hover */
+        --bg-selected: rgba(239, 68, 68, 0.12);
+        --status-online: #10b981; /* Emerald Green for online */
+        --status-offline: #85858f; /* Accessible muted grey for offline */
+        --status-active: #ef4444; /* Crimson Red for active */
+        --status-success-text: #34d399;
+        --status-warning-text: #fbbf24;
+        --status-error-text: #f87171;
+        --selection-bg: #991b1b;
+    }
+    .light-theme {
+        --bg-primary: #f9fafb !important; /* Tailwind bg-gray-50 */
+        --bg-secondary: #ffffff !important; /* Tailwind bg-white */
+        --sidebar-bg: #ffffff !important;
+        --bg-card: #ffffff !important; /* Tailwind bg-white */
+        --bg-hover: #f3f4f6 !important; /* Tailwind bg-gray-100 */
+        --border-primary: #e5e7eb !important; /* Tailwind border-gray-200 */
+        --border-accent: #d1d5db !important; /* Tailwind border-gray-300 */
+        --text-primary: #111827 !important; /* Tailwind text-gray-900 */
+        --text-secondary: #4b5563 !important; /* Tailwind text-gray-600 */
+        --text-muted: #6b7280 !important; /* Tailwind gray-500 */
+        --accent-color: #b91c1c !important; /* Accessible deep red */
+        --accent-hover: #991b1b !important; /* Strong red hover */
+        --bg-selected: rgba(185, 28, 28, 0.1) !important;
+        --status-online: #047857 !important; /* Accessible emerald text */
+        --status-offline: #6b7280 !important; /* Tailwind gray-500 */
+        --status-active: #b91c1c !important;
+        --status-success-text: #047857 !important;
+        --status-warning-text: #92400e !important;
+        --status-error-text: #b91c1c !important;
+        --selection-bg: #991b1b !important;
+    }
+    html, body {
+        background-color: var(--bg-primary) !important;
+        color: var(--text-primary) !important;
+        accent-color: var(--accent-color) !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 16px !important;
+    }
+
+    body::before {
+        background: none !important;
+    }
+    .light-theme body::before {
+        background:
+            radial-gradient(circle at 10% 20%, rgba(123, 0, 2, 0.04) 0%, transparent 40%),
+            radial-gradient(circle at 90% 80%, rgba(0, 0, 0, 0.02) 0%, transparent 45%) !important;
+    }
+
+    /* Global Typography - JetBrains Mono everywhere */
+    html, body, button, input, select, textarea, optgroup, option, table, th, td, p, span, a, label, h1, h2, h3, h4, h5, h6, .font-sans, .font-mono, .font-numeric {
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+    }
+
+    /* English headings and labels */
+    h1, h2, h3, h4, h5, h6 {
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-weight: 800 !important;
+    }
+
+    /* Telemetry, numbers, tables, codes, logs, terminal - JetBrains Mono with Cairo Arabic fallback */
+    .font-mono, .font-numeric, #digitalClock, input[type="time"], input[type="datetime-local"] {
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+    }
+
+    /* Arabic text overrides fallback gracefully to Cairo for Arabic characters */
+    [lang="ar"], [dir="rtl"], [dir="rtl"] * {
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+    }
+    [dir="rtl"] .font-arabic, html[dir="rtl"] .font-arabic,
+    [dir="rtl"] .font-sans, html[dir="rtl"] .font-sans {
+        font-family: 'Cairo', 'JetBrains Mono', sans-serif !important;
+    }
+    input, select, textarea {
+        accent-color: var(--accent-color) !important;
+    }
+
+    /* Scaling up font sizes across elements for enhanced visibility */
+    h2 { font-size: 1.85rem !important; }
+    h3 { font-size: 1.35rem !important; }
+    h4 { font-size: 1.15rem !important; }
+
+    table th {
+        font-size: 13px !important;
+        letter-spacing: 0.05em !important;
+    }
+    table td {
+        font-size: 15px !important;
+    }
+
+    input, select, button, textarea {
+        font-size: 15px !important;
+    }
+
+    label {
+        font-size: 13px !important;
+    }
+
+    /* Header tabs sizing and weight upgrades */
+    .nav-item {
+        padding: 0.75rem 0.9rem !important;
+        font-size: 15px !important;
+        font-weight: 800 !important; /* Bold/Extra bold text */
+        letter-spacing: 0.03em !important;
+    }
+
+    .nav-item svg {
+        width: 1.05rem !important;
+        height: 1.05rem !important;
+        margin-inline-end: 0.65rem !important;
+    }
+
+    /* Make the active border line under tabs thicker and prominent */
+    .nav-item .absolute {
+        height: 3px !important;
+        border-radius: 9999px !important;
+        bottom: 0px !important;
+    }
+
+    .light-theme .text-white {
+        color: #111827 !important;
+    }
+    /* The rule above is for type on light surfaces. A control painted with a
+       saturated accent/danger fill keeps white labels instead: the fill class
+       itself, nested label spans, and stroke icons. The component classes at
+       the end paint their fill from their own stylesheet rule rather than a
+       utility, so they must be listed here. The generic black-label rules also
+       target descendants, hence the `*` and svg selectors. */
+    .light-theme :is(
+        .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\],
+        .bg-red-500, .bg-red-600, .bg-red-600\/80, .bg-red-700,
+        .bg-rose-500, .bg-rose-600, .bg-rose-700,
+        .bg-emerald-500, .bg-emerald-600, .bg-amber-500, .bg-amber-600,
+        .storage-tab-btn.active, .q-tab.active, .q-btn-primary,
+        .q-filter button[aria-pressed="true"], .q-player-btn,
+        .dialer-control-danger, .config-tab-active, .btn-primary,
+        .config-btn-primary
+    ),
+    .light-theme :is(
+        .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\],
+        .bg-red-500, .bg-red-600, .bg-red-600\/80, .bg-red-700,
+        .bg-rose-500, .bg-rose-600, .bg-rose-700,
+        .bg-emerald-500, .bg-emerald-600, .bg-amber-500, .bg-amber-600,
+        .storage-tab-btn.active, .q-tab.active, .q-btn-primary,
+        .q-filter button[aria-pressed="true"], .q-player-btn,
+        .dialer-control-danger, .config-tab-active, .btn-primary,
+        .config-btn-primary
+    ) *,
+    .light-theme :is(
+        .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\],
+        .bg-red-500, .bg-red-600, .bg-red-600\/80, .bg-red-700,
+        .bg-rose-500, .bg-rose-600, .bg-rose-700,
+        .bg-emerald-500, .bg-emerald-600, .bg-amber-500, .bg-amber-600,
+        .storage-tab-btn.active, .q-tab.active, .q-btn-primary,
+        .q-filter button[aria-pressed="true"], .q-player-btn,
+        .dialer-control-danger, .config-tab-active, .btn-primary,
+        .config-btn-primary
+    ) svg,
+    .light-theme :is(
+        .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\],
+        .bg-red-500, .bg-red-600, .bg-red-600\/80, .bg-red-700,
+        .bg-rose-500, .bg-rose-600, .bg-rose-700,
+        .bg-emerald-500, .bg-emerald-600, .bg-amber-500, .bg-amber-600,
+        .storage-tab-btn.active, .q-tab.active, .q-btn-primary,
+        .q-filter button[aria-pressed="true"], .q-player-btn,
+        .dialer-control-danger, .config-tab-active, .btn-primary,
+        .config-btn-primary
+    ) svg * {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+    /* Other saturated fills used by status chips and maintenance actions keep
+       white labels for the same reason. */
+    .light-theme :is(
+        .bg-purple-500, .bg-purple-600, .bg-blue-500, .bg-blue-600,
+        .bg-indigo-500, .bg-indigo-600, .bg-sky-500, .bg-sky-600,
+        .bg-teal-500, .bg-teal-600, .bg-cyan-500, .bg-cyan-600,
+        .bg-emerald-400, .bg-red-600\/80
+    ),
+    .light-theme :is(
+        .bg-purple-500, .bg-purple-600, .bg-blue-500, .bg-blue-600,
+        .bg-indigo-500, .bg-indigo-600, .bg-sky-500, .bg-sky-600,
+        .bg-teal-500, .bg-teal-600, .bg-cyan-500, .bg-cyan-600,
+        .bg-emerald-400, .bg-red-600\/80
+    ) * {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+    .light-theme select, .light-theme input, .light-theme .user-input, .light-theme button.user-input {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+        border-color: #d4d4dd !important;
+    }
+    .light-theme select:focus, .light-theme input:focus, .light-theme .user-input:focus {
+        border-color: var(--accent-color) !important;
+    }
+    .light-theme .text-slate-100 {
+        color: #000000 !important;
+    }
+    .light-theme .text-zinc-200 {
+        color: #111827 !important;
+    }
+    .light-theme .bg-\[\#09090b\] {
+        background-color: var(--bg-primary) !important;
+        border-color: var(--border-primary) !important;
+        color: var(--text-primary) !important;
+    }
+    .light-theme .bg-black\/40 {
+        background-color: var(--bg-card) !important;
+        border-color: var(--border-primary) !important;
+        color: var(--text-muted) !important;
+    }
+    .light-theme .text-zinc-300 {
+        color: #1a202c !important;
+    }
+    .light-theme .text-zinc-400 {
+        color: #4a5568 !important;
+    }
+    .light-theme .text-zinc-500 {
+        color: #4a5568 !important;
+    }
+    .light-theme .text-slate-400 {
+        color: #4a5568 !important;
+    }
+    .light-theme .nav-item {
+        color: #111827 !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]) * {
+        color: inherit !important;
+    }
+    .light-theme .nav-item:hover {
+        color: var(--accent-color) !important;
+    }
+    .light-theme .ext-card.active {
+        background-color: #eef1f4 !important;
+    }
+    .light-theme .ext-card:hover {
+        background-color: #f0f2f5 !important;
+    }
+    .light-theme #switchboardGrid .panel-surface {
+        background-color: #ffffff !important;
+        border-color: #d4d4dd !important;
+    }
+    .light-theme #switchboardGrid .bg-gradient-to-br {
+        background-image: linear-gradient(to bottom right, #ffffff, rgba(123, 0, 2, 0.05)) !important;
+    }
+
+    /* White mode high-contrast text overrides */
+    .light-theme .text-[var(--text-secondary)] { color: #1a202c !important; }
+    .light-theme .text-[var(--text-muted)] { color: #4a5568 !important; }
+    .light-theme tr { color: #000000 !important; }
+    .light-theme td { color: #000000 !important; }
+    .light-theme th { color: #1a202c !important; }
+    .light-theme label { color: #1a202c !important; }
+
+    /* Only genuinely dark primary/accent controls retain white text in light mode. */
+    .light-theme .btn-primary,
+    .light-theme .btn-primary *,
+    .light-theme .config-btn-primary,
+    .light-theme .config-btn-primary *,
+    .light-theme .bg-\[var\(--accent-color\)\],
+    .light-theme .bg-\[var\(--accent-color\)\] *,
+    .light-theme .bg-\[var\(--accent-hover\)\],
+    .light-theme .bg-\[var\(--accent-hover\)\] *,
+    .light-theme .bg-red-600,
+    .light-theme .bg-red-600 *,
+    .light-theme .bg-red-700,
+    .light-theme .bg-red-700 *,
+    .light-theme .bg-rose-600,
+    .light-theme .bg-rose-600 *,
+    .light-theme .bg-rose-700,
+    .light-theme .bg-rose-700 * {
+        color: #ffffff !important;
+    }
+
+    /* Fix dark borders in light theme globally */
+    .light-theme .border-\[\#27272a\],
+    .light-theme .border-b-\[\#27272a\],
+    .light-theme .border-t-\[\#27272a\],
+    .light-theme .border-r-\[\#27272a\],
+    .light-theme .border-l-\[\#27272a\],
+    .light-theme .border-\[\#27272a\/\.5\],
+    .light-theme .border-\[\#27272a\/\.60\],
+    .light-theme .border-\[\#27272a\/\.30\],
+    .light-theme .border-b-\[\#27272a\/\.60\],
+    .light-theme .border-t-\[\#27272a\/\.60\],
+    .light-theme [class*="border-[#27272a]"] {
+        border-color: #cbd5e1 !important;
+    }
+
+    /* Universal rounded-lg border radius */
+    .panel-surface, .config-card {
+        background: rgba(10, 10, 13, 0.88) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        backdrop-filter: blur(16px) !important;
+        -webkit-backdrop-filter: blur(16px) !important;
+        border-radius: 0.75rem !important; /* 12px rounded-xl */
+        transition: border-color 200ms ease, transform 200ms ease !important;
+    }
+    .panel-surface:hover, .config-card:hover {
+        border-color: rgba(255, 255, 255, 0.16) !important;
+    }
+    .card-stat:not(.hero-card-clean) {
+        background: linear-gradient(135deg, rgba(16, 16, 20, 0.9) 0%, rgba(10, 10, 13, 0.95) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        border-radius: 0.75rem !important;
+        transition: all 200ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+    .card-stat:not(.hero-card-clean):hover {
+        transform: translateY(-3px) !important;
+        border-color: rgba(239, 68, 68, 0.3) !important;
+    }
+    /* ==========================================================================
+       GPU HARDWARE ACCELERATION & COMPONENT LAYOUT CONTAINMENT
+       ========================================================================== */
+    .app-sidebar,
+    .config-sub-sidebar,
+    .panel-surface,
+    .config-card,
+    .ext-card,
+    .dongle-device-card {
+        backface-visibility: hidden !important;
+        -webkit-backface-visibility: hidden !important;
+        transform: translateZ(0);
+        -webkit-transform: translateZ(0);
+    }
+
+    .ext-card,
+    .dongle-device-card,
+    .cdr-row {
+        contain: layout style paint;
+    }
+
+    /* ==========================================================================
+       HOVER.CSS SHUTTER-IN-HORIZONTAL — All Buttons & Nav Items
+       Button bg = HOVER color (revealed). ::before = RESTING color (covers).
+       On hover, ::before scales to scaleX(0) from center → reveals hover bg.
+       isolation:isolate on parent creates a stacking context so ::before
+       at z-index:-1 sits below ALL content (incl. raw text nodes) but
+       still above the parent's own background.
+       ========================================================================== */
+
+    /* --- Base: EVERY button and nav-item gets the shutter scaffold ---
+       position/border-radius are NON-important so Tailwind utilities
+       (.absolute, .rounded-full, ...) keep winning on buttons that need them. */
+    button, a.btn-link, .nav-item, a.icon-tool-btn {
+        position: relative;
+        overflow: hidden !important;
+        isolation: isolate !important;
+        border-radius: 0.5rem;
+    }
+
+    /* --- The shutter cover pseudo-element (all buttons) --- */
+    button::before, a.btn-link::before, .nav-item::before, a.icon-tool-btn::before {
+        content: "" !important;
+        position: absolute !important;
+        z-index: -1 !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        transform: scaleX(1) !important;
+        transform-origin: 50% !important;
+        transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    /* --- On hover/focus: shutter opens (shrinks to center) --- */
+    button:hover::before, a.btn-link:hover::before, .nav-item:hover::before,
+    button:focus-visible::before, a.btn-link:focus-visible::before, .nav-item:focus-visible::before,
+    a.icon-tool-btn:hover::before, a.icon-tool-btn:focus-visible::before {
+        transform: scaleX(0) !important;
+    }
+
+    /* --- Default cover for buttons without unified styling: red-tinted
+           overlay so the shutter is VISIBLE on any background; sliding it
+           open reveals the button's own (semantic) color. --- */
+    button:not(.btn-primary):not(.config-btn-primary):not(.config-btn-secondary):not(.btn-ghost):not(.config-action-btn):not(.config-tab-btn):not(.nav-item):not(.btn-transparent):not([data-player-playpause]):not([data-player-mute]):not([data-action='delete-cdr'])::before,
+    a.btn-link::before,
+    a.icon-tool-btn::before {
+        background: rgba(185, 28, 28, 0.30) !important;
+    }
+
+    /* =============================================
+       1. PRIMARY BUTTONS  (solid red)
+       ============================================= */
+    .btn-primary, .config-btn-primary {
+        /* Hover bg (revealed): brighter red */
+        background: #b91c1c !important;
+        border: 1px solid rgba(239, 68, 68, 0.4) !important;
+        color: #ffffff !important;
+        font-weight: 800 !important;
+    }
+    .btn-primary::before, .config-btn-primary::before {
+        /* Resting cover: darker red */
+        background: #991b1b !important;
+    }
+    .btn-primary:hover, .config-btn-primary:hover {
+        border-color: rgba(255, 255, 255, 0.35) !important;
+    }
+    .btn-primary:active::before, .config-btn-primary:active::before {
+        background: #7f1d1d !important;
+        transform: scaleX(1) !important;
+    }
+
+    /* =============================================
+       2. SECONDARY / GHOST BUTTONS
+       ============================================= */
+    .config-btn-secondary, .btn-ghost {
+        /* Hover bg (revealed): subtle warm red tint */
+        background: rgba(185, 28, 28, 0.15) !important;
+        border: none !important;
+        color: #ffffff !important;
+        border-radius: 0.5rem !important;
+    }
+    .config-btn-secondary::before, .btn-ghost::before {
+        /* Resting cover: red tint (visible at rest, reveals tint on hover) */
+        background: rgba(185, 28, 28, 0.40) !important;
+    }
+    .config-btn-secondary:hover, .btn-ghost:hover {
+        color: #ffffff !important;
+    }
+    /* =============================================
+       3. CONFIG ACTION BUTTONS (inherit their variant colors)
+       ============================================= */
+    .config-action-btn:not(.config-action-btn--primary):not(.config-action-btn--positive):not(.config-action-btn--danger):not(.config-action-btn--state-on):not(.config-action-btn--state-off) {
+        /* Hover bg (revealed): subtle warm highlight */
+        background: rgba(185, 28, 28, 0.15) !important;
+    }
+    .config-action-btn:not(.config-action-btn--primary):not(.config-action-btn--positive):not(.config-action-btn--danger):not(.config-action-btn--state-on):not(.config-action-btn--state-off)::before {
+        background: rgba(185, 28, 28, 0.40) !important;
+    }
+
+    .config-action-btn--primary {
+        background: #b91c1c !important;
+        color: #ffffff !important;
+    }
+    .config-action-btn--primary::before {
+        background: #991b1b !important;
+    }
+
+    .config-action-btn--positive {
+        background: rgba(16, 185, 129, 0.20) !important;
+        color: #34d399 !important;
+    }
+    .config-action-btn--positive::before {
+        background: rgba(16, 185, 129, 0.35) !important;
+    }
+
+    .config-action-btn--danger, .config-action-btn--state-off {
+        background: rgba(239, 68, 68, 0.18) !important;
+        color: #f87171 !important;
+    }
+    .config-action-btn--danger::before, .config-action-btn--state-off::before {
+        background: rgba(239, 68, 68, 0.35) !important;
+    }
+
+    .config-action-btn--state-on {
+        background: rgba(16, 185, 129, 0.18) !important;
+        color: #34d399 !important;
+    }
+    .config-action-btn--state-on::before {
+        background: rgba(16, 185, 129, 0.35) !important;
+    }
+
+    /* Light theme — match the solid primary style: deep red background, white text */
+    .light-theme .config-action-btn--positive {
+        background: #b91c1c !important;
+        color: #ffffff !important;
+    }
+    .light-theme .config-action-btn--positive::before {
+        background: #991b1b !important;
+    }
+    .light-theme .config-action-btn--state-on {
+        background: rgba(5, 150, 105, 0.14) !important;
+        color: #047857 !important;
+    }
+    .light-theme .config-action-btn--danger,
+    .light-theme .config-action-btn--state-off {
+        background: #b91c1c !important;
+        color: #ffffff !important;
+    }
+    .light-theme .config-action-btn--danger::before,
+    .light-theme .config-action-btn--state-off::before {
+        background: #991b1b !important;
+    }
+
+    /* =============================================
+       4. CONFIG SIDEBAR TAB BUTTONS
+       ============================================= */
+    .config-tab-btn.config-tab-active {
+        /* Hover bg (revealed): brighter red */
+        background: #b91c1c !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(239, 68, 68, 0.4) !important;
+    }
+    .config-tab-btn.config-tab-active::before {
+        /* Resting cover: darker red */
+        background: #991b1b !important;
+    }
+
+    .config-tab-btn.config-tab-inactive {
+        /* Hover bg (revealed): subtle red tint */
+        background-color: rgba(185, 28, 28, 0.15) !important;
+        color: #ffffff !important;
+        border: none !important;
+    }
+    .config-tab-btn.config-tab-inactive::before {
+        /* Resting cover: red tint */
+        background-color: rgba(185, 28, 28, 0.40) !important;
+    }
+    .config-tab-btn.config-tab-inactive:hover {
+        color: #ffffff !important;
+    }
+
+    /* =============================================
+       5. SIDEBAR NAV ITEMS
+       ============================================= */
+    /* Active nav item */
+    .nav-item.bg-\[var\(--accent-color\)\] {
+        /* Hover bg (revealed): brighter red */
+        background: #b91c1c !important;
+        border: 1px solid #991b1b !important;
+        border-left: 1px solid #991b1b !important;   /* no accent stripe on the active item */
+        color: #ffffff !important;
+    }
+    .nav-item.bg-\[var\(--accent-color\)\]::before {
+        /* Resting cover: darker red */
+        background: #991b1b !important;
+    }
+    .nav-item.bg-\[var\(--accent-color\)\] *,
+    .light-theme .nav-item.bg-\[var\(--accent-color\)\] * {
+        color: #ffffff !important;
+        stroke: currentColor;
+    }
+
+    /* Inactive nav items */
+    .nav-item:not(.bg-\[var\(--accent-color\)\]) {
+        background: transparent !important;
+    }
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):hover,
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible {
+        background: transparent !important;
+        color: #ffffff !important;
+    }
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):hover *,
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible * {
+        color: #ffffff !important;
+    }
+    .nav-item:not(.bg-\[var\(--accent-color\)\])::before,
+    .nav-item:not(.bg-\[var\(--accent-color\)\])::after {
+        /* Two red panels rest open at the edges, then close inward on hover. */
+        content: '' !important;
+        position: absolute !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        width: 50% !important;
+        z-index: -1 !important;
+        background: #991b1b !important;
+        transform: scaleX(0) !important;
+        transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+        pointer-events: none !important;
+    }
+    .nav-item:not(.bg-\[var\(--accent-color\)\])::before {
+        left: 0 !important;
+        right: auto !important;
+        transform-origin: left center !important;
+    }
+    .nav-item:not(.bg-\[var\(--accent-color\)\])::after {
+        right: 0 !important;
+        left: auto !important;
+        transform-origin: right center !important;
+    }
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):hover::before,
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):hover::after,
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible::before,
+    .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible::after {
+        transform: scaleX(1) !important;
+    }
+
+    /* Light theme active nav item */
+    .light-theme .nav-item.bg-\[var\(--accent-color\)\] {
+        background: #b91c1c !important;
+        border: 1px solid #991b1b !important;
+        border-left: 1px solid #991b1b !important;   /* no accent stripe on the active item */
+    }
+    .light-theme .nav-item.bg-\[var\(--accent-color\)\]::before {
+        background: #991b1b !important;
+    }
+
+    /* Shared surfaces must follow the active theme, not hard-coded dark colors. */
+    .light-theme .panel-surface,
+    .light-theme .config-card {
+        background: #ffffff !important;
+        border-color: #dfe3e8 !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .light-theme .panel-surface:hover,
+    .light-theme .config-card:hover {
+        border-color: #cbd5e1 !important;
+    }
+    .light-theme .card-stat:not(.hero-card-clean) {
+        background: #ffffff !important;
+        border-color: #dfe3e8 !important;
+    }
+    .light-theme .card-stat:not(.hero-card-clean):hover {
+        border-color: rgba(185, 28, 28, 0.35) !important;
+    }
+
+    .light-theme .config-btn-secondary,
+    .light-theme .btn-ghost {
+        background: rgba(185, 28, 28, 0.10) !important;
+        border: none !important;
+        color: #000000 !important;
+    }
+    .light-theme .config-btn-secondary::before,
+    .light-theme .btn-ghost::before {
+        background: rgba(185, 28, 28, 0.22) !important;
+    }
+    .light-theme .config-btn-secondary *,
+    .light-theme .btn-ghost * {
+        color: inherit !important;
+    }
+    .light-theme .config-btn-secondary:hover,
+    .light-theme .btn-ghost:hover {
+        color: #000000 !important;
+    }
+
+    /* Light theme: inactive nav items */
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]) {
+        background: transparent !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):hover,
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible {
+        background: transparent !important;
+        color: #ffffff !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):hover *,
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible * {
+        color: #ffffff !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\])::before,
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\])::after {
+        content: '' !important;
+        position: absolute !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        width: 50% !important;
+        z-index: -1 !important;
+        background: #991b1b !important;
+        transform: scaleX(0) !important;
+        transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+        pointer-events: none !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\])::before {
+        left: 0 !important;
+        right: auto !important;
+        transform-origin: left center !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\])::after {
+        right: 0 !important;
+        left: auto !important;
+        transform-origin: right center !important;
+    }
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):hover::before,
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):hover::after,
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible::before,
+    .light-theme .nav-item:not(.bg-\[var\(--accent-color\)\]):focus-visible::after {
+        transform: scaleX(1) !important;
+    }
+
+    /* Light theme: config tab inactive */
+    .light-theme .config-tab-btn.config-tab-inactive {
+        background-color: rgba(185, 28, 28, 0.10) !important;
+        color: #000000 !important;
+        border: none !important;
+    }
+    .light-theme .config-tab-btn.config-tab-inactive::before {
+        background-color: rgba(185, 28, 28, 0.22) !important;
+    }
+    .light-theme .config-tab-btn.config-tab-inactive:hover {
+        color: #000000 !important;
+    }
+
+    /* Light theme: config tab active — shutter reveals brighter red */
+    .light-theme .config-tab-btn.config-tab-active {
+        background: #b91c1c !important;
+        color: #ffffff !important;
+    }
+    .light-theme .config-tab-btn.config-tab-active::before {
+        background: #991b1b !important;
+    }
+
+    /* Light theme: primary buttons — dark cover over bright red, strong contrast */
+    .light-theme .btn-primary,
+    .light-theme .config-btn-primary,
+    .light-theme .config-action-btn--primary {
+        background: #dc2626 !important;
+    }
+    .light-theme .btn-primary::before,
+    .light-theme .config-btn-primary::before,
+    .light-theme .config-action-btn--primary::before {
+        background: #7f1d1d !important;
+    }
+
+    /* Light theme: pastel action chips — tinted covers so the shutter reads */
+    .light-theme .config-action-btn:not(.config-action-btn--primary):not(.config-action-btn--positive):not(.config-action-btn--danger):not(.config-action-btn--state-on):not(.config-action-btn--state-off)::before {
+        background: rgba(185, 28, 28, 0.22) !important;
+    }
+    .light-theme .config-action-btn--positive::before,
+    .light-theme .config-action-btn--state-on::before {
+        background: rgba(16, 185, 129, 0.30) !important;
+    }
+    .light-theme .config-action-btn--danger::before,
+    .light-theme .config-action-btn--state-off::before {
+        background: rgba(239, 68, 68, 0.30) !important;
+    }
+
+    /* Light theme: default cover — red tint over any bg */
+    .light-theme button:not(.btn-primary):not(.config-btn-primary):not(.config-btn-secondary):not(.btn-ghost):not(.config-action-btn):not(.config-tab-btn):not(.nav-item):not(.btn-transparent):not([data-player-playpause]):not([data-player-mute]):not([data-action='delete-cdr'])::before,
+    .light-theme a.btn-link::before,
+    .light-theme a.icon-tool-btn::before {
+        background: rgba(185, 28, 28, 0.20) !important;
+    }
+
+    /* ==========================================================================
+       GLOBAL BUTTON TEXT CONTRAST ENGINE
+       Invariant:
+         • White mode (html.light-theme) -> ALL button text & icons are BLACK (#000000).
+         • Dark mode (default)          -> ALL button text & icons are WHITE (#ffffff).
+       (Except solid dark primary buttons like .btn-primary, .config-btn-primary,
+        .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-emerald-600,
+        .bg-blue-600, .bg-purple-600, .bg-indigo-600, .bg-sky-600, .bg-amber-600,
+        and active nav/tab items which have dark red backgrounds in light mode)
+       ========================================================================== */
+
+    /* 1. DARK MODE: ALL button labels, text, spans, and icons must be WHITE */
+    html:not(.light-theme) button,
+    html:not(.light-theme) button *,
+    html:not(.light-theme) input[type="button"],
+    html:not(.light-theme) input[type="submit"],
+    html:not(.light-theme) input[type="reset"],
+    html:not(.light-theme) a.btn,
+    html:not(.light-theme) a.btn *,
+    html:not(.light-theme) a.btn-link,
+    html:not(.light-theme) a.btn-link *,
+    html:not(.light-theme) a.config-btn-secondary,
+    html:not(.light-theme) a.config-btn-secondary *,
+    html:not(.light-theme) .btn-ghost,
+    html:not(.light-theme) .btn-ghost *,
+    html:not(.light-theme) .config-tab-btn,
+    html:not(.light-theme) .config-tab-btn *,
+    html:not(.light-theme) .call-code-cat-btn,
+    html:not(.light-theme) .call-code-cat-btn *,
+    html:not(.light-theme) .cfg-call-code-cat-btn,
+    html:not(.light-theme) .cfg-call-code-cat-btn *,
+    html:not(.light-theme) .ipscan-chip-btn,
+    html:not(.light-theme) .ipscan-chip-btn *,
+    html:not(.light-theme) .status-log-btn,
+    html:not(.light-theme) .status-log-btn *,
+    html:not(.light-theme) .dongle-action-button,
+    html:not(.light-theme) .dongle-action-button * {
+        color: #ffffff !important;
+    }
+
+    html:not(.light-theme) button svg,
+    html:not(.light-theme) button svg *,
+    html:not(.light-theme) a.btn svg,
+    html:not(.light-theme) a.btn svg *,
+    html:not(.light-theme) a.config-btn-secondary svg,
+    html:not(.light-theme) a.config-btn-secondary svg *,
+    html:not(.light-theme) a.btn-link svg,
+    html:not(.light-theme) a.btn-link svg *,
+    html:not(.light-theme) .btn-ghost svg,
+    html:not(.light-theme) .btn-ghost svg *,
+    html:not(.light-theme) .dongle-action-button svg,
+    html:not(.light-theme) .dongle-action-button svg * {
+        stroke: currentColor !important;
+    }
+
+        /* Light theme: Pagination & secondary dark button background overrides */
+    html.light-theme .overview-pag-btn.overview-pag-btn-active,
+    html.light-theme .overview-pag-btn-active,
+    html.light-theme .overview-pag-btn.bg-red-600 {
+        background-color: #dc2626 !important;
+        border-color: #dc2626 !important;
+        color: #ffffff !important;
+    }
+    html.light-theme .overview-pag-btn.overview-pag-btn-active *,
+    html.light-theme .overview-pag-btn-active *,
+    html.light-theme .overview-pag-btn.bg-red-600 * {
+        color: #ffffff !important;
+    }
+    html.light-theme .overview-pag-btn:not(.overview-pag-btn-active):not(.active):not(.bg-red-600):not(.bg-\[var\(--accent-color\)\]),
+    html.light-theme button.bg-zinc-900:not(.btn-primary):not(.bg-\[var\(--accent-color\)\]),
+    html.light-theme button[class*="bg-zinc-900"]:not(.btn-primary):not(.bg-\[var\(--accent-color\)\]) {
+        background-color: #f4f4f5 !important;
+        border: 1px solid #e4e4e7 !important;
+        color: #3f3f46 !important;
+    }
+    html.light-theme .overview-pag-btn:not(.bg-\[var\(--accent-color\)\]):hover:not(:disabled),
+    html.light-theme button.bg-zinc-900:hover:not(:disabled):not(.bg-\[var\(--accent-color\)\]),
+    html.light-theme button[class*="bg-zinc-900"]:hover:not(:disabled):not(.bg-\[var\(--accent-color\)\]) {
+        background-color: #e4e4e7 !important;
+        color: #09090b !important;
+    }
+    html.light-theme .overview-pag-btn:disabled,
+    html.light-theme button:disabled[class*="bg-zinc-900"],
+    html.light-theme button:disabled[class*="cursor-not-allowed"] {
+        background-color: #f4f4f5 !important;
+        border: 1px solid #e4e4e7 !important;
+        color: #a1a1aa !important;
+        opacity: 0.6 !important;
+        cursor: not-allowed !important;
+    }
+
+    /* 2. WHITE MODE (html.light-theme): Button labels, text, spans, and icons must be BLACK */
+    html.light-theme button:not(:where(.btn-primary, .config-btn-primary, .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\], .config-tab-active, .nav-item.bg-\[var\(--accent-color\)\], .bg-emerald-600, .bg-blue-600, .bg-purple-600, .bg-indigo-600, .bg-sky-600, .bg-amber-600, [class*="bg-red-"], [class*="bg-rose-600"], [class*="bg-rose-700"])),
+    html.light-theme button:not(:where(.btn-primary, .config-btn-primary, .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\], .config-tab-active, .nav-item.bg-\[var\(--accent-color\)\], .bg-emerald-600, .bg-blue-600, .bg-purple-600, .bg-indigo-600, .bg-sky-600, .bg-amber-600, [class*="bg-red-"], [class*="bg-rose-600"], [class*="bg-rose-700"])) *,
+    html.light-theme input[type="button"],
+    html.light-theme input[type="submit"]:not(.btn-primary):not(.config-btn-primary):not(.bg-red-600):not(.bg-red-700):not(.bg-rose-600):not(.bg-rose-700):not(.bg-\[var\(--accent-color\)\]),
+    html.light-theme input[type="reset"],
+    html.light-theme a.btn:not(.btn-primary):not(.bg-red-600):not(.bg-rose-600),
+    html.light-theme a.btn:not(.btn-primary):not(.bg-red-600):not(.bg-rose-600) *,
+    html.light-theme a.btn-link:not(.btn-primary),
+    html.light-theme a.btn-link:not(.btn-primary) *,
+    html.light-theme a.config-btn-secondary,
+    html.light-theme a.config-btn-secondary *,
+    html.light-theme .btn-ghost,
+    html.light-theme .btn-ghost *,
+    html.light-theme .config-tab-btn.config-tab-inactive,
+    html.light-theme .config-tab-btn.config-tab-inactive *,
+    html.light-theme .call-code-cat-btn,
+    html.light-theme .call-code-cat-btn *,
+    html.light-theme .cfg-call-code-cat-btn,
+    html.light-theme .cfg-call-code-cat-btn *,
+    html.light-theme .ipscan-chip-btn,
+    html.light-theme .ipscan-chip-btn *,
+    html.light-theme .status-log-btn,
+    html.light-theme .status-log-btn *,
+    html.light-theme .dongle-action-button,
+    html.light-theme .dongle-action-button * {
+        color: #000000 !important;
+    }
+
+    html.light-theme button:not(:where(.btn-primary, .config-btn-primary, .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\], .config-tab-active, .nav-item.bg-\[var\(--accent-color\)\], .bg-emerald-600, .bg-blue-600, .bg-purple-600, .bg-indigo-600, .bg-sky-600, .bg-amber-600, [class*="bg-red-"], [class*="bg-rose-600"], [class*="bg-rose-700"])) svg,
+    html.light-theme button:not(:where(.btn-primary, .config-btn-primary, .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-\[var\(--accent-color\)\], .bg-\[var\(--accent-hover\)\], .config-tab-active, .nav-item.bg-\[var\(--accent-color\)\], .bg-emerald-600, .bg-blue-600, .bg-purple-600, .bg-indigo-600, .bg-sky-600, .bg-amber-600, [class*="bg-red-"], [class*="bg-rose-600"], [class*="bg-rose-700"])) svg *,
+    html.light-theme a.config-btn-secondary svg,
+    html.light-theme a.btn-link:not(.btn-primary) svg,
+    html.light-theme .btn-ghost svg {
+        stroke: #000000 !important;
+        color: #000000 !important;
+    }
+
+    /* Semantic utility colors with WCAG-AA contrast on light surfaces. */
+    .light-theme .text-green-400,
+    .light-theme .text-green-500,
+    .light-theme .text-emerald-400,
+    .light-theme .text-emerald-500 { color: #047857 !important; }
+    .light-theme .text-amber-400,
+    .light-theme .text-amber-500,
+    .light-theme .text-yellow-400,
+    .light-theme .text-yellow-500 { color: #92400e !important; }
+    .light-theme .text-red-400,
+    .light-theme .text-red-500,
+    .light-theme .text-rose-400,
+    .light-theme .text-rose-500 { color: #b91c1c !important; }
+    .light-theme .text-blue-400,
+    .light-theme .text-blue-500 { color: #1d4ed8 !important; }
+    .light-theme .text-purple-400,
+    .light-theme .text-purple-500 { color: #6d28d9 !important; }
+    .light-theme .text-cyan-400,
+    .light-theme .text-cyan-500,
+    .light-theme .text-teal-400,
+    .light-theme .text-teal-500 { color: #0e7490 !important; }
+    .light-theme .text-orange-400,
+    .light-theme .text-orange-500 { color: #9a3412 !important; }
+
+    input::placeholder,
+    textarea::placeholder {
+        color: var(--text-muted) !important;
+        opacity: 1 !important;
+    }
+
+    /* Unified stylized appearance for all select elements across Sokrat VoIP */
+    select:not([multiple]):not(.flatpickr-monthDropdown-months):not([data-player-speed]):not([name="cdr_speed"]):not([name="vm_speed"]):not([name="moh_speed"]) {
+        appearance: none !important;
+        -webkit-appearance: none !important;
+        -moz-appearance: none !important;
+        background-color: var(--bg-card) !important;
+        color: var(--text-primary) !important;
+        border: 1px solid var(--border-primary) !important;
+        border-radius: 0.5rem;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23a1a1aa' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important;
+        background-position: right 0.65rem center !important;
+        background-size: 0.85rem 0.85rem !important;
+        padding-right: 2rem !important;
+        cursor: pointer;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    html[dir="rtl"] select:not([multiple]):not(.flatpickr-monthDropdown-months):not([data-player-speed]):not([name="cdr_speed"]):not([name="vm_speed"]):not([name="moh_speed"]),
+    [dir="rtl"] select:not([multiple]):not(.flatpickr-monthDropdown-months):not([data-player-speed]):not([name="cdr_speed"]):not([name="vm_speed"]):not([name="moh_speed"]) {
+        background-position: left 0.65rem center !important;
+        padding-right: 0.75rem !important;
+        padding-left: 2rem !important;
+    }
+    select:not([multiple]):not(.flatpickr-monthDropdown-months):not([data-player-speed]):not([name="cdr_speed"]):not([name="vm_speed"]):not([name="moh_speed"]):focus {
+        border-color: var(--accent-color) !important;
+        outline: none !important;
+        box-shadow: 0 0 0 2px var(--accent-transparent) !important;
+    }
+    select:not([multiple]):not(.flatpickr-monthDropdown-months):not([data-player-speed]):not([name="cdr_speed"]):not([name="vm_speed"]):not([name="moh_speed"]):disabled {
+        opacity: 0.5 !important;
+        cursor: not-allowed !important;
+    }
+    select option {
+        background-color: var(--bg-secondary) !important;
+        color: var(--text-primary) !important;
+    }
+    select[data-player-speed],
+    select.no-enhance[data-player-speed],
+    select[name="cdr_speed"],
+    select[name="vm_speed"],
+    select[name="moh_speed"] {
+        border: 0 !important;
+        border-width: 0 !important;
+        border-style: none !important;
+        border-color: transparent !important;
+        background-image: none !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        -webkit-appearance: none !important;
+        -moz-appearance: none !important;
+        appearance: none !important;
+        width: auto !important;
+        width: fit-content !important;
+        max-width: fit-content !important;
+        min-width: 0 !important;
+        padding-left: 2px !important;
+        padding-right: 2px !important;
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        margin: 0 !important;
+        text-align: center !important;
+        text-align-last: center !important;
+        -moz-text-align-last: center !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    select[data-player-speed]::-ms-expand,
+    select[name="cdr_speed"]::-ms-expand {
+        display: none !important;
+    }
+    html[dir="rtl"] select[data-player-speed],
+    [dir="rtl"] select[data-player-speed],
+    html[dir="rtl"] select[name="cdr_speed"],
+    [dir="rtl"] select[name="cdr_speed"] {
+        border: 0 !important;
+        border-width: 0 !important;
+        border-style: none !important;
+        border-color: transparent !important;
+        background-image: none !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        -webkit-appearance: none !important;
+        -moz-appearance: none !important;
+        appearance: none !important;
+        width: auto !important;
+        width: fit-content !important;
+        max-width: fit-content !important;
+        min-width: 0 !important;
+        padding-left: 2px !important;
+        padding-right: 2px !important;
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        margin: 0 !important;
+        text-align: center !important;
+        text-align-last: center !important;
+        -moz-text-align-last: center !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+
+    /* Shared icon-only toolbar button.
+       Used by the Contacts, CDR and other page toolbars so every header action
+       renders as an identical, uniformly coloured square glyph button. */
+    .icon-tool-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        padding: 0;
+        border-radius: 0.5rem !important;
+        background-color: rgba(225, 29, 72, 0.25) !important;
+        color: #fecdd3 !important;
+        border: 1px solid rgba(244, 63, 94, 0.5) !important;
+        font-size: 1rem !important;
+        line-height: 1;
+        text-decoration: none;
+        -webkit-appearance: none;
+        appearance: none;
+        transition: all 150ms ease-in-out;
+        cursor: pointer;
+        position: relative;
+    }
+    /* The global button colour rules do not match <a> elements, so an
+       icon-only toolbar link kept the class's pink palette while the
+       neighbouring buttons rendered white/black. Match them explicitly. */
+    html:not(.light-theme) a.icon-tool-btn,
+    html:not(.light-theme) a.icon-tool-btn:hover {
+        color: #ffffff !important;
+    }
+    html.light-theme a.icon-tool-btn,
+    html.light-theme a.icon-tool-btn:hover {
+        color: #000000 !important;
+    }
+    .icon-tool-btn:hover {
+        background-color: rgba(225, 29, 72, 0.4) !important;
+        color: #ffffff !important;
+        border-color: rgba(244, 63, 94, 0.8) !important;
+    }
+    .icon-tool-btn:focus-visible {
+        outline: 2px solid rgba(244, 63, 94, 0.8);
+        outline-offset: 2px;
+    }
+    .icon-tool-btn svg {
+        width: 1.15rem;
+        height: 1.15rem;
+        color: currentColor;
+    }
+    .icon-tool-btn .tool-btn-badge {
+        position: absolute;
+        top: -0.35rem;
+        inset-inline-end: -0.35rem;
+        min-width: 1.1rem;
+        padding: 0 0.2rem;
+        border-radius: 9999px;
+        background-color: var(--accent-color);
+        color: #ffffff;
+        font-family: 'JetBrains Mono', 'Cairo', monospace;
+        font-size: 0.5rem;
+        font-weight: 800;
+        line-height: 1.1rem;
+        text-align: center;
+        white-space: nowrap;
+    }
+    html.light-theme .icon-tool-btn {
+        background-color: #ffe4e6 !important;
+        color: #881337 !important;
+        border: 1px solid #f43f5e !important;
+    }
+    html.light-theme .icon-tool-btn:hover {
+        background-color: #fecdd3 !important;
+        color: #4c0519 !important;
+        border-color: #e11d48 !important;
+    }
+
+    /* Shared dropdown contract for native selects and application comboboxes. */
+    .config-dropdown-trigger {        min-height: 2.125rem;
+        background: var(--bg-card) !important;
+        border-color: var(--border-primary) !important;
+        color: var(--text-primary) !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1rem;
+        text-align: start;
+    }
+    .config-dropdown-trigger:hover,
+    .config-dropdown-trigger[aria-expanded="true"] {
+        border-color: var(--border-accent) !important;
+    }
+    .config-dropdown-trigger:disabled {
+        cursor: not-allowed !important;
+        opacity: 0.4 !important;
+    }
+    .config-dropdown-label {
+        min-width: 0;
+        overflow: hidden;
+        text-align: start;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .config-dropdown-menu {
+        position: fixed !important;
+        z-index: 999999 !important;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        max-height: calc(100vh - 1rem);
+        overflow: hidden;
+        padding: 0.25rem;
+        color: var(--text-primary) !important;
+        background: var(--bg-secondary) !important;
+        border: 1px solid var(--border-accent) !important;
+        border-radius: 0.75rem;
+    }
+    .config-dropdown-menu.hidden {
+        display: none !important;
+    }
+    .config-dropdown-search {
+        width: 100%;
+        padding: 0.375rem 0.625rem;
+        color: var(--text-primary) !important;
+        background: var(--bg-card) !important;
+        border: 1px solid var(--border-primary) !important;
+        border-radius: 0.5rem;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        outline: none;
+    }
+    .config-dropdown-search:focus {
+        border-color: var(--accent-color) !important;
+    }
+    .config-dropdown-options {
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0.125rem;
+    }
+    .config-dropdown-option {
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        color: var(--text-secondary) !important;
+        border-radius: 0.5rem;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        overflow-wrap: anywhere;
+        text-align: start;
+        white-space: normal;
+    }
+    .config-dropdown-option:hover {
+        color: var(--text-primary) !important;
+        background: var(--bg-hover) !important;
+    }
+    .config-dropdown-option.is-selected {
+        color: #ffffff !important;
+        background: var(--selection-bg) !important;
+    }
+    .config-dropdown-options::-webkit-scrollbar {
+        width: 6px;
+    }
+    .config-dropdown-options::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 4px;
+    }
+    .config-dropdown-options::-webkit-scrollbar-thumb {
+        background: rgba(220, 38, 38, 0.45);
+        border-radius: 4px;
+    }
+    .config-dropdown-options::-webkit-scrollbar-thumb:hover {
+        background: rgba(220, 38, 38, 0.7);
+    }
+
+    /* Terminal and log panes follow the theme (their surfaces are themed in
+       gsm-dongles.ejs), so their text uses the semantic light-mode mappings
+       above instead of a hardcoded dark-pane palette. */
+    .ext-card, button, input, select, textarea {
+        border-radius: 0.5rem !important;
+    }
+    /* Global Select Dropdown & Option Theme Styling */
+    select {
+        color-scheme: dark !important;
+        background-color: #0c0c0e !important;
+        color: #f4f4f5 !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 0.5rem !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 13px !important;
+        padding-top: 0.5rem !important;
+        padding-bottom: 0.5rem !important;
+        outline: none !important;
+    }
+    select:focus {
+        border-color: #ef4444 !important;
+    }
+    select option {
+        background-color: #0d0d12 !important;
+        color: #f4f4f5 !important;
+        padding: 10px 14px !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 13px !important;
+    }
+    select option:hover,
+    select option:focus,
+    select option:active,
+    select option:checked {
+        background-color: #991b1b !important;
+        color: #ffffff !important;
+        background: linear-gradient(0deg, #991b1b 0%, #991b1b 100%) !important;
+    }
+    .light-theme select {
+        color-scheme: light !important;
+        background-color: #ffffff !important;
+        color: #111827 !important;
+        border-color: #cbd5e1 !important;
+    }
+    .light-theme select option {
+        background-color: #ffffff !important;
+        color: #111827 !important;
+    }
+    .light-theme select option:hover,
+    .light-theme select option:focus,
+    .light-theme select option:active,
+    .light-theme select option:checked {
+        background-color: #dc2626 !important;
+        color: #ffffff !important;
+        background: linear-gradient(0deg, #dc2626 0%, #dc2626 100%) !important;
+    }
+    /* Calendar Picker Indicator Styling - Visible and themed */
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+        filter: brightness(0) invert(1) brightness(0.85) !important; /* Silver/white in dark mode */
+        cursor: pointer;
+        opacity: 0.6;
+        transition: opacity 150ms ease, filter 150ms ease;
+    }
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+        opacity: 1 !important;
+        filter: brightness(0) invert(16%) sepia(90%) saturate(6000%) hue-rotate(355deg) brightness(100%) contrast(100%) !important; /* Themed Red on hover */
+    }
+    .light-theme input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+        filter: brightness(0) invert(0.3) !important; /* Dark grey in light mode */
+        opacity: 0.5;
+    }
+    .light-theme input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+        opacity: 1 !important;
+        filter: brightness(0) invert(16%) sepia(90%) saturate(6000%) hue-rotate(355deg) brightness(100%) contrast(100%) !important; /* Themed Red on hover */
+    }
+
+    /* Remove heavy gray backgrounds from lists in light mode */
+    .light-theme .bg-black\/30,
+    .light-theme .bg-black\/25,
+    .light-theme .bg-black\/20,
+    .light-theme .bg-black\/15,
+    .light-theme .bg-black\/10,
+    .light-theme .bg-black\/40 {
+        background-color: transparent !important;
+    }
+
+    /* Table headers global formatting for light mode */
+    .light-theme thead tr {
+        background-color: #f9fafb !important; /* bg-gray-50 */
+        border-bottom: 1px solid #e5e7eb !important; /* border-gray-200 */
+    }
+    .light-theme th {
+        color: #4b5563 !important; /* text-gray-600 */
+        font-size: 0.75rem !important; /* text-xs */
+        font-weight: 600 !important; /* font-semibold */
+        padding: 0.75rem 1rem !important; /* py-3 px-4 */
+        text-transform: uppercase !important; /* uppercase */
+        letter-spacing: 0.05em !important; /* tracking-wider */
+    }
+    .light-theme tbody tr {
+        border-bottom: 1px solid #f3f4f6 !important; /* border-gray-100 */
+    }
+    .light-theme tbody tr:hover {
+        background-color: #f9fafb !important; /* hover:bg-gray-50 */
+    }
+
+    /* Light mode override for soft status badges */
+    .light-theme .bg-green-900\/20 {
+        background-color: #d1fae5 !important; /* bg-green-100 */
+        color: #065f46 !important; /* text-green-800 */
+        border-color: #a7f3d0 !important; /* border-green-200 */
+    }
+    .light-theme .bg-red-900\/20 {
+        background-color: #fee2e2 !important; /* bg-red-100 */
+        color: #991b1b !important; /* text-red-800 */
+        border-color: #fca5a5 !important; /* border-red-200 */
+    }
+    .light-theme .bg-zinc-800\/50 {
+        background-color: #f3f4f6 !important; /* bg-gray-100 */
+        color: #1f2937 !important; /* text-gray-800 */
+        border-color: #e5e7eb !important; /* border-gray-200 */
+    }
+    .light-theme .bg-amber-900\/20 {
+        background-color: #fef3c7 !important; /* bg-amber-100 */
+        color: #92400e !important; /* text-amber-800 */
+        border-color: #fde68a !important; /* border-amber-200 */
+    }
+    .light-theme .user-avatar-badge {
+        background-color: #ffffff !important;
+        background-image: none !important;
+        border-color: #cbd5e1 !important;
+        color: #111827 !important;
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+    }
+    /* Time Groups Schedule Rule Card light mode high-contrast overrides */
+    .light-theme .rule-card {
+        background-color: #f0f9ff !important;
+        border-color: #bae6fd !important;
+        color: #0f172a !important;
+    }
+    .light-theme .rule-card:hover {
+        border-color: #7dd3fc !important;
+    }
+    .light-theme .rule-card .text-sky-300 {
+        color: #0369a1 !important;
+        font-weight: 800 !important;
+    }
+    .light-theme .rule-card .text-sky-400 {
+        color: #000000 !important;
+    }
+    .light-theme .rule-card .border-sky-500\/15,
+    .light-theme .rule-card .border-sky-500\/20,
+    .light-theme .rule-card .border-sky-500\/30 {
+        border-color: #bae6fd !important;
+    }
+    .light-theme .rule-card .bg-sky-500\/20 {
+        background-color: #e0f2fe !important;
+        color: #0369a1 !important;
+    }
+    .light-theme .rule-card .rule-chip-preview {
+        background-color: #e0f2fe !important;
+        color: #0369a1 !important;
+        border-color: #7dd3fc !important;
+        font-weight: 700 !important;
+    }
+    .light-theme .rule-card .text-indigo-300 {
+        color: #4338ca !important;
+        font-weight: 700 !important;
+    }
+    .light-theme .rule-card .bg-indigo-500\/15 {
+        background-color: #e0e7ff !important;
+        border-color: #c7d2fe !important;
+    }
+    .light-theme .rule-card .bg-indigo-500\/15:hover {
+        background-color: #c7d2fe !important;
+    }
+    .light-theme .rule-card .bg-sky-500\/15 {
+        background-color: #e0f2fe !important;
+        color: #0369a1 !important;
+        border-color: #bae6fd !important;
+        font-weight: 700 !important;
+    }
+    .light-theme .rule-card .bg-sky-500\/15:hover {
+        background-color: #bae6fd !important;
+    }
+    .light-theme .rule-card .text-emerald-300 {
+        color: #047857 !important;
+        font-weight: 700 !important;
+    }
+    .light-theme .rule-card .bg-emerald-500\/15 {
+        background-color: #d1fae5 !important;
+        border-color: #a7f3d0 !important;
+        font-weight: 700 !important;
+    }
+    .light-theme .rule-card .bg-emerald-500\/15:hover {
+        background-color: #a7f3d0 !important;
+    }
+    .light-theme .rule-card .day-toggle-btn:not(.bg-blue-600) {
+        background-color: #f1f5f9 !important;
+        color: #334155 !important;
+        border-color: #cbd5e1 !important;
+        font-weight: 700 !important;
+    }
+    .light-theme .rule-card .day-toggle-btn:not(.bg-blue-600):hover {
+        background-color: #e2e8f0 !important;
+        color: #0f172a !important;
+    }
+    .light-theme .rule-card .day-toggle-btn.bg-blue-600 {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        font-weight: 900 !important;
+        border-color: #1d4ed8 !important;
+    }
+    /* Secondary actions styling overrides in light mode */
+    .light-theme button[onclick*="reloadDongle"],
+    .light-theme button[onclick*="resetUsbPort"],
+    .light-theme button[id*="resetBtn-"],
+    .light-theme button[onclick*="global-refresh-btn"],
+    .light-theme button#global-refresh-btn {
+        border-color: #d1d5db !important; /* border-gray-300 */
+        background-color: transparent !important; /* bg-transparent */
+        color: #374151 !important; /* text-gray-700 */
+    }
+    .light-theme button[onclick*="reloadDongle"]:hover,
+    .light-theme button[onclick*="resetUsbPort"]:hover,
+    .light-theme button[id*="resetBtn-"]:hover,
+    .light-theme button[onclick*="global-refresh-btn"]:hover,
+    .light-theme button#global-refresh-btn:hover {
+        background-color: #f9fafb !important; /* hover:bg-gray-50 */
+        color: #111827 !important;
+    }
+
+    html {
+        color-scheme: dark;
+    }
+    html.light-theme {
+        color-scheme: light;
+    }
+    /* Set flex direction of body dynamically using templates classes */
+    body {
+        display: flex !important;
+        min-height: 100vh !important;
+        overflow-x: hidden !important;
+        min-width: 0;
+    }
+
+    @media (min-width: 768px) {
+        body {
+            height: 100vh !important;
+            overflow: hidden !important;
+        }
+        body > .flex-1 {
+            height: 100vh !important;
+            overflow-y: auto !important;
+        }
+    }
+
+    /* Toast Notification Positioning: Bottom Right (LTR/English) & Bottom Left (RTL/Arabic) */
+    #toast-container, #toastContainer {
+        position: fixed !important;
+        top: auto !important;
+        bottom: 1.25rem !important;
+        z-index: 999999 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0.5rem !important;
+        pointer-events: none !important;
+    }
+    [dir="ltr"] #toast-container, [dir="ltr"] #toastContainer,
+    html:not([dir="rtl"]) #toast-container, html:not([dir="rtl"]) #toastContainer {
+        right: 1.25rem !important;
+        left: auto !important;
+    }
+    [dir="rtl"] #toast-container, [dir="rtl"] #toastContainer,
+    html[dir="rtl"] #toast-container, html[dir="rtl"] #toastContainer {
+        left: 1.25rem !important;
+        right: auto !important;
+    }
+    #toast-container .text-white,
+    #toastContainer .text-white,
+    .light-theme #toast-container .text-white,
+    .light-theme #toastContainer .text-white {
+        color: #ffffff !important;
+    }
+
+    /* Pitch black sidebar surface */
+    #appSidebar,
+    .app-sidebar,
+    .mobile-topbar {
+        background-color: #000000 !important;
+    }
+    .light-theme #appSidebar,
+    .light-theme .app-sidebar,
+    .light-theme .mobile-topbar {
+        background-color: var(--bg-secondary, #ffffff) !important;
+    }
+
+    /* Brand wordmark typography */
+    .sidebar-brand-logo {
+        width: 38px;
+        height: 38px;
+        object-fit: contain;
+        flex-shrink: 0;
+    }
+    .sidebar-brand-logo-light {
+        display: none;
+    }
+    html.light-theme .sidebar-brand-logo-dark {
+        display: none;
+    }
+    html.light-theme .sidebar-brand-logo-light {
+        display: block;
+    }
+    .sidebar-brand-title,
+    .sidebar-brand-title * {
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-size: 1.25rem !important;
+        font-weight: 800 !important;
+        line-height: 1.1;
+        letter-spacing: 0.02em !important;
+    }
+
+    /* Premium smooth collapse transition */
+    @media (min-width: 768px) {
+        #appSidebar {
+            transition: width 260ms cubic-bezier(0.4, 0, 0.2, 1),
+                        padding 260ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+            will-change: width, padding;
+        }
+        #appSidebar .sidebar-text,
+        #appSidebar .sidebar-brand-title,
+        #appSidebar .sidebar-info-row,
+        #appSidebar .settings-launcher-label,
+        #appSidebar .settings-launcher-chevron {
+            display: inline-block;
+            max-width: 180px;
+            opacity: 1;
+            transform: translateX(0);
+            transition: opacity 180ms ease, transform 200ms cubic-bezier(0.4, 0, 0.2, 1), max-width 260ms cubic-bezier(0.4, 0, 0.2, 1);
+            white-space: nowrap;
+            overflow: hidden;
+            vertical-align: middle;
+        }
+        #appSidebar .sidebar-info-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            max-width: 100%;
+            white-space: normal;
+            overflow: visible;
+            vertical-align: top;
+        }
+        #appSidebar .nav-item {
+            transition: background-color 150ms ease, color 150ms ease, padding 260ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        #appSidebar .nav-item svg {
+            transition: margin 260ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Collapsed state rules */
+        html.sidebar-collapsed #appSidebar,
+        #appSidebar.sidebar-collapsed {
+            width: 76px !important;
+            padding-left: 0.5rem !important;
+            padding-right: 0.5rem !important;
+        }
+        html.sidebar-collapsed #appSidebar .sidebar-header-box,
+        #appSidebar.sidebar-collapsed .sidebar-header-box {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 0 !important;
+            padding-top: 0.5rem !important;
+            padding-bottom: 0.5rem !important;
+        }
+        html.sidebar-collapsed #appSidebar .sidebar-info-row,
+        #appSidebar.sidebar-collapsed .sidebar-info-row {
+            display: grid !important;
+            visibility: hidden !important;
+            opacity: 0 !important;
+            height: 29px !important;
+            min-height: 29px !important;
+            max-height: 29px !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 4px !important;
+            overflow: hidden !important;
+            transform: none !important;
+            pointer-events: none !important;
+        }
+        #toggleSidebarCollapseBtn {
+            position: absolute !important;
+            top: 50% !important;
+            transform: translateY(-50%) !important;
+            z-index: 100 !important;
+            width: 18px !important;
+            height: 48px !important;
+            padding: 0 !important;
+            border-radius: 9999px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5) !important;
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border-primary) !important;
+            color: var(--text-secondary) !important;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 200ms ease !important;
+        }
+        /* the collapse handle sits on the panel edge - a drop shadow reads as a
+           smudge there, so it stays flat */
+        #toggleSidebarCollapseBtn {
+            box-shadow: none !important;
+        }
+        [dir="ltr"] #toggleSidebarCollapseBtn,
+        html:not([dir="rtl"]) #toggleSidebarCollapseBtn {
+            right: -9px !important;
+            left: auto !important;
+        }
+        [dir="rtl"] #toggleSidebarCollapseBtn,
+        html[dir="rtl"] #toggleSidebarCollapseBtn {
+            left: -9px !important;
+            right: auto !important;
+        }
+        #toggleSidebarCollapseBtn:hover {
+            background: var(--bg-hover) !important;
+            border-color: var(--accent-color) !important;
+            color: var(--text-primary) !important;
+            transform: translateY(-50%) scale(1.08) !important;
+        }
+        html.sidebar-collapsed #appSidebar #toggleSidebarCollapseBtn,
+        #appSidebar.sidebar-collapsed #toggleSidebarCollapseBtn {
+            width: 18px !important;
+            height: 48px !important;
+            padding: 0 !important;
+            justify-content: center !important;
+        }
+        html.sidebar-collapsed #appSidebar .sidebar-text,
+        html.sidebar-collapsed #appSidebar .sidebar-brand-title,
+        html.sidebar-collapsed #appSidebar .sidebar-info-row,
+        html.sidebar-collapsed #appSidebar .settings-launcher-label,
+        html.sidebar-collapsed #appSidebar .settings-launcher-chevron,
+        #appSidebar.sidebar-collapsed .sidebar-text,
+        #appSidebar.sidebar-collapsed .sidebar-brand-title,
+        #appSidebar.sidebar-collapsed .sidebar-info-row,
+        #appSidebar.sidebar-collapsed .settings-launcher-label,
+        #appSidebar.sidebar-collapsed .settings-launcher-chevron {
+            opacity: 0 !important;
+            max-width: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            pointer-events: none !important;
+            transform: translateX(-8px);
+        }
+        [dir="rtl"] html.sidebar-collapsed #appSidebar .sidebar-text,
+        [dir="rtl"] html.sidebar-collapsed #appSidebar .sidebar-brand-title,
+        [dir="rtl"] html.sidebar-collapsed #appSidebar .sidebar-info-row,
+        [dir="rtl"] html.sidebar-collapsed #appSidebar .settings-launcher-label,
+        [dir="rtl"] #appSidebar.sidebar-collapsed .sidebar-text,
+        [dir="rtl"] #appSidebar.sidebar-collapsed .sidebar-brand-title,
+        [dir="rtl"] #appSidebar.sidebar-collapsed .sidebar-info-row,
+        [dir="rtl"] #appSidebar.sidebar-collapsed .settings-launcher-label {
+            transform: translateX(8px);
+        }
+        html.sidebar-collapsed #appSidebar .nav-item,
+        #appSidebar.sidebar-collapsed .nav-item {
+            justify-content: center !important;
+            padding-left: 0.5rem !important;
+            padding-right: 0.5rem !important;
+        }
+        html.sidebar-collapsed #appSidebar .nav-item svg,
+        #appSidebar.sidebar-collapsed .nav-item svg {
+            margin-right: 0 !important;
+            margin-left: 0 !important;
+        }
+        html.sidebar-collapsed #appSidebar .nav-item .sidebar-png-icon,
+        #appSidebar.sidebar-collapsed .nav-item .sidebar-png-icon {
+            margin-inline-end: 0 !important;
+        }
+        html.sidebar-collapsed #appSidebar .settings-launcher,
+        #appSidebar.sidebar-collapsed .settings-launcher {
+            display: flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+            padding: 0 !important;
+            width: 2.5rem !important;
+            height: 2.5rem !important;
+            margin: 0 auto !important;
+            gap: 0 !important;
+        }
+        html.sidebar-collapsed #appSidebar .settings-launcher svg,
+        #appSidebar.sidebar-collapsed .settings-launcher svg {
+            margin: 0 !important;
+            flex-shrink: 0 !important;
+        }
+        html.sidebar-collapsed #appSidebar .settings-launcher > .settings-launcher-chevron,
+        #appSidebar.sidebar-collapsed .settings-launcher > .settings-launcher-chevron {
+            display: none !important;
+        }
+        html.sidebar-collapsed #appSidebar #settingsDropdown,
+        #appSidebar.sidebar-collapsed #settingsDropdown {
+            display: flex !important;
+            justify-content: center !important;
+            width: 100% !important;
+        }
+    }
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    .nav-item {
+        min-height: 44px;
+        white-space: nowrap;
+    }
+    #settingsMenu.visible {
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: scale(1) !important;
+        pointer-events: auto !important;
+    }
+
+    /* Compact settings launcher and flyout */
+    @keyframes settingsLauncherPop {
+        0% { transform: scale(1); }
+        28% { transform: scale(0.94); }
+        62% { transform: scale(1.03); }
+        100% { transform: scale(1); }
+    }
+    @keyframes settingsGearTurn {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(180deg); }
+    }
+    .settings-launcher {
+        align-items: center;
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0.65rem !important;
+        color: var(--text-primary) !important;
+        display: flex;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 0.6rem;
+        transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, width 320ms cubic-bezier(0.2, 0.8, 0.2, 1), padding 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        width: 100%;
+    }
+    .settings-launcher svg {
+        color: var(--text-primary) !important;
+    }
+    .settings-launcher:not(#never)::before,
+    .settings-launcher:not(#never)::after {
+        content: '' !important;
+        position: absolute !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        width: 50% !important;
+        z-index: -1 !important;
+        background: #991b1b !important;
+        transform: scaleX(0) !important;
+        transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+        pointer-events: none !important;
+    }
+    .settings-launcher:not(#never)::before {
+        left: 0 !important;
+        right: auto !important;
+        transform-origin: left center !important;
+    }
+    .settings-launcher:not(#never)::after {
+        right: 0 !important;
+        left: auto !important;
+        transform-origin: right center !important;
+    }
+    .settings-launcher:hover,
+    .settings-launcher[aria-expanded="true"] {
+        background: transparent !important;
+        border-color: transparent !important;
+        color: #ffffff !important;
+    }
+    .settings-launcher:not(#never):hover::before,
+    .settings-launcher:not(#never):hover::after,
+    .settings-launcher:not(#never):focus-visible::before,
+    .settings-launcher:not(#never):focus-visible::after,
+    .settings-launcher[aria-expanded="true"]:not(#never)::before,
+    .settings-launcher[aria-expanded="true"]:not(#never)::after {
+        transform: scaleX(1) !important;
+    }
+    .settings-launcher:not(#never):hover *,
+    .settings-launcher:not(#never):focus-visible *,
+    .settings-launcher[aria-expanded="true"]:not(#never) * {
+        color: #ffffff !important;
+    }
+    .settings-launcher.settings-launcher-animating {
+        animation: settingsLauncherPop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .settings-launcher-icon {
+        align-items: center;
+        background: var(--bg-selected);
+        border: 1px solid rgba(239, 68, 68, 0.18);
+        border-radius: 0.45rem;
+        color: var(--accent-color);
+        display: inline-flex;
+        height: 1.65rem;
+        justify-content: center;
+        width: 1.65rem;
+    }
+    .settings-launcher > svg:first-child {
+        color: var(--accent-color) !important;
+        flex: 0 0 auto;
+        height: 1rem !important;
+        width: 1rem !important;
+        margin: 0;
+    }
+    .settings-launcher.settings-launcher-animating > svg:first-child {
+        animation: settingsGearTurn 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .settings-launcher-label {
+        flex: 1;
+        font-size: 0.75rem;
+        font-weight: 800;
+        text-align: start;
+    }
+    .settings-launcher-chevron {
+        color: var(--text-muted);
+        transition: transform 160ms ease;
+    }
+    #appSidebar .settings-launcher[aria-expanded="true"] .settings-launcher-chevron {
+        transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .settings-launcher.settings-launcher-animating,
+        .settings-launcher.settings-launcher-animating > svg:first-child {
+            animation: none;
+        }
+    }
+    .settings-menu {
+        z-index: 150 !important;
+        background: var(--bg-secondary) !important;
+        border: 1px solid var(--border-accent) !important;
+        border-radius: 1rem !important;
+        color: var(--text-primary);
+        max-height: calc(100vh - 1.5rem);
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        transform-origin: bottom left;
+        width: min(20rem, calc(100vw - 1rem));
+        box-shadow: none !important;
+    }
+    .settings-menu.settings-menu-wide {
+        width: min(40rem, calc(100vw - 1.5rem)) !important;
+    }
+    [dir="rtl"] .settings-menu {
+        transform-origin: bottom right;
+    }
+    .settings-layout-cols {
+        display: grid;
+        grid-template-columns: minmax(13rem, 1fr) minmax(20rem, 1.65fr);
+        gap: 0.75rem;
+        align-items: stretch;
+    }
+    .settings-col-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+    }
+    .settings-actions-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        background: var(--border-primary);
+        border: 1px solid var(--border-primary);
+        border-radius: 0.75rem;
+        overflow: hidden;
+        gap: 1px;
+    }
+    .settings-actions-grid .settings-action {
+        background: var(--bg-primary) !important;
+        border: 0 !important;
+        min-height: 2.3rem;
+        padding: 0.35rem 0.55rem !important;
+        font-size: 0.72rem;
+        font-weight: 600;
+        gap: 0.45rem;
+        width: 100%;
+        display: flex;
+        align-items: center;
+    }
+    .settings-actions-grid .settings-action:hover {
+        background: var(--bg-hover) !important;
+        color: var(--text-primary) !important;
+    }
+    html.light-theme .settings-actions-grid {
+        background: #e2e8f0 !important;
+        border-color: #cbd5e1 !important;
+    }
+    html.light-theme .settings-actions-grid .settings-action {
+        background: #ffffff !important;
+        color: #1e293b !important;
+    }
+    html.light-theme .settings-actions-grid .settings-action:hover {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+    }
+    @media (max-width: 768px) {
+        .settings-menu.settings-menu-wide {
+            width: min(22rem, calc(100vw - 1rem)) !important;
+        }
+        .settings-layout-cols {
+            grid-template-columns: 1fr !important;
+        }
+        .settings-actions-grid {
+            grid-template-columns: 1fr !important;
+        }
+    }
+    .settings-menu-header {
+        align-items: center;
+        border-bottom: 1px solid var(--border-primary);
+        display: flex;
+        gap: 0.7rem;
+        padding: 0.8rem;
+    }
+    .settings-menu-mark {
+        align-items: center;
+        background: var(--bg-selected);
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        border-radius: 0.65rem;
+        color: var(--accent-color);
+        display: inline-flex;
+        height: 2rem;
+        justify-content: center;
+        width: 2rem;
+    }
+    .settings-menu-title {
+        color: var(--text-primary);
+        font-size: 0.82rem;
+        font-weight: 900;
+        letter-spacing: 0.01em;
+        line-height: 1.2;
+    }
+    .settings-menu-subtitle {
+        color: var(--text-muted);
+        font-size: 0.62rem;
+        font-weight: 600;
+        line-height: 1.35;
+        margin-top: 0.1rem;
+    }
+    .settings-menu-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        padding: 0.65rem;
+    }
+    .settings-section-label {
+        color: var(--text-muted);
+        font-size: 0.58rem;
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        padding-inline: 0.35rem;
+        text-transform: uppercase;
+    }
+    .settings-group {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-primary);
+        border-radius: 0.75rem;
+        overflow: hidden;
+    }
+    .settings-control-row,
+    .settings-control-block {
+        padding: 0.6rem 0.65rem;
+    }
+    .settings-control-row {
+        align-items: center;
+        display: flex;
+        justify-content: space-between;
+    }
+    .settings-control-row + .settings-control-row,
+    .settings-control-row + .settings-control-block,
+    .settings-control-block + .settings-control-row,
+    .settings-control-block + .settings-control-block {
+        border-top: 1px solid var(--border-primary);
+    }
+    .settings-control-copy,
+    .settings-range-head {
+        align-items: center;
+        display: flex;
+        gap: 0.55rem;
+        min-width: 0;
+    }
+    .settings-control-copy {
+        flex: 1;
+    }
+    .settings-control-icon,
+    .settings-action-icon {
+        align-items: center;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-primary);
+        border-radius: 0.5rem;
+        color: var(--text-secondary);
+        display: inline-flex;
+        flex: 0 0 auto;
+        height: 1.75rem;
+        justify-content: center;
+        width: 1.75rem;
+    }
+    .settings-control-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .settings-control-title,
+    .settings-action {
+        font-size: 0.68rem !important;
+        font-weight: 800;
+    }
+    .settings-control-title {
+        color: var(--text-primary);
+        line-height: 1.2;
+    }
+    .settings-control-subtitle {
+        color: var(--text-muted);
+        font-size: 0.58rem;
+        font-weight: 600;
+        line-height: 1.3;
+        margin-top: 0.1rem;
+    }
+    .settings-theme-switch {
+        position: relative !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        flex-shrink: 0 !important;
+        width: 54px !important;
+        height: 28px !important;
+        padding: 0 5px !important;
+        background: linear-gradient(135deg, #090a10 0%, #151824 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 9999px !important;
+        cursor: pointer !important;
+        transition: background 260ms ease, border-color 260ms ease, box-shadow 260ms ease !important;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+        outline: none !important;
+        direction: ltr !important;
+        user-select: none !important;
+    }
+    .settings-theme-switch:hover {
+        border-color: rgba(56, 189, 248, 0.4) !important;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 0 10px rgba(56, 189, 248, 0.18) !important;
+    }
+    .settings-theme-switch:focus-visible {
+        box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px #38bdf8 !important;
+    }
+    .settings-switch-icon {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 14px !important;
+        height: 14px !important;
+        pointer-events: none !important;
+        transition: opacity 300ms ease, transform 460ms cubic-bezier(0.16, 1, 0.3, 1), color 300ms ease !important;
+        will-change: opacity, transform !important;
+    }
+    .settings-switch-icon-sun {
+        color: #f59e0b !important;
+        opacity: 0.45 !important;
+        transform: scale(0.9) !important;
+    }
+    .settings-switch-icon-moon {
+        color: #38bdf8 !important;
+        opacity: 0 !important;
+        transform: scale(0.6) !important;
+    }
+    .settings-switch-thumb {
+        position: absolute !important;
+        top: 2px !important;
+        left: 2px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 22px !important;
+        height: 22px !important;
+        border-radius: 9999px !important;
+        background: linear-gradient(135deg, #1e2230 0%, #10121a 100%) !important;
+        border: 1px solid rgba(56, 189, 248, 0.35) !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 0 8px rgba(56, 189, 248, 0.25) !important;
+        pointer-events: none !important;
+        transform: translateX(26px) !important;
+        transition: transform 460ms cubic-bezier(0.16, 1, 0.3, 1), scale 140ms ease, background 260ms ease, border-color 260ms ease, box-shadow 260ms ease !important;
+        will-change: transform !important;
+        backface-visibility: hidden !important;
+    }
+    .settings-theme-switch:active .settings-switch-thumb {
+        scale: 1.06 !important;
+    }
+    .settings-switch-thumb-glyph {
+        width: 12px !important;
+        height: 12px !important;
+        color: #38bdf8 !important;
+        transition: transform 460ms cubic-bezier(0.16, 1, 0.3, 1), color 220ms ease !important;
+        will-change: transform !important;
+    }
+    .light-theme .settings-theme-switch {
+        background: linear-gradient(135deg, #e0f2fe 0%, #fef3c7 100%) !important;
+        border-color: #cbd5e1 !important;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06), 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+    }
+    .light-theme .settings-theme-switch:hover {
+        border-color: rgba(245, 158, 11, 0.45) !important;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06), 0 0 10px rgba(245, 158, 11, 0.22) !important;
+    }
+    .light-theme .settings-switch-icon-sun {
+        opacity: 0 !important;
+        transform: scale(0.6) !important;
+    }
+    .light-theme .settings-switch-icon-moon {
+        color: #64748b !important;
+        opacity: 0.5 !important;
+        transform: scale(0.9) !important;
+    }
+    .light-theme .settings-switch-thumb {
+        transform: translateX(0px) !important;
+        background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%) !important;
+        border: 1px solid rgba(245, 158, 11, 0.35) !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15), 0 0 10px rgba(245, 158, 11, 0.3) !important;
+    }
+    .light-theme .settings-switch-thumb-glyph {
+        color: #f59e0b !important;
+    }
+    .settings-segmented {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-primary);
+        border-radius: 0.6rem;
+        display: grid;
+        gap: 0.2rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 0.5rem;
+        padding: 0.2rem;
+    }
+    .settings-segment-btn {
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0.42rem !important;
+        color: var(--text-muted) !important;
+        font-size: 0.66rem !important;
+        font-weight: 900 !important;
+        height: 1.8rem;
+        letter-spacing: 0.05em;
+        padding: 0 !important;
+    }
+    .settings-segment-btn:hover {
+        background: var(--bg-hover) !important;
+        color: var(--text-primary) !important;
+    }
+    .settings-segment-btn.is-active,
+    .settings-segment-btn.is-active:hover {
+        background: var(--selection-bg) !important;
+        color: #ffffff !important;
+    }
+    .settings-range-head {
+        justify-content: space-between;
+    }
+    .settings-range-value {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border-primary);
+        border-radius: 0.4rem;
+        color: var(--text-primary);
+        font-family: 'JetBrains Mono', 'Cairo', monospace;
+        font-size: 0.64rem;
+        font-weight: 900;
+        min-width: 2rem;
+        padding: 0.15rem 0.35rem;
+        text-align: center;
+    }
+    .settings-range {
+        appearance: none;
+        background: var(--border-accent) !important;
+        border: 0 !important;
+        border-radius: 999px !important;
+        cursor: pointer;
+        display: block;
+        height: 0.25rem;
+        margin-top: 0.65rem;
+        padding: 0 !important;
+        width: 100%;
+    }
+    .settings-range::-webkit-slider-thumb {
+        appearance: none;
+        background: var(--accent-color);
+        border: 2px solid var(--bg-secondary);
+        border-radius: 999px;
+        height: 1rem;
+        width: 1rem;
+    }
+    .settings-range::-moz-range-thumb {
+        background: var(--accent-color);
+        border: 2px solid var(--bg-secondary);
+        border-radius: 999px;
+        height: 0.8rem;
+        width: 0.8rem;
+    }
+    .settings-action {
+        align-items: center;
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        color: var(--text-secondary) !important;
+        display: flex;
+        gap: 0.55rem;
+        min-height: 2.55rem;
+        padding: 0.42rem 0.6rem !important;
+        text-align: start;
+        transition: background-color 150ms ease, color 150ms ease;
+        width: 100%;
+    }
+    .settings-action + .settings-action {
+        border-top: 1px solid var(--border-primary) !important;
+    }
+    .settings-action:hover {
+        background: var(--bg-hover) !important;
+        color: var(--text-primary) !important;
+    }
+    .settings-action:hover .settings-action-icon {
+        border-color: var(--border-accent);
+        color: var(--accent-color);
+    }
+    .settings-action-label {
+        flex: 1;
+        min-width: 0;
+    }
+    .settings-action-chevron {
+        color: var(--text-muted);
+        flex: 0 0 auto;
+    }
+    [dir="rtl"] .settings-action-chevron {
+        transform: rotate(180deg);
+    }
+    .settings-signout {
+        align-items: center;
+        background: rgba(153, 27, 27, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.18);
+        border-radius: 0.65rem !important;
+        color: var(--status-error-text) !important;
+        display: flex;
+        font-size: 0.68rem !important;
+        font-weight: 850;
+        gap: 0.55rem;
+        min-height: 2.35rem;
+        padding: 0.45rem 0.65rem;
+        transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .settings-signout:hover {
+        background: rgba(153, 27, 27, 0.18);
+        border-color: rgba(239, 68, 68, 0.35);
+    }
+    .light-theme .settings-group {
+        background: #f9fafb;
+    }
+    .light-theme .settings-menu {
+    }
+    .light-theme .settings-signout {
+        background: #fff1f2;
+    }
+    .mobile-topbar {
+        height: 64px;
+    }
+    @media (max-width: 900px) {
+        body > .flex-1 {
+            padding: 1rem !important;
+            min-height: auto !important;
+        }
+        .flex.gap-6.flex-1.min-h-0 {
+            flex-direction: column !important;
+            min-height: auto !important;
+        }
+        .w-80.shrink-0,
+        .w-60.shrink-0 {
+            width: 100% !important;
+        }
+        .panel-surface {
+            border-radius: 0.875rem !important;
+        }
+    }
+    @media (max-width: 640px) {
+        .nav-item {
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+        }
+        #toastContainer, #toast-container {
+            top: auto !important;
+            bottom: 1rem !important;
+            min-width: 0 !important;
+            max-width: calc(100vw - 2rem) !important;
+        }
+        table {
+            font-size: 0.8125rem;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+        }
+        .animate-ping,
+        .animate-pulse,
+        .animate-spin {
+            animation: none !important;
+        }
+    }
+    /* Flatpickr Calendar — Unified Minimal Redesign (No Overlaps, No Clipping) */
+    .flatpickr-calendar {
+        background: var(--bg-secondary) !important;
+        border: 1px solid var(--border-primary) !important;
+        border-radius: 1.125rem !important; /* 18px */
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+        backdrop-filter: blur(24px) !important;
+        -webkit-backdrop-filter: blur(24px) !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        padding: 14px 16px 14px !important;
+        width: 336px !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+        z-index: 999999 !important;
+        animation: none !important;
+        transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+    .flatpickr-calendar.arrowTop:before,
+    .flatpickr-calendar.arrowTop:after,
+    .flatpickr-calendar.arrowBottom:before,
+    .flatpickr-calendar.arrowBottom:after {
+        display: none !important;
+    }
+
+    /* Top Header: Navigation & Month/Year Selectors */
+    .flatpickr-months {
+        position: relative !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 2px 4px 12px !important;
+        height: 38px !important;
+        border-bottom: 1px solid var(--border-primary) !important;
+        margin-bottom: 8px !important;
+        box-sizing: border-box !important;
+    }
+    .flatpickr-months .flatpickr-month {
+        position: static !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        height: 38px !important;
+        overflow: visible !important;
+        order: 2 !important;
+        flex: 1 !important;
+    }
+    .flatpickr-months .flatpickr-prev-month,
+    .flatpickr-months .flatpickr-next-month {
+        position: static !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 30px !important;
+        height: 30px !important;
+        padding: 0 !important;
+        border-radius: 8px !important;
+        background: rgba(255, 255, 255, 0.04) !important;
+        border: 1px solid var(--border-primary) !important;
+        color: var(--text-secondary) !important;
+        fill: var(--text-secondary) !important;
+        transition: all 0.15s ease !important;
+        cursor: pointer !important;
+        z-index: 10 !important;
+    }
+    .flatpickr-months .flatpickr-prev-month {
+        order: 1 !important;
+    }
+    .flatpickr-months .flatpickr-next-month {
+        order: 3 !important;
+    }
+    .flatpickr-months .flatpickr-prev-month:hover,
+    .flatpickr-months .flatpickr-next-month:hover {
+        background: var(--bg-hover) !important;
+        border-color: var(--border-accent) !important;
+        color: var(--text-primary) !important;
+        fill: var(--text-primary) !important;
+    }
+    .flatpickr-months .flatpickr-prev-month svg,
+    .flatpickr-months .flatpickr-next-month svg {
+        width: 12px !important;
+        height: 12px !important;
+    }
+
+    /* Clean Typographic Month & Year display */
+    .flatpickr-current-month {
+        position: static !important;
+        width: auto !important;
+        left: auto !important;
+        padding: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        height: 32px !important;
+        line-height: normal !important;
+        transform: none !important;
+    }
+    .flatpickr-current-month select.flatpickr-monthDropdown-months {
+        background: transparent !important;
+        border: none !important;
+        border-radius: 6px !important;
+        color: var(--text-primary) !important;
+        font-family: inherit !important;
+        font-weight: 800 !important;
+        font-size: 0.95rem !important;
+        padding: 3px 8px !important;
+        cursor: pointer !important;
+        appearance: none !important;
+        -webkit-appearance: none !important;
+        margin: 0 !important;
+        outline: none !important;
+        transition: background 0.15s ease, color 0.15s ease !important;
+    }
+    .flatpickr-current-month select.flatpickr-monthDropdown-months:hover {
+        background: var(--bg-hover) !important;
+    }
+    .flatpickr-current-month select.flatpickr-monthDropdown-months option {
+        background-color: var(--bg-secondary) !important;
+        color: var(--text-primary) !important;
+        font-weight: 700 !important;
+    }
+    .flatpickr-current-month .numInputWrapper {
+        width: auto !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        position: relative !important;
+    }
+    .flatpickr-current-month .numInputWrapper input.cur-year {
+        background: transparent !important;
+        border: none !important;
+        border-radius: 6px !important;
+        color: var(--text-primary) !important;
+        font-family: inherit !important;
+        font-weight: 700 !important;
+        font-size: 0.95rem !important;
+        padding: 3px 6px !important;
+        margin: 0 !important;
+        width: 52px !important;
+        cursor: text !important;
+        text-align: left !important;
+        transition: background 0.15s ease !important;
+    }
+    .flatpickr-current-month .numInputWrapper input.cur-year:hover,
+    .flatpickr-current-month .numInputWrapper input.cur-year:focus {
+        background: var(--bg-hover) !important;
+        outline: none !important;
+    }
+    .flatpickr-current-month .numInputWrapper span.arrowUp,
+    .flatpickr-current-month .numInputWrapper span.arrowDown {
+        display: none !important;
+    }
+
+    /* Weekday Labels Grid (7 Columns Exact Alignment) */
+    .flatpickr-weekdays {
+        width: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        margin: 4px 0 6px !important;
+        height: 26px !important;
+        overflow: hidden !important;
+    }
+    .flatpickr-weekdays .flatpickr-weekdaycontainer {
+        width: 100% !important;
+        display: grid !important;
+        grid-template-columns: repeat(7, 1fr) !important;
+        justify-items: center !important;
+    }
+    span.flatpickr-weekday {
+        color: var(--text-muted) !important;
+        font-weight: 800 !important;
+        font-size: 0.7rem !important;
+        letter-spacing: 0.06em !important;
+        text-transform: uppercase !important;
+        text-align: center !important;
+        width: 36px !important;
+    }
+
+    /* Days Container & Day Cells Grid */
+    .flatpickr-innerContainer,
+    .flatpickr-rContainer,
+    .flatpickr-days {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        overflow: visible !important;
+    }
+    .dayContainer {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        display: grid !important;
+        grid-template-columns: repeat(7, 1fr) !important;
+        justify-items: center !important;
+        gap: 2px 0 !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+    }
+    .flatpickr-day {
+        width: 36px !important;
+        height: 36px !important;
+        max-width: 36px !important;
+        line-height: 36px !important;
+        flex-basis: auto !important;
+        border-radius: 10px !important;
+        margin: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        color: var(--text-primary) !important;
+        font-size: 0.85rem !important;
+        font-weight: 600 !important;
+        border: 1.5px solid transparent !important;
+        transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease !important;
+    }
+    .flatpickr-day.prevMonthDay,
+    .flatpickr-day.nextMonthDay {
+        color: var(--text-muted) !important;
+        opacity: 0.25 !important;
+    }
+    .flatpickr-day.prevMonthDay:hover,
+    .flatpickr-day.nextMonthDay:hover {
+        background: var(--bg-hover) !important;
+        opacity: 0.6 !important;
+    }
+    .flatpickr-day:hover {
+        background: var(--bg-hover) !important;
+        color: #ffffff !important;
+        border-color: transparent !important;
+        transform: translateY(-1px) !important;
+    }
+    .flatpickr-day.today {
+        border-color: var(--accent-color) !important;
+        background: transparent !important;
+        color: var(--accent-color) !important;
+        font-weight: 800 !important;
+    }
+    .flatpickr-day.today:hover {
+        background: var(--accent-transparent, rgba(239, 68, 68, 0.15)) !important;
+        color: var(--accent-color) !important;
+    }
+    .flatpickr-day.selected,
+    .flatpickr-day.startRange,
+    .flatpickr-day.endRange,
+    .flatpickr-day.selected:hover,
+    .flatpickr-day.selected:focus {
+        background: var(--accent-color) !important;
+        border-color: var(--accent-color) !important;
+        color: #ffffff !important;
+        font-weight: 800 !important;
+        box-shadow: 0 4px 14px var(--accent-transparent, rgba(239, 68, 68, 0.35)) !important;
+        transform: scale(1.04) !important;
+    }
+    .flatpickr-day.flatpickr-disabled,
+    .flatpickr-day.flatpickr-disabled:hover {
+        color: var(--text-muted) !important;
+        opacity: 0.2 !important;
+        cursor: not-allowed !important;
+    }
+
+    /* Time Picker Footer (No Overlaps, Minimal Vibe) */
+    .flatpickr-time {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        border-top: 1px solid var(--border-primary) !important;
+        margin-top: 10px !important;
+        padding: 10px 8px 2px !important;
+        background: transparent !important;
+        height: 48px !important;
+        max-height: 48px !important;
+        box-sizing: border-box !important;
+        overflow: visible !important;
+    }
+    .flatpickr-time .numInputWrapper {
+        flex: 0 0 50px !important;
+        width: 50px !important;
+        height: 36px !important;
+        position: relative !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+    .flatpickr-time .numInputWrapper input.numInput {
+        background: rgba(255, 255, 255, 0.04) !important;
+        border: 1px solid var(--border-primary) !important;
+        border-radius: 9px !important;
+        color: var(--text-primary) !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-weight: 700 !important;
+        font-size: 0.95rem !important;
+        text-align: center !important;
+        height: 36px !important;
+        line-height: 36px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease !important;
+    }
+    .flatpickr-time .numInputWrapper input.numInput:focus {
+        border-color: var(--accent-color) !important;
+        outline: none !important;
+        background: rgba(255, 255, 255, 0.07) !important;
+        box-shadow: 0 0 0 2px var(--accent-transparent, rgba(239, 68, 68, 0.2)) !important;
+    }
+    .flatpickr-time .flatpickr-time-separator {
+        color: var(--text-secondary) !important;
+        font-weight: 700 !important;
+        font-size: 1.1rem !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        height: 36px !important;
+        width: 8px !important;
+        line-height: 36px !important;
+        user-select: none !important;
+    }
+    .flatpickr-time .flatpickr-am-pm {
+        background: rgba(255, 255, 255, 0.04) !important;
+        border: 1px solid var(--border-primary) !important;
+        border-radius: 9px !important;
+        color: var(--text-primary) !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-weight: 800 !important;
+        font-size: 0.82rem !important;
+        letter-spacing: 0.05em !important;
+        height: 36px !important;
+        line-height: 36px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 50px !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+        user-select: none !important;
+        transition: all 0.15s ease !important;
+    }
+    .flatpickr-time .flatpickr-am-pm:hover {
+        background: var(--bg-hover) !important;
+        border-color: var(--accent-color) !important;
+        color: var(--accent-color) !important;
+    }
+    .flatpickr-time .numInputWrapper span.arrowUp,
+    .flatpickr-time .numInputWrapper span.arrowDown {
+        display: none !important;
+    }
+
+    /* Input field styling with clean focus state */
+    .flatpickr-input[readonly], .flatpickr-input.flatpickr-mobile {
+        background-color: var(--bg-card) !important;
+        border: 1px solid var(--border-primary) !important;
+        border-radius: 0.65rem !important;
+        color: var(--text-primary) !important;
+        font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+        font-weight: 700 !important;
+        font-size: 0.875rem !important;
+        padding: 0.55rem 0.85rem !important;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease !important;
+    }
+    .flatpickr-input:focus,
+    .flatpickr-input.active {
+        border-color: var(--accent-color) !important;
+        outline: none !important;
+        background-color: var(--bg-hover) !important;
+        box-shadow: 0 0 0 3px var(--accent-transparent, rgba(239, 68, 68, 0.15)) !important;
+    }
+
+    /* Light Theme Flatpickr Styles */
+    .light-theme .flatpickr-calendar {
+        background: #ffffff !important;
+        border-color: #e2e8f0 !important;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.04) !important;
+    }
+    .light-theme .flatpickr-months {
+        border-bottom-color: #f1f5f9 !important;
+    }
+    .light-theme .flatpickr-months .flatpickr-prev-month,
+    .light-theme .flatpickr-months .flatpickr-next-month {
+        background: #f8fafc !important;
+        border-color: #e2e8f0 !important;
+        color: #475569 !important;
+        fill: #475569 !important;
+    }
+    .light-theme .flatpickr-months .flatpickr-prev-month:hover,
+    .light-theme .flatpickr-months .flatpickr-next-month:hover,
+    .light-theme .flatpickr-current-month select.flatpickr-monthDropdown-months:hover,
+    .light-theme .flatpickr-current-month .numInputWrapper input.cur-year:hover,
+    .light-theme .flatpickr-current-month .numInputWrapper input.cur-year:focus,
+    .light-theme .flatpickr-day:hover {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+    }
+    .light-theme .flatpickr-current-month select.flatpickr-monthDropdown-months option {
+        background: #ffffff !important;
+        color: #0f172a !important;
+    }
+    .light-theme .flatpickr-day {
+        color: #0f172a !important;
+    }
+    /* Selected / range days sit on the accent fill, so their label stays white
+       (the rule above would otherwise repaint them near-black). */
+    .light-theme .flatpickr-day.selected,
+    .light-theme .flatpickr-day.startRange,
+    .light-theme .flatpickr-day.endRange,
+    .light-theme .flatpickr-day.selected:hover,
+    .light-theme .flatpickr-day.selected:focus,
+    .light-theme .flatpickr-day.startRange:hover,
+    .light-theme .flatpickr-day.endRange:hover {
+        color: #ffffff !important;
+        background: var(--accent-color) !important;
+    }
+    .light-theme .flatpickr-time {
+        border-top-color: #f1f5f9 !important;
+    }
+    .light-theme .flatpickr-time .numInputWrapper input.numInput,
+    .light-theme .flatpickr-time .flatpickr-am-pm {
+        background: #f8fafc !important;
+        border-color: #e2e8f0 !important;
+        color: #0f172a !important;
+    }
+    .light-theme .flatpickr-time .numInputWrapper input.numInput:focus {
+        background: #ffffff !important;
+    }
+
+    /* RTL Direction Support */
+    [dir="rtl"] .flatpickr-months .flatpickr-prev-month {
+        order: 3 !important;
+    }
+    [dir="rtl"] .flatpickr-months .flatpickr-next-month {
+        order: 1 !important;
+    }
+    [dir="rtl"] .flatpickr-months .flatpickr-prev-month svg {
+        transform: rotate(180deg) !important;
+    }
+    [dir="rtl"] .flatpickr-months .flatpickr-next-month svg {
+        transform: rotate(180deg) !important;
+    }
+
+    /* Custom calendar icon for datetime inputs */
+    .flatpickr-input,
+    input[type="datetime-local"] {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' ry='2'%3E%3C/rect%3E%3Cline x1='16' y1='2' x2='16' y2='6'%3E%3C/line%3E%3Cline x1='8' y1='2' x2='8' y2='6'%3E%3C/line%3E%3Cline x1='3' y1='10' x2='21' y2='10'%3E%3C/line%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important;
+        background-position: right 12px center !important;
+        padding-right: 36px !important;
+    }
+    [dir="rtl"] .flatpickr-input,
+    [dir="rtl"] input[type="datetime-local"] {
+        background-position: left 12px center !important;
+        padding-left: 36px !important;
+        padding-right: 12px !important;
+    }
+    /* Global modern scrollbars */
+    ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+        background: rgba(220, 38, 38, 0.35);
+        border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+        background: rgba(220, 38, 38, 0.6);
+    }
+    ::-webkit-scrollbar-button {
+        display: none;
+    }
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(220, 38, 38, 0.35) transparent;
+    }
+
+    /* Light Theme Scrollbars — Darker, rich deep red for high visibility on white/light backgrounds */
+    .light-theme ::-webkit-scrollbar-thumb,
+    .light-theme::-webkit-scrollbar-thumb {
+        background: #991b1b !important;
+    }
+    .light-theme ::-webkit-scrollbar-thumb:hover,
+    .light-theme::-webkit-scrollbar-thumb:hover {
+        background: #7f1d1d !important;
+    }
+    .light-theme * {
+        scrollbar-color: #991b1b transparent !important;
+    }
+
+    .light-theme .custom-scrollbar::-webkit-scrollbar-thumb,
+    .light-theme .config-dropdown-options::-webkit-scrollbar-thumb,
+    .light-theme .sms-inbox-scroll::-webkit-scrollbar-thumb {
+        background: #991b1b !important;
+    }
+    .light-theme .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+    .light-theme .config-dropdown-options::-webkit-scrollbar-thumb:hover,
+    .light-theme .sms-inbox-scroll::-webkit-scrollbar-thumb:hover {
+        background: #7f1d1d !important;
+    }
+    .light-theme .custom-scrollbar,
+    .light-theme .config-dropdown-options,
+    .light-theme .sms-inbox-scroll {
+        scrollbar-color: #991b1b transparent !important;
+    }
+
+    /* ==========================================================================
+       UNIVERSAL BORDERLESS & TRANSPARENT ACTION BUTTONS (NO SHUTTER / NO BACKGROUND)
+       ========================================================================== */
+    button.btn-transparent,
+    button[data-player-playpause],
+    button[data-player-mute],
+    button[data-action="delete-cdr"],
+    button[id^="cdr_stt_"],
+    button[id^="vm_stt_"],
+    button[onclick*="triggerAudioDownload"],
+    .light-theme button.btn-transparent,
+    .light-theme button[data-player-playpause],
+    .light-theme button[data-player-mute],
+    .light-theme button[data-action="delete-cdr"],
+    .light-theme button[id^="cdr_stt_"],
+    .light-theme button[id^="vm_stt_"],
+    .light-theme button[onclick*="triggerAudioDownload"] {
+        background: transparent !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        border: 0 !important;
+        border-width: 0 !important;
+        border-style: none !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        outline: none !important;
+        overflow: visible !important;
+    }
+    button.btn-transparent::before,
+    button[data-player-playpause]::before,
+    button[data-player-mute]::before,
+    button[data-action="delete-cdr"]::before,
+    button[id^="cdr_stt_"]::before,
+    button[id^="vm_stt_"]::before,
+    button[onclick*="triggerAudioDownload"]::before,
+    button.btn-transparent::after,
+    button[data-player-playpause]::after,
+    button[data-player-mute]::after,
+    button[data-action="delete-cdr"]::after,
+    button[id^="cdr_stt_"]::after,
+    button[id^="vm_stt_"]::after,
+    button[onclick*="triggerAudioDownload"]::after,
+    .light-theme button.btn-transparent::before,
+    .light-theme button[data-player-playpause]::before,
+    .light-theme button[data-player-mute]::before,
+    .light-theme button[data-action="delete-cdr"]::before,
+    .light-theme button[id^="cdr_stt_"]::before,
+    .light-theme button[id^="vm_stt_"]::before,
+    .light-theme button[onclick*="triggerAudioDownload"]::before {
+        display: none !important;
+        content: none !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        opacity: 0 !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+    button.btn-transparent:hover,
+    button[data-player-playpause]:hover,
+    button[data-player-mute]:hover,
+    button[data-action="delete-cdr"]:hover,
+    button[id^="cdr_stt_"]:hover,
+    button[id^="vm_stt_"]:hover,
+    button[onclick*="triggerAudioDownload"]:hover,
+    .light-theme button.btn-transparent:hover,
+    .light-theme button[data-player-playpause]:hover,
+    .light-theme button[data-player-mute]:hover,
+    .light-theme button[data-action="delete-cdr"]:hover,
+    .light-theme button[id^="cdr_stt_"]:hover,
+    .light-theme button[id^="vm_stt_"]:hover,
+    .light-theme button[onclick*="triggerAudioDownload"]:hover {
+        background: transparent !important;
+        background-color: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    /* Component fills painted from their own stylesheet rule rather than a
+       utility (these buttons are matched by element by the black-label rules
+       above). Their labels and icons stay white in light mode. */
+    html.light-theme .dongle-action-primary,
+    html.light-theme .dongle-action-primary *,
+    html.light-theme .dongle-action-primary svg,
+    html.light-theme .dongle-action-primary svg *,
+    html.light-theme .audio-play-btn,
+    html.light-theme .audio-play-btn *,
+    html.light-theme .audio-play-btn svg,
+    html.light-theme .audio-play-btn svg *,
+    html.light-theme .icon-tool-btn .tool-btn-badge,
+    html.light-theme .icon-tool-btn .tool-btn-badge *,
+    html.light-theme .config-dropdown-option.is-selected,
+    html.light-theme .config-dropdown-option.is-selected * {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }

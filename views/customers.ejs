@@ -219,39 +219,8 @@ const bt = isRtl ? {
     <title>Sokrat VOIP - <%= isRootUser ? (isRtl ? 'الأنشطة والعملاء' : 'Businesses & Customers') : t.title %></title>
     <link rel="icon" type="image/png" href="/favicon.png">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
-    <script src="/js/tailwindcss-browser.js"></script>
-    <style>
-        :root { --bg-primary:#000; --bg-secondary:#121212; --bg-card:#18181b; --bg-hover:#27272a; --border-primary:#27272a; --text-primary:#fff; --text-secondary:#a1a1aa; --text-muted:#71717a; --accent-color:#e11d48; }
-        body { background:var(--bg-primary); color:var(--text-primary); font-family:'Cairo','Segoe UI',sans-serif; min-height:100vh; }
-        .panel-surface { background:var(--bg-secondary); border:1px solid var(--border-primary); border-radius:1rem; }
-        .config-input { width:100%; background:var(--bg-primary); border:1px solid var(--border-primary); border-radius:.7rem; padding:.6rem .75rem; color:var(--text-primary); font-size:.8rem; outline:none; }
-        .config-input:focus { border-color:var(--accent-color); }
-        .btn { border-radius:.65rem; padding:.55rem .8rem; font-size:.72rem; font-weight:800; cursor:pointer; border:1px solid var(--border-primary); background:var(--bg-hover); color:var(--text-primary); }
-        .btn-primary { background:var(--accent-color); border-color:var(--accent-color); color:#fff; }
-        .btn:hover { filter:brightness(1.08); }
-        .badge { display:inline-flex; padding:.2rem .5rem; border-radius:999px; font-size:.62rem; font-weight:800; background:var(--bg-hover); color:var(--text-secondary); }
-        .badge-active { display:inline-flex; align-items:center; padding:.2rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; background:rgba(16,185,129,.12); color:#34d399; border:1px solid rgba(16,185,129,.25); }
-        .badge-suspended { display:inline-flex; align-items:center; padding:.2rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; background:rgba(245,158,11,.12); color:#fbbf24; border:1px solid rgba(245,158,11,.25); }
-        .multi-menu { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:80; max-height:220px; overflow-y:auto; background:var(--bg-card); border:1px solid var(--border-primary); border-radius:.8rem; padding:.55rem; box-shadow:0 18px 50px rgba(0,0,0,.55); }
-        .multi-list { max-height:220px; overflow-y:auto; background:var(--bg-card); border:1px solid var(--border-primary); border-radius:.7rem; padding:.55rem; }
-        .multi-option { display:flex; align-items:center; gap:.5rem; padding:.42rem .5rem; border-radius:.5rem; cursor:pointer; font-size:.72rem; }
-        .multi-option:hover { background:var(--bg-hover); }
-        .multi-option input { accent-color: var(--accent-color); width:14px; height:14px; }
-        .code { font-family:monospace; font-size:.7rem; background:var(--bg-primary); border:1px solid var(--border-primary); border-radius:.6rem; padding:.65rem; overflow:auto; white-space:pre-wrap; word-break:break-all; }
-        .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.75); display:none; align-items:center; justify-content:center; padding:16px; z-index:1000; }
-        .modal-backdrop.open { display:flex; }
-        .modal { width:min(620px,96vw); max-height:92vh; overflow:auto; background:var(--bg-card); border:1px solid var(--border-primary); border-radius:1.25rem; padding:22px; }
-        .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--bg-card); border:1px solid var(--border-primary); padding:12px 18px; border-radius:.8rem; font-size:.8rem; z-index:2000; opacity:0; pointer-events:none; transition:.2s; }
-        .toast.show { opacity:1; }
-        .field-row { border:1px solid var(--border-primary); border-radius:.8rem; padding:12px; margin-bottom:10px; background:var(--bg-secondary); }
-        .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-        @media (max-width:640px) { .field-grid { grid-template-columns:1fr; } }
-        .table-wrap { overflow-x:auto; }
-        table { width:100%; border-collapse:collapse; }
-        th, td { text-align:start; padding:10px 12px; border-bottom:1px solid var(--border-primary); font-size:.78rem; }
-        th { font-size:.65rem; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); }
-        .muted { color:var(--text-muted); font-size:.72rem; }
-    </style>
+    <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/views/customers.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="flex flex-col md:flex-row min-h-screen m-0 p-0">
     <%- include('sidebar') %>

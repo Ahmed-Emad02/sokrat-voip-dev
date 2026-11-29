@@ -18,20 +18,8 @@ const T2 = isRtl ? {
     <title>Sokrat VOIP — <%= t2.title %></title>
     <link rel="icon" type="image/png" href="/favicon.png">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
-    <script src="/js/tailwindcss-browser.js"></script>
-    <style>
-        :root { --bg-primary:#000; --bg-secondary:#121212; --bg-card:#18181b; --bg-hover:#27272a; --border-primary:#27272a; --text-primary:#fff; --text-secondary:#a1a1aa; --text-muted:#71717a; --accent-color:#e11d48; }
-        body { background:var(--bg-primary); color:var(--text-primary); font-family:'Cairo','Segoe UI',sans-serif; min-height:100vh; }
-        .panel-surface { background:var(--bg-secondary); border:1px solid var(--border-primary); border-radius:1rem; }
-        .config-input { width:100%; background:var(--bg-primary); border:1px solid var(--border-primary); border-radius:.7rem; padding:.6rem .75rem; color:var(--text-primary); font-size:.8rem; outline:none; }
-        .config-input:focus { border-color:var(--accent-color); }
-        .btn { border-radius:.65rem; padding:.55rem .8rem; font-size:.72rem; font-weight:800; cursor:pointer; border:1px solid var(--border-primary); background:var(--bg-hover); color:var(--text-primary); display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
-        .btn-primary { background:var(--accent-color); border-color:var(--accent-color); color:#fff; }
-        .btn:hover { filter:brightness(1.08); }
-        .badge { display:inline-flex; padding:.2rem .5rem; border-radius:999px; font-size:.62rem; font-weight:800; background:var(--bg-hover); color:var(--text-secondary); }
-        .muted { color:var(--text-muted); font-size:.72rem; }
-        #sbHeaderPreview { width:100%; aspect-ratio:16/9; object-fit:cover; border:1px solid var(--border-primary); border-radius:.7rem; background:var(--bg-primary); display:none; }
-    </style>
+    <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/views/customers-studio.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="flex flex-col md:flex-row min-h-screen m-0 p-0">
 <%- include('sidebar') %>

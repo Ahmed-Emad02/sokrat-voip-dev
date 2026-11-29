@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const fs = require('fs');
-const ejs = require('ejs');
+const fs = require('./fixtures/view-source').fs;
+const ejs = require('./fixtures/view-source').ejs;
 
 const sidebarViewPath = path.join(__dirname, '../views/sidebar.ejs');
 const configViewPath = path.join(__dirname, '../views/config.ejs');

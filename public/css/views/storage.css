@@ -1,0 +1,148 @@
+        /* SysMon does not define a palette. It consumes the shared tokens from
+           sidebar.ejs (--bg-*, --border-*, --text-*, --accent-*, --status-*)
+           so it follows the same OLED-black / crimson scheme as every other
+           page. Only the translucent tints that no other page needs are
+           declared here, derived from the accent and status colours. */
+        :root {
+            --accent-soft: rgba(239, 68, 68, 0.14);
+            --accent-border: rgba(239, 68, 68, 0.42);
+            --accent-shadow: rgba(239, 68, 68, 0.30);
+            --ok-soft: rgba(16, 185, 129, 0.14);
+            --ok-border: rgba(16, 185, 129, 0.32);
+            --warn-soft: rgba(251, 191, 36, 0.14);
+            --warn-border: rgba(251, 191, 36, 0.32);
+            --err-soft: rgba(248, 113, 113, 0.14);
+            --err-border: rgba(248, 113, 113, 0.32);
+        }
+        html.light-theme {
+            --accent-soft: rgba(185, 28, 28, 0.10);
+            --accent-border: rgba(185, 28, 28, 0.30);
+            --accent-shadow: rgba(185, 28, 28, 0.18);
+            --ok-soft: rgba(4, 120, 87, 0.10);
+            --ok-border: rgba(4, 120, 87, 0.28);
+            --warn-soft: rgba(146, 64, 14, 0.10);
+            --warn-border: rgba(146, 64, 14, 0.28);
+            --err-soft: rgba(185, 28, 28, 0.10);
+            --err-border: rgba(185, 28, 28, 0.28);
+        }
+        /* ------------------------------------------------------------------
+           Theme bridge for legacy Tailwind utilities.
+
+           This page was written against a rainbow of palette hues (purple CPU,
+           emerald RAM, blue disk, cyan USB, amber/rose states) while the rest
+           of the product is crimson-on-black. Rather than leaving two colour
+           systems side by side, the hues used here are aliased onto the shared
+           tokens. New markup should use the tokens directly; this table only
+           keeps existing class names on-palette (it also covers class names
+           composed in JS, such as the RAM bar threshold swap).
+           ------------------------------------------------------------------ */
+        /* Accent: CPU meter, primary/decorative actions (was purple/blue). */
+        .bg-purple-500, .bg-purple-600, .bg-blue-500, .bg-blue-600 {
+            background-color: var(--accent-color) !important;
+        }
+        .bg-purple-500\/10, .bg-purple-500\/15, .bg-blue-500\/10, .bg-blue-500\/15 {
+            background-color: var(--accent-soft) !important;
+        }
+        .text-purple-400, .text-blue-400 { color: var(--accent-color) !important; }
+        .border-purple-500, .border-purple-500\/20, .border-purple-500\/30,
+        .border-blue-500, .border-blue-500\/20 {
+            border-color: var(--accent-border) !important;
+        }
+        .hover\:bg-purple-500:hover, .hover\:bg-blue-500:hover {
+            background-color: var(--accent-hover) !important;
+        }
+        /* Neutral: USB bus / hardware topology detail (was cyan). */
+        .bg-cyan-400 { background-color: var(--text-muted) !important; }
+        .bg-cyan-500\/10, .bg-cyan-500\/15, .bg-cyan-950\/10 {
+            background-color: var(--bg-hover) !important;
+        }
+        .text-cyan-400 { color: var(--text-secondary) !important; }
+        .border-cyan-500\/20, .border-cyan-500\/30, .border-cyan-500\/40 {
+            border-color: var(--border-accent) !important;
+        }
+        /* Healthy state (was emerald). */
+        .bg-emerald-400, .bg-emerald-500, .bg-emerald-600 {
+            background-color: var(--status-online) !important;
+        }
+        .bg-emerald-500\/10, .bg-emerald-500\/15 {
+            background-color: var(--ok-soft) !important;
+        }
+        .text-emerald-400 { color: var(--status-success-text) !important; }
+        .border-emerald-500\/20, .border-emerald-500\/30 {
+            border-color: var(--ok-border) !important;
+        }
+        .hover\:bg-emerald-500:hover { filter: brightness(1.12); }
+        /* Warning state (was amber). */
+        .bg-amber-400, .bg-amber-500, .bg-amber-600\/80 {
+            background-color: var(--status-warning-text) !important;
+        }
+        .bg-amber-500\/10 { background-color: var(--warn-soft) !important; }
+        .text-amber-400 { color: var(--status-warning-text) !important; }
+        .border-amber-500, .border-amber-500\/20 {
+            border-color: var(--warn-border) !important;
+        }
+        .hover\:bg-amber-500:hover { filter: brightness(1.12); }
+        /* Warning/error fills repainted by the bridge carry white labels.
+           Prefixed with html.light-theme so it outranks the shared black-label
+           rules, which also target button descendants. */
+        html.light-theme .bg-amber-600\/80,
+        html.light-theme .bg-amber-400,
+        html.light-theme .bg-amber-600\/80 *,
+        html.light-theme .bg-amber-400 *,
+        html.light-theme .bg-amber-600\/80 svg,
+        html.light-theme .bg-amber-600\/80 svg * {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        /* Failure state (was rose/red). */
+        .bg-rose-500, .bg-red-500, .bg-red-600, .bg-red-600\/80 {
+            background-color: var(--status-error-text) !important;
+        }
+        .bg-rose-500\/5, .bg-rose-500\/15, .bg-red-500\/10, .bg-red-500\/15 {
+            background-color: var(--err-soft) !important;
+        }
+        .text-rose-400, .text-red-400 { color: var(--status-error-text) !important; }
+        .border-rose-500\/20, .border-red-500\/20, .border-red-500\/30 {
+            border-color: var(--err-border) !important;
+        }
+        /* Surface utilities used for meter tracks and cards. */
+        .bg-zinc-800, .bg-black\/20 { background-color: var(--bg-hover) !important; }
+        .border-zinc-700 { border-color: var(--border-primary) !important; }
+        html.light-theme .text-white { color: var(--text-primary) !important; }
+        html.light-theme input,
+        html.light-theme select,
+        html.light-theme textarea {
+            background-color: var(--bg-secondary) !important;
+            color: var(--text-primary) !important;
+            border-color: var(--border-accent) !important;
+        }
+        body { font-family: 'JetBrains Mono', 'Cairo', monospace !important; background-color: var(--bg-primary); color: var(--text-primary); }
+        .panel-surface { background-color: var(--bg-secondary); border: 1px solid var(--border-primary); }
+        .storage-tab-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.625rem 1rem;
+            border-radius: 0.75rem;
+            font-size: 0.8125rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            transition: all 150ms ease;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+        .storage-tab-btn:hover {
+            color: var(--text-primary);
+            background-color: var(--bg-hover);
+        }
+        .storage-tab-btn.active {
+            color: #ffffff;
+            background-color: var(--accent-color);
+            border-color: var(--accent-border);
+            box-shadow: 0 4px 14px 0 var(--accent-shadow);
+        }
+        html.light-theme .storage-tab-btn.active {
+            color: #ffffff !important;
+            background-color: var(--accent-color) !important;
+        }
+    

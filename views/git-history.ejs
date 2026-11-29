@@ -15,107 +15,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
-    <script src="/js/tailwindcss-cdn.js"></script>
+    <link rel="stylesheet" href="/css/tailwind3.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
     <link rel="stylesheet" href="/css/flatpickr.min.css">
     <script src="/js/flatpickr.min.js"></script>
     <script src="/js/moment.min.js"></script>
     <% if (currentLang === 'ar') { %>
     <script src="/js/moment-ar.js"></script>
     <% } %>
-    <style>
-        :root {
-            --bg-primary: #000000;
-            --bg-secondary: #0a0a0d;
-            --bg-card: #101014;
-            --bg-hover: #1c1c24;
-            --text-primary: #f4f4f5;
-            --text-secondary: #a1a1aa;
-            --text-muted: #85858f;
-            --border-primary: rgba(255, 255, 255, 0.08);
-            --border-accent: rgba(255, 255, 255, 0.16);
-            --accent-color: #ef4444;
-            --accent-hover: #dc2626;
-        }
-
-        html.light-theme, body.light-theme {
-            --bg-primary: #f8fafc !important;
-            --bg-secondary: #ffffff !important;
-            --bg-card: #ffffff !important;
-            --bg-hover: #f1f5f9 !important;
-            --text-primary: #0f172a !important;
-            --text-secondary: #334155 !important;
-            --text-muted: #64748b !important;
-            --border-primary: #e2e8f0 !important;
-            --border-accent: #cbd5e1 !important;
-            --accent-color: #ef4444 !important;
-            --accent-hover: #dc2626 !important;
-        }
-
-        body {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
-            background-color: var(--bg-primary);
-            color: var(--text-primary);
-        }
-
-        .panel-surface {
-            background-color: var(--bg-secondary);
-            border: 1px solid var(--border-primary);
-        }
-
-        .card-surface {
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-primary);
-        }
-
-        /* Diff styling */
-        .diff-line {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
-            font-size: 0.8125rem;
-            line-height: 1.35rem;
-            white-space: pre-wrap;
-            word-break: break-all;
-        }
-        .diff-add {
-            background-color: rgba(16, 185, 129, 0.12);
-            color: #34d399;
-            border-left: 3px solid #10b981;
-        }
-        html.light-theme .diff-add {
-            background-color: rgba(16, 185, 129, 0.16);
-            color: #065f46;
-        }
-        .diff-del {
-            background-color: rgba(239, 68, 68, 0.12);
-            color: #f87171;
-            border-left: 3px solid #ef4444;
-        }
-        html.light-theme .diff-del {
-            background-color: rgba(239, 68, 68, 0.14);
-            color: #991b1b;
-        }
-        .diff-hunk {
-            background-color: rgba(59, 130, 246, 0.08);
-            color: #60a5fa;
-            border-left: 3px solid #3b82f6;
-            font-weight: 600;
-        }
-        html.light-theme .diff-hunk {
-            background-color: rgba(59, 130, 246, 0.12);
-            color: #1d4ed8;
-        }
-        .diff-context {
-            color: var(--text-secondary);
-            border-left: 3px solid transparent;
-        }
-
-        /* Custom scrollbar */
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 9999px; }
-        html.light-theme ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.18); }
-
-        .custom-select-wrapper { position: relative; }
-    </style>
+    <link rel="stylesheet" href="/css/views/git-history.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="h-full flex overflow-hidden">
     <!-- Sidebar -->

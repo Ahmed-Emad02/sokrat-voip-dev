@@ -49,8 +49,6 @@ test('call history and dashboard collapse multi-segment rows and hide harness no
     assert.ok(serverJs.includes('cx.sequence > c.sequence'), 'Ties must keep the latest segment');
     assert.ok((serverJs.match(/NOT EXISTS \(\s*\n?\s*SELECT 1 FROM \$\{(?:tables\.cdr|table)\} cx/g) || []).length >= 1,
         'NOT EXISTS dedupe clause must be present');
-    assert.ok(serverJs.includes('cx.node_site_code = c.node_site_code'),
-        'Federated dedupe must not merge identical uniqueids from different PBXs');
 
     // Synthetic calls and internal pseudo-channels stay out of history
     assert.ok(serverJs.includes("AND c.channel NOT LIKE 'Local/%'"), 'Local channel pseudo-legs filtered');

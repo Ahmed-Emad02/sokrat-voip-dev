@@ -1,0 +1,101 @@
+                /* Light theme override styling for Config Diagram */
+                .light-theme #diagramCanvasContainer {
+                    background-color: #f8fafc !important;
+                    border-color: #cbd5e1 !important;
+                }
+                .light-theme #grid-pattern circle {
+                    fill: #64748b !important;
+                    fill-opacity: 0.45 !important;
+                }
+
+                /* Cards styling in Light Theme — solid surface, stronger separation */
+                .light-theme .diagram-card {
+                    background-color: #ffffff !important;
+                    border-color: #94a3b8 !important;
+                    border-width: 1.5px !important;
+                    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.12) !important;
+                }
+                .light-theme .diagram-card:hover {
+                    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.20) !important;
+                }
+                /* Per-type accent borders so node categories stay readable */
+                .light-theme .diagram-card[data-node-type="inbound"]       { border-color: #059669 !important; }
+                .light-theme .diagram-card[data-node-type="timecondition"] { border-color: #ca8a04 !important; }
+                .light-theme .diagram-card[data-node-type="ivr"]           { border-color: #2563eb !important; }
+                .light-theme .diagram-card[data-node-type="ringgroup"]     { border-color: #9333ea !important; }
+                .light-theme .diagram-card[data-node-type="queue"]         { border-color: #d97706 !important; }
+                .light-theme .diagram-card[data-node-type="extension"]     { border-color: #dc2626 !important; }
+                .light-theme .diagram-card[data-node-type="outbound"]      { border-color: #ea580c !important; }
+                .light-theme .diagram-card[data-node-type="trunk"]         { border-color: #0891b2 !important; }
+
+                /* Text colors overrides inside card — white for high contrast on filled color cards */
+                .light-theme .diagram-card span.text-white,
+                .light-theme .diagram-card .text-white {
+                    color: #ffffff !important;
+                    font-weight: 800 !important;
+                }
+                .light-theme .diagram-card .text-gray-400,
+                .light-theme .diagram-card .text-gray-300,
+                .light-theme .diagram-card div.text-\[10px\] {
+                    color: #f1f5f9 !important;
+                    font-weight: 600 !important;
+                }
+
+                /* Details box overrides in Light Theme */
+                .light-theme .diagram-card div.font-mono {
+                    color: #ffffff !important;
+                }
+                .light-theme .diagram-card div.font-mono span {
+                    color: #f1f5f9 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-white {
+                    color: #ffffff !important;
+                    font-weight: 700 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-emerald-400 {
+                    color: #6ee7b7 !important;
+                    font-weight: 700 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-purple-400 {
+                    color: #d8b4fe !important;
+                    font-weight: 700 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-red-400 {
+                    color: #b91c1c !important;
+                    font-weight: 700 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-cyan-400 {
+                    color: #0e7490 !important;
+                    font-weight: 700 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-orange-400 {
+                    color: #c2410c !important;
+                    font-weight: 700 !important;
+                }
+                .light-theme .diagram-card div.font-mono span.text-yellow-400 {
+                    color: #854d0e !important;
+                    font-weight: 700 !important;
+                }
+
+                /* Port circle style */
+                .light-theme .diagram-card .absolute.rounded-full {
+                    border-color: #ffffff !important;
+                    background-color: #475569 !important;
+                }
+
+                /* Wires read better on a light canvas */
+                .light-theme .diagram-wire {
+                    opacity: 0.8 !important;
+                }
+                .light-theme .diagram-wire[data-type="ext-route-global"] {
+                    stroke: #475569 !important;
+                    opacity: 0.38 !important;
+                }
+
+                /* While dragging a card, wires must track it instantly —
+                   otherwise the transitioned path (and its arrowhead) lags
+                   behind and appears split from the line */
+                #diagramSvg.wires-live .diagram-wire {
+                    transition: none !important;
+                }
+            

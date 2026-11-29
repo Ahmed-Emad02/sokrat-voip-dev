@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const fs = require('node:fs');
+const fs = require('./fixtures/view-source').fs;
 const path = require('node:path');
 const { execSync } = require('node:child_process');
 

@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const fs = require('./fixtures/view-source').fs;
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');

@@ -51,54 +51,8 @@ const canExportLogs = typeof canExport !== 'undefined' && canExport;
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
-    <script src="/js/tailwindcss-browser.js"></script>
-    <style>
-        :root {
-            --chat-bg: var(--bg-primary, #000000);
-            --chat-surface: var(--bg-card, #101014);
-            --chat-card: var(--bg-card, #101014);
-            --chat-input: var(--bg-secondary, #0a0a0f);
-            --chat-border: var(--border-primary, rgba(255,255,255,.08));
-            --chat-text: var(--text-primary, #f4f4f5);
-            --chat-muted: var(--text-secondary, #a1a1aa);
-            --chat-dim: var(--text-muted, #85858f);
-            --chat-accent: var(--accent-color, #ef4444);
-        }
-        * { box-sizing: border-box; }
-        body {
-            background: var(--chat-bg);
-            color: var(--chat-text);
-            font-family: 'Cairo', 'JetBrains Mono', system-ui, sans-serif;
-            min-height: 100vh;
-            margin: 0;
-        }
-        .mono { font-family: 'JetBrains Mono', monospace; }
-        .panel { background: var(--chat-surface); border: 1px solid var(--chat-border); border-radius: 14px; }
-        .conversation-item { cursor: pointer; transition: background .15s ease, border-color .15s ease; border: 1px solid transparent; }
-        .conversation-item:hover { background: var(--bg-hover, #1c1c24); }
-        .conversation-item.active { background: rgba(239,68,68,.10); border-color: rgba(239,68,68,.32); }
-        .msg-bubble { background: var(--chat-card); border: 1px solid var(--chat-border); border-radius: 12px; padding: 10px 12px; max-width: 78%; }
-        .msg-bubble .msg-head { color: var(--chat-dim); font-size: 10px; margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
-        .msg-bubble .msg-body { font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-        .msg-bubble .msg-attachments { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-        .msg-bubble .attachment { display: flex; align-items: center; gap: 8px; background: var(--chat-input); border: 1px solid var(--chat-border); border-radius: 8px; padding: 7px 9px; font-size: 11px; color: var(--chat-muted); text-decoration: none; }
-        .msg-bubble .attachment:hover { border-color: var(--chat-accent); color: var(--chat-text); }
-        .msg-bubble img { max-width: 260px; max-height: 180px; border-radius: 8px; border: 1px solid var(--chat-border); display: block; }
-        .contact-card { margin-top: 8px; background: var(--chat-input); border: 1px solid rgba(239,68,68,.28); border-radius: 10px; padding: 10px; }
-        .contact-card .contact-name { font-size: 13px; font-weight: 800; }
-        .contact-card .contact-meta { color: var(--chat-dim); font-size: 11px; margin-top: 3px; }
-        .filter-input { background: var(--chat-input); border: 1px solid var(--chat-border); border-radius: 8px; color: var(--chat-text); padding: 8px 10px; font-size: 11px; outline: none; }
-        .filter-input:focus { border-color: var(--chat-accent); box-shadow: 0 0 0 2px rgba(239,68,68,.16); }
-        .tool-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--chat-card); border: 1px solid var(--chat-border); color: var(--chat-text); border-radius: 8px; padding: 8px 11px; font-size: 11px; font-weight: 700; cursor: pointer; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
-        .tool-btn:hover { background: var(--bg-hover, #1c1c24); border-color: var(--chat-accent); }
-        .tool-btn.primary { background: var(--chat-accent); border-color: var(--chat-accent); color: #fff; }
-        .empty-state { color: var(--chat-dim); text-align: center; padding: 40px 16px; font-size: 12px; }
-        @media (max-width: 900px) {
-            .chat-grid { grid-template-columns: 1fr !important; }
-            .chat-list { max-height: 320px; }
-            .msg-bubble { max-width: 92%; }
-        }
-    </style>
+    <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/views/chat-logs.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="flex flex-col md:flex-row min-h-screen">
     <%- include('sidebar') %>

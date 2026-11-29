@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
+const fs = require('./fixtures/view-source').fs;
 const path = require('path');
 
 const serverJsPath = path.join(__dirname, '../server.js');

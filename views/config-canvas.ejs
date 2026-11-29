@@ -10,7 +10,7 @@ var pageRtl = (typeof isRtl !== 'undefined') ? isRtl : (activeLang === 'ar');
     <title>Sokrat VOIP - PBX Tree</title>
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/css/fonts.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '1' %>">
-    <script src="/js/tailwindcss-browser.js"></script>
+    <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
     <script>
         (function () {
             var serverTheme = '<%= typeof currentTheme !== "undefined" ? currentTheme : "" %>';

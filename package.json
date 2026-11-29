@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "build:css": "node node_modules/@tailwindcss/cli/dist/index.mjs -i assets/tailwind.css -o public/css/tailwind.css --minify && node node_modules/tailwindcss3/lib/cli.js -c assets/tailwind3.config.js -i assets/tailwind3.css -o public/css/tailwind3.css --minify"
   },
   "keywords": [],
   "author": "",
@@ -25,5 +26,9 @@
     "nodemailer": "^9.0.3",
     "socket.io": "^4.8.3",
     "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "tailwindcss3": "npm:tailwindcss@3.4.17"
   }
 }

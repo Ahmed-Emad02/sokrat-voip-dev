@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const fs = require('./fixtures/view-source').fs;
 const path = require('node:path');
 
 const rootDir = path.join(__dirname, '..');
@@ -25,7 +25,8 @@ test('vendored libraries are present locally', () => {
         'public/js/xterm-addon-fit.js',
         'public/js/anime.min.js',
         'public/js/flatpickr.min.js',
-        'public/js/tailwindcss-browser.js',
+        'public/css/tailwind.css',
+        'public/css/tailwind3.css',
         'public/css/xterm.css',
         'public/css/flatpickr.min.css'
     ]) {

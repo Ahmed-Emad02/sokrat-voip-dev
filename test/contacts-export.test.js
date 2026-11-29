@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const fs = require('./fixtures/view-source').fs;
 const path = require('node:path');
-const ejs = require('ejs');
+const ejs = require('./fixtures/view-source').ejs;
 
 const rootDir = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8');

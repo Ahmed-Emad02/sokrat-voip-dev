@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const ejs = require('ejs');
+const ejs = require('./fixtures/view-source').ejs;
 const moment = require('moment');
 
 const cdrEjsPath = path.join(__dirname, '../views/cdr.ejs');

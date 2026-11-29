@@ -1,0 +1,356 @@
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #121212;
+            --bg-card: #18181b;
+            --bg-hover: #27272a;
+            --border-primary: #27272a;
+            --border-accent: #3f3f46;
+            --text-primary: #ffffff;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-color: var(--accent-color);
+            --accent-hover: var(--accent-hover);
+        }
+        body { 
+            background-color: var(--bg-primary); 
+            font-family: 'JetBrains Mono', 'Cairo', monospace !important; 
+            color: var(--text-primary); 
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(circle at 10% 20%, rgba(255, 59, 48, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.02) 0%, transparent 45%);
+            pointer-events: none;
+            z-index: -1;
+        }
+        .panel-surface { 
+            background-color: var(--bg-secondary); 
+            border: 1px solid var(--border-primary); 
+        }
+        #contactsTableContainer,
+        #contactsTableContainer table,
+        #contactsTableContainer thead tr {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+        .contact-row.is-selected {
+            background-color: var(--bg-hover) !important;
+        }
+        .accent-orange { color: var(--accent-color); }
+        .font-vibrant-display { font-weight: 900; letter-spacing: -0.01em; }
+
+        /* Light Theme Overrides & High Contrast Button Styles */
+        html.light-theme {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #ffffff;
+            --bg-card: #f1f5f9;
+            --bg-hover: #e2e8f0;
+            --border-primary: #cbd5e1;
+            --border-accent: #94a3b8;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+        }
+        html.light-theme body::before {
+            background:
+                radial-gradient(circle at 10% 20%, rgba(225, 29, 72, 0.04) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(0, 0, 0, 0.02) 0%, transparent 45%) !important;
+        }
+        .blacklist-trigger-btn {
+            background-color: rgba(225, 29, 72, 0.25) !important;
+            color: #fecdd3 !important;
+            border: 1px solid rgba(244, 63, 94, 0.5) !important;
+        }
+        .blacklist-trigger-btn:hover {
+            background-color: rgba(225, 29, 72, 0.4) !important;
+            color: #ffffff !important;
+            border-color: rgba(244, 63, 94, 0.8) !important;
+        }
+        html.light-theme .blacklist-trigger-btn {
+            background-color: #ffe4e6 !important;
+            color: #881337 !important;
+            border: 1px solid #f43f5e !important;
+        }
+        html.light-theme .blacklist-trigger-btn:hover {
+            background-color: #fecdd3 !important;
+            color: #4c0519 !important;
+            border-color: #e11d48 !important;
+        }
+        /* The unified icon-only toolbar button style lives in sidebar.ejs
+           (.icon-tool-btn) so every page toolbar shares the same look. */
+        /* Teardrop reveal for the inline contacts search field.
+           The field grows out of the toolbar button like a droplet: it starts as
+           a pinched circle and stretches into the full rounded bar.
+           NOTE: the element must stay display:flex in every state. Switching
+           from display:none cannot be transitioned, which is why the open
+           animation is driven by an explicit @keyframes instead. */
+        .contacts-search-drop {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            width: 0;
+            height: 2.5rem !important;
+            max-height: 2.5rem !important;
+            box-sizing: border-box !important;
+            opacity: 0;
+            overflow: hidden;
+            /* Percentage radius: the browser resolves it against the CURRENT box
+               on every frame, so the droplet stays a perfect ellipse while it
+               grows. A fixed px value (or 9999px) gets proportionally rescaled
+               as the box resizes, which produces a visible seam mid-animation. */
+            border-radius: 50%;
+            transform-origin: left center;
+            transform: scaleX(0.25) scaleY(0.85);
+            background-color: rgba(24, 24, 27, 0.9);
+            /* The border width is animated from 0 -> 1px. A fixed 1px border
+               would keep 2px of layout width even at width:0, leaving a
+               residual gap between the toolbar buttons while collapsed.
+               (box-shadow is not an option: sidebar.ejs globally forces
+               box-shadow:none !important on every element.) */
+            border: 0 solid rgba(244, 63, 94, 0.45);
+            padding: 0 0;
+            /* The gap to the search button lives on the field itself, so that a
+               collapsed field contributes NO spacing at all and every toolbar
+               button ends up with an identical gap. */
+            margin-inline-start: 0;
+            pointer-events: none;
+        }
+        .contacts-search-drop.is-open {
+            width: 22rem;
+            max-width: calc(100vw - 16rem);
+            height: 2.5rem !important;
+            max-height: 2.5rem !important;
+            box-sizing: border-box !important;
+            opacity: 1;
+            padding: 0 0.85rem;
+            margin-inline-start: 0.75rem;
+            border-width: 1px;
+            pointer-events: auto;
+            animation: contactsSearchDropSpawn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .contacts-search-drop.is-closing {
+            width: 0;
+            height: 2.5rem !important;
+            max-height: 2.5rem !important;
+            box-sizing: border-box !important;
+            opacity: 0;
+            padding: 0 0;
+            margin-inline-start: 0;
+            transform: scaleX(0.25) scaleY(0.85);
+            border-radius: 50%;
+            border-width: 0;
+            pointer-events: none;
+            animation: contactsSearchDropCollapse 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        /* Spawn: a droplet forms at the button and stretches into the bar.
+           The border stays a fully-rounded ellipse for the whole travel and
+           only relaxes into the rounded rectangle at the very end. */
+        @keyframes contactsSearchDropSpawn {
+            0% {
+                width: 0;
+                opacity: 0;
+                border-radius: 50%;
+                border-width: 0;
+                margin-inline-start: 0;
+                transform: scaleX(0.25) scaleY(0.85);
+            }
+            35% {
+                opacity: 1;
+            }
+            100% {
+                width: 22rem;
+                opacity: 1;
+                border-radius: 0.75rem;
+                border-width: 1px;
+                margin-inline-start: 0.75rem;
+                transform: scaleX(1) scaleY(1);
+            }
+        }
+        /* Collapse: the bar relaxes back into a full ellipse and vanishes. */
+        @keyframes contactsSearchDropCollapse {
+            0% {
+                width: 22rem;
+                opacity: 1;
+                border-radius: 0.75rem;
+                border-width: 1px;
+                margin-inline-start: 0.75rem;
+                transform: scaleX(1) scaleY(1);
+            }
+            100% {
+                width: 0;
+                opacity: 0;
+                border-radius: 50%;
+                border-width: 0;
+                margin-inline-start: 0;
+                transform: scaleX(0.25) scaleY(0.85);
+            }
+        }
+        .contacts-search-drop input {
+            min-width: 0;
+            flex: 1;
+            height: 100% !important;
+            box-sizing: border-box !important;
+            background: transparent;
+            border: 0;
+            outline: none;
+            color: #ffffff;
+            font-size: 0.875rem;
+            line-height: normal !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .contacts-search-drop input::placeholder {
+            color: #52525b;
+        }
+        html[dir="rtl"] .contacts-search-drop {
+            transform-origin: right center;
+        }
+        html.light-theme .contacts-search-drop {
+            background-color: rgba(255, 255, 255, 0.95);
+            border-color: rgba(244, 63, 94, 0.55);
+        }
+        html.light-theme .contacts-search-drop input {
+            color: #18181b;
+        }
+        html.light-theme .contacts-search-drop input::placeholder {
+            color: #a1a1aa;
+        }
+        .btn-sync-astdb {
+            background-color: rgba(245, 158, 11, 0.22) !important;
+            color: #fef08a !important;
+            border: 1px solid rgba(245, 158, 11, 0.5) !important;
+        }
+        .btn-sync-astdb:hover {
+            background-color: rgba(245, 158, 11, 0.38) !important;
+            color: #ffffff !important;
+            border-color: rgba(245, 158, 11, 0.8) !important;
+        }
+        html.light-theme .btn-sync-astdb {
+            background-color: #fef3c7 !important;
+            color: #78350f !important;
+            border: 1px solid #f59e0b !important;
+        }
+        html.light-theme .btn-sync-astdb:hover {
+            background-color: #fde68a !important;
+            color: #451a03 !important;
+            border-color: #d97706 !important;
+        }
+        .btn-cancel-action {
+            background-color: #27272a !important;
+            color: #f4f4f5 !important;
+            border: 1px solid #3f3f46 !important;
+        }
+        .btn-cancel-action:hover {
+            background-color: #3f3f46 !important;
+            color: #ffffff !important;
+            border-color: #52525b !important;
+        }
+        html.light-theme .btn-cancel-action {
+            background-color: #e2e8f0 !important;
+            color: #0f172a !important;
+            border: 1px solid #94a3b8 !important;
+        }
+        html.light-theme .btn-cancel-action:hover {
+            background-color: #cbd5e1 !important;
+            color: #020617 !important;
+            border-color: #64748b !important;
+        }
+        .modal-close-icon {
+            color: #a1a1aa !important;
+            background-color: transparent;
+        }
+        .modal-close-icon:hover {
+            color: #ffffff !important;
+            background-color: #27272a !important;
+        }
+        html.light-theme .modal-close-icon {
+            color: #475569 !important;
+            background-color: transparent;
+        }
+        html.light-theme .modal-close-icon:hover {
+            color: #0f172a !important;
+            background-color: #cbd5e1 !important;
+        }
+        .table-action-icon {
+            color: #d4d4d8 !important;
+            background-color: #27272a !important;
+            border: 1px solid #3f3f46 !important;
+        }
+        .table-action-icon:hover {
+            color: #ffffff !important;
+            background-color: #3f3f46 !important;
+            border-color: #52525b !important;
+        }
+        html.light-theme .table-action-icon {
+            color: #0f172a !important;
+            background-color: #e2e8f0 !important;
+            border: 1px solid #94a3b8 !important;
+        }
+        html.light-theme .table-action-icon:hover {
+            color: #020617 !important;
+            background-color: #cbd5e1 !important;
+            border-color: #64748b !important;
+        }
+        html.light-theme #blacklistModalContainer,
+        html.light-theme #addBlacklistModalContainer {
+            background-color: #ffffff !important;
+            border-color: #cbd5e1 !important;
+        }
+        html.light-theme #blacklistModalContainer .bg-\[\#18181b\],
+        html.light-theme #blacklistModalContainer .bg-\[\#09090b\] {
+            background-color: #f8fafc !important;
+            border-color: #cbd5e1 !important;
+        }
+        html.light-theme #blacklistModalContainer input,
+        html.light-theme #addBlacklistModalContainer input,
+        html.light-theme #addBlacklistModalContainer select {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+        }
+        html.light-theme #blacklistModalContainer input::placeholder,
+        html.light-theme #addBlacklistModalContainer input::placeholder {
+            color: #94a3b8 !important;
+        }
+        html.light-theme #blacklistModalContainer .text-white,
+        html.light-theme #addBlacklistModalContainer .text-white {
+            color: #0f172a !important;
+        }
+        html.light-theme #blacklistModalContainer .text-zinc-400,
+        html.light-theme #addBlacklistModalContainer .text-zinc-400 {
+            color: #475569 !important;
+        }
+        html.light-theme #blacklistModalContainer .text-zinc-300,
+        html.light-theme #addBlacklistModalContainer .text-zinc-300 {
+            color: #334155 !important;
+        }
+        html.light-theme #blacklistModalContainer tr:hover {
+            background-color: #f1f5f9 !important;
+        }
+        html.light-theme #blacklistModalContainer .bg-black\/40 {
+            background-color: #f1f5f9 !important;
+            color: #475569 !important;
+            border-color: #cbd5e1 !important;
+        }
+        html.light-theme #addBlacklistModalContainer .bg-\[\#09090b\] {
+            background-color: #f8fafc !important;
+            border-color: #cbd5e1 !important;
+        }
+        html.light-theme #blTotalCount {
+            background-color: #e2e8f0 !important;
+            color: #0f172a !important;
+        }
+        html.light-theme #blActiveCount {
+            background-color: #ffe4e6 !important;
+            color: #9f1239 !important;
+            border-color: #fecdd3 !important;
+        }
+    

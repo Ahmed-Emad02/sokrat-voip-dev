@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const ejs = require('ejs');
+const ejs = require('./fixtures/view-source').ejs;
 const moment = require('moment');
 
 const dashboardPath = path.join(__dirname, '../views/dashboard.ejs');
@@ -235,7 +235,7 @@ test('Dashboard trunk filter dropdown renders clean select with zero emojis', as
 });
 
 test('Dashboard drilldown link carries the duration range into Call History', () => {
-    const fs = require('fs');
+    const fs = require('./fixtures/view-source').fs;
     const src = fs.readFileSync(dashboardPath, 'utf8');
     assert.ok(
         src.includes("if (filters.durationMin) baseUrl += '&durationMin=' + encodeURIComponent(filters.durationMin);"),
