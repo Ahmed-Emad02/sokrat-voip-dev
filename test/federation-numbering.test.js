@@ -96,3 +96,18 @@ test('Dialplan Engine: range mode routes native numbers without site prefixes', 
     assert.doesNotMatch(dialplan, /exten => 101,1,Goto/, 'unrelated local extension is not pinned');
     assert.match(dialplan, /exten => _920\.,1,NoOp/, 'remote egress keeps the 9<site> prefix');
 });
+
+test('Dialplan Engine: every paired PBX accepts hub supervisor calls in both numbering modes', () => {
+    const peers = [
+        { id: 1, node_name: 'Branch', site_code: '20', iax_peer_outbound: 'fed_out_site20', allow_internal_dialing: 1, ext_range_start: '2000', ext_range_end: '2999' },
+        { id: 2, node_name: 'NoRange', site_code: '30', iax_peer_outbound: 'fed_out_site30', allow_internal_dialing: 1 }
+    ];
+    for (const numbering_mode of ['range', 'site_code']) {
+        const dialplan = generateDialplanConfig(peers, { local_site_code: '10', numbering_mode, local_ext_range_start: '1000', local_ext_range_end: '1999' }, [], []);
+        for (const site of ['20', '30']) {
+            const context = dialplan.split(`[from-federation-site${site}]`)[1].split(/\n\[/)[0];
+            assert.ok(context.includes(`exten => _SOKRATSUP.,1,Set(SOKRAT_SUP_FROM_SITE=${site})`), `${numbering_mode}: site ${site} tags supervisor calls with its site`);
+            assert.ok(context.includes('same => n,Goto(from-sokrat-supervise-fed,${EXTEN},1)'), `${numbering_mode}: site ${site} hands off to the supervisor context`);
+        }
+    }
+});

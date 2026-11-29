@@ -161,6 +161,11 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                 <h2 class="text-xl font-vibrant-display text-[var(--text-primary)] tracking-tight <%= isRtl ? 'text-right' : '' %>"><%= t.title %> <span class="accent-orange"><%= t.subtitle %></span></h2>
             </div>
             <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                <div id="superviseBadge" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)] text-xs font-bold text-[var(--text-primary)]">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span id="superviseBadgeText"></span>
+                    <button type="button" id="superviseBadgeHangup" title="<%= isRtl ? 'إنهاء المراقبة' : 'End supervision' %>" aria-label="<%= isRtl ? 'إنهاء المراقبة' : 'End supervision' %>" class="shrink-0 w-5 h-5 rounded-md flex items-center justify-center cursor-pointer text-[var(--text-secondary)] hover:text-white hover:bg-rose-600 transition">&times;</button>
+                </div>
                 <div class="inline-flex items-center p-1 rounded-xl bg-[var(--bg-card)] border border-[var(--border-primary)] gap-1">
                     <button type="button" id="btn-op-grid" onclick="setOperatorViewMode('grid')" title="<%= t.viewGrid %>" aria-label="<%= t.viewGrid %>" class="p-1.5 rounded-lg flex items-center justify-center transition cursor-pointer btn-primary">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
@@ -569,7 +574,16 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
             </section>
         </div>
     </div>
+    <dialog id="superviseLaunchDialog" aria-labelledby="superviseLaunchTitle" class="bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-primary)] rounded-xl p-5" style="inset: 0; margin: auto; width: min(24rem, calc(100% - 2rem));">
+        <h2 id="superviseLaunchTitle" class="text-sm font-bold"></h2>
+        <p id="superviseLaunchHint" class="text-xs text-[var(--text-secondary)] mt-2"></p>
+        <form method="dialog" class="flex flex-wrap justify-end gap-2 mt-4">
+            <button class="px-3 py-2 rounded-lg border border-[var(--border-primary)]" autofocus><%= isRtl ? 'إلغاء' : 'Cancel' %></button>
+            <button type="button" id="superviseLaunchBuiltIn" class="btn-primary px-3 py-2 rounded-lg"><%= isRtl ? 'فتح الهاتف المدمج' : 'Open built-in phone' %></button>
+        </form>
+    </dialog>
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/js/views/supervise-launcher.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
         let currentOpViewMode = localStorage.getItem('operator_view_mode') || 'grid';
@@ -982,24 +996,23 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
             }
 
             function launchSipUrl(url) {
-                var iframe = document.getElementById('sip-protocol-iframe');
-                if (!iframe) {
-                    iframe = document.createElement('iframe');
-                    iframe.id = 'sip-protocol-iframe';
-                    iframe.style.display = 'none';
-                    document.body.appendChild(iframe);
-                }
-                iframe.src = url;
-
-                var a = document.createElement('a');
-                a.href = url;
-                a.style.display = 'none';
-                document.body.appendChild(a);
-                a.click();
-                setTimeout(function() { if (a.parentNode) a.remove(); }, 500);
+                window.location.assign(url);
             }
 
-            window.handleSelectAction = function(extension, action, peerId) {
+            const superviseLaunchDialog = document.getElementById('superviseLaunchDialog');
+            const superviseLaunchBuiltIn = document.getElementById('superviseLaunchBuiltIn');
+            let pendingSupervision = null;
+            superviseLaunchBuiltIn.addEventListener('click', () => {
+                if (!pendingSupervision) return;
+                const { action, extension, peerId } = pendingSupervision;
+                if (window.sokratSupervise?.start(action, extension, peerId)) superviseLaunchDialog.close();
+                else document.getElementById('superviseLaunchHint').textContent = <%- JSON.stringify(isRtl
+                    ? 'اسمح بالنوافذ المنبثقة لهذا الموقع، ثم أعد المحاولة.'
+                    : 'Allow pop-ups for this site, then try again.') %>;
+            });
+            superviseLaunchDialog.addEventListener('close', () => { pendingSupervision = null; });
+
+            window.handleSelectAction = async function(extension, action, peerId) {
                 if (!action) return;
                 var card = document.querySelector('[data-ext="' + extension + '"]') || document.querySelector('[data-extension="' + extension + '"]') || document.getElementById('card-' + extension);
                 if (card && typeof anime !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1011,19 +1024,25 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                     });
                 }
 
-                if (action === 'listen') {
-                    const prefix = (typeof window.getSpyPrefix === 'function') ? window.getSpyPrefix('spy_listen', '222') : '222';
-                    launchSipUrl('sip:' + prefix + extension);
-                } else if (action === 'whisper') {
-                    const prefix = (typeof window.getSpyPrefix === 'function') ? window.getSpyPrefix('spy_whisper', '223') : '223';
-                    launchSipUrl('sip:' + prefix + extension);
-                } else if (action === 'barge') {
-                    const prefix = (typeof window.getSpyPrefix === 'function') ? window.getSpyPrefix('spy_barge', '224') : '224';
-                    launchSipUrl('sip:' + prefix + extension);
-                } else if (action === 'hijack') {
-                    const prefix = (typeof window.getSpyPrefix === 'function') ? window.getSpyPrefix('spy_hijack', '225') : '225';
-                    launchSipUrl('sip:' + prefix + extension);
-                } else if (action === 'transfer') {
+                if (action === 'listen' || action === 'whisper' || action === 'barge' || action === 'hijack') {
+                    // Every supervision call uses the built-in phone popup, including
+                    // extensions on a federated PBX (peerId). The popup opens from the
+                    // dialog button click, which carries the browser's user gesture.
+                    pendingSupervision = { action, extension, peerId: peerId || null };
+                    const labels = <%- JSON.stringify(isRtl
+                        ? { listen: 'استماع', whisper: 'همس', barge: 'تدخل في المكالمة', hijack: 'سحب المكالمة' }
+                        : { listen: 'Listen', whisper: 'Whisper', barge: 'Barge into call', hijack: 'Hijack call' }) %>;
+                    document.getElementById('superviseLaunchTitle').textContent = labels[action] + ' · ' + extension;
+                    document.getElementById('superviseLaunchHint').textContent = action === 'hijack'
+                        ? <%- JSON.stringify(isRtl ? 'سيُفصل الموظف عن المكالمة عند سحبها.' : 'Taking over disconnects the agent from the call.') %>
+                        : action === 'barge'
+                            ? <%- JSON.stringify(isRtl ? 'سيسمعك طرفا المكالمة.' : 'Both parties will hear you.') %>
+                            : '';
+                    superviseLaunchDialog.showModal();
+                    return;
+                }
+
+                if (action === 'transfer') {
                     if (typeof openTransferModal === 'function') {
                         openTransferModal(extension);
                     }

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="<%= currentLang %>" dir="<%= isRtl ? 'rtl' : 'ltr' %>" class="<%= currentTheme === 'light' ? 'light-theme' : 'dark-theme' %>">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= isRtl ? 'مشرف المكالمة' : 'Call Supervisor' %> · Sokrat VoIP</title>
+    <link rel="icon" href="/favicon.png">
+    <link rel="stylesheet" href="/css/fonts.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/views/supervise.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <img src="<%= currentTheme === 'light' ? '/logo.png' : '/logo_light_text.png' %>" alt="">
+            <div><strong>SOKRAT <span>VOIP</span></strong><span class="kicker"><%= isRtl ? 'مشرف المكالمة' : 'Call Supervisor' %></span></div>
+        </div>
+        <button type="button" id="closeBtn" aria-label="<%= isRtl ? 'إغلاق' : 'Close' %>">&times;</button>
+    </header>
+    <main>
+        <section id="insecureNotice" class="surface hidden">
+            <h2><%= isRtl ? 'يلزم اتصال آمن (HTTPS)' : 'Secure connection required' %></h2>
+            <p><%= isRtl ? 'افتح لوحة التحكم عبر HTTPS لاستخدام الهاتف المدمج.' : 'Open the dashboard over HTTPS to use the built-in phone.' %></p>
+        </section>
+        <div id="phone" class="hidden">
+            <section id="targetRow" class="surface">
+                <div><span class="kicker"><%= isRtl ? 'التحويلة' : 'Extension' %></span><strong id="targetEl" dir="ltr">&mdash;</strong></div>
+                <div><span class="kicker" id="modeLabel"></span><strong id="timer" dir="ltr">00:00</strong></div>
+                <p id="status" role="status"></p>
+            </section>
+            <div id="modeChips" class="chips hidden" role="group" aria-label="<%= isRtl ? 'وضع الإشراف' : 'Supervision mode' %>">
+                <button type="button" class="chip" data-mode="listen" aria-pressed="false"><%= isRtl ? 'استماع' : 'Listen' %></button>
+                <button type="button" class="chip" data-mode="whisper" aria-pressed="false"><%= isRtl ? 'همس' : 'Whisper' %></button>
+                <button type="button" class="chip" data-mode="barge" aria-pressed="false"><%= isRtl ? 'تدخل' : 'Barge' %></button>
+            </div>
+            <div class="actions">
+                <button type="button" id="muteBtn" aria-pressed="false" disabled><%= isRtl ? 'كتم' : 'Mute' %></button>
+                <button type="button" id="hangupBtn" class="danger" disabled><%= isRtl ? 'إنهاء المكالمة' : 'End call' %></button>
+                <button type="button" id="hijackBtn" class="danger-outline" hidden><%= isRtl ? 'سحب المكالمة' : 'Hijack call' %></button>
+            </div>
+            <details class="surface" open>
+                <summary><%= isRtl ? 'إعدادات الصوت' : 'Audio settings' %></summary>
+                <div class="audio-fields">
+                    <label><span class="kicker"><%= isRtl ? 'الميكروفون' : 'Microphone' %></span><select id="micDevice"></select></label>
+                    <label><span class="kicker"><%= isRtl ? 'السماعة' : 'Speaker' %></span><select id="speakerDevice"></select></label>
+                    <label><span class="kicker"><%= isRtl ? 'مستوى الميكروفون' : 'Mic level' %> <output id="micLevelValue" for="micLevel">100%</output></span><input id="micLevel" type="range" min="0" max="100" value="100"></label>
+                    <label><span class="kicker"><%= isRtl ? 'مستوى السماعة' : 'Speaker volume' %> <output id="speakerLevelValue" for="speakerLevel">100%</output></span><input id="speakerLevel" type="range" min="0" max="100" value="100"></label>
+                </div>
+                <button type="button" id="enableAudio" hidden><%= isRtl ? 'تشغيل الصوت' : 'Enable audio' %></button>
+                <p id="audioStatus" role="status" hidden></p>
+            </details>
+        </div>
+    </main>
+    <dialog id="hijackDialog" aria-labelledby="hijackTitle">
+        <h2 id="hijackTitle"><%= isRtl ? 'سحب المكالمة؟' : 'Hijack this call?' %></h2>
+        <p><%= isRtl ? 'سيُفصل الموظف عن المكالمة وستتحدث أنت مع الطرف الآخر.' : 'The agent will be disconnected and you will take over the call with the other party.' %></p>
+        <form method="dialog" class="actions">
+            <button value="cancel" autofocus><%= isRtl ? 'إلغاء' : 'Cancel' %></button>
+            <button value="hijack" class="danger"><%= isRtl ? 'سحب المكالمة' : 'Hijack call' %></button>
+        </form>
+    </dialog>
+    <script>
+        window.SUPERVISE_I18N = {
+            lang: '<%= currentLang %>',
+            labels: {
+                en: {
+                    connecting: 'Connecting…', ringing: 'Ringing…', connected: 'Connected', ended: 'Call ended', failed: 'Call failed',
+                    micDenied: 'Microphone permission was denied.', mute: 'Mute', unmute: 'Unmute', waiting: 'Waiting for a call…',
+                    listen: 'Listen', whisper: 'Whisper', barge: 'Barge', hijack: 'Hijack', hijackFailed: 'Could not take over this call.',
+                    defaultDevice: 'System default', micDevice: 'Microphone', speakerDevice: 'Speaker',
+                    audioFailed: 'Could not use that audio device.', speakerUnsupported: 'Use system settings to change speakers in this browser.'
+                },
+                ar: {
+                    connecting: 'جارٍ الاتصال…', ringing: 'يرنّ…', connected: 'متصل', ended: 'انتهت المكالمة', failed: 'فشل الاتصال',
+                    micDenied: 'تم رفض إذن الميكروفون.', mute: 'كتم', unmute: 'إلغاء الكتم', waiting: 'بانتظار مكالمة…',
+                    listen: 'استماع', whisper: 'همس', barge: 'تدخل', hijack: 'سحب المكالمة', hijackFailed: 'تعذّر سحب هذه المكالمة.',
+                    defaultDevice: 'إعداد النظام الافتراضي', micDevice: 'ميكروفون', speakerDevice: 'سماعة',
+                    audioFailed: 'تعذّر استخدام جهاز الصوت هذا.', speakerUnsupported: 'لتغيير السماعة في هذا المتصفح، استخدم إعدادات النظام.'
+                }
+            }
+        };
+    </script>
+    <script src="/js/jssip.min.js"></script>
+    <script src="/js/views/supervise.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
+</body>
+</html>

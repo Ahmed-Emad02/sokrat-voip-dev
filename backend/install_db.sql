@@ -1432,6 +1432,28 @@ CREATE TABLE IF NOT EXISTS `sokrat_web_sessions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------------
+-- Sokrat built-in supervisor softphone (WebRTC line pool)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sokrat_supervisor_endpoints` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `sip_username` VARCHAR(64) NOT NULL,
+  `sip_secret_enc` TEXT NOT NULL,
+  `status` ENUM('free','leased') NOT NULL DEFAULT 'free',
+  `lease_id` CHAR(32) DEFAULT NULL,
+  `lease_user` VARCHAR(100) DEFAULT NULL,
+  `mode` VARCHAR(16) DEFAULT NULL,
+  `target_extension` VARCHAR(20) DEFAULT NULL,
+  `lease_expires_at` DATETIME DEFAULT NULL,
+  `last_used_at` DATETIME DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_sokrat_supervisor_sip_username` (`sip_username`),
+  UNIQUE KEY `uq_sokrat_supervisor_lease` (`lease_id`),
+  UNIQUE KEY `uq_sokrat_supervisor_user` (`lease_user`),
+  KEY `idx_sokrat_supervisor_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------------
 -- Dashboard user -> Cloud Tenant binding (existing installations)
 -- ---------------------------------------------------------------------------
 SET @sokrat_sql := (

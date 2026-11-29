@@ -1692,6 +1692,17 @@ PYEOF
         sed -i '/\[from-internal-custom\]/a include => sokrat-call-codes-custom' /etc/asterisk/extensions_custom.conf
     fi
 
+    # Sokrat built-in supervisor softphone dialplan include
+    touch /etc/asterisk/extensions_sokrat_supervise.conf
+    chown asterisk:asterisk /etc/asterisk/extensions_sokrat_supervise.conf 2>/dev/null || true
+    chmod 644 /etc/asterisk/extensions_sokrat_supervise.conf 2>/dev/null || true
+
+    if ! grep -qF '#include extensions_sokrat_supervise.conf' /etc/asterisk/extensions_custom.conf 2>/dev/null; then
+        echo '' >> /etc/asterisk/extensions_custom.conf
+        echo '; Sokrat Built-in Supervisor Softphone' >> /etc/asterisk/extensions_custom.conf
+        echo '#include extensions_sokrat_supervise.conf' >> /etc/asterisk/extensions_custom.conf
+    fi
+
     # Hand Issabel's own feature codes back to Issabel. The Sokrat directed-pickup
     # patterns (_*X., _*1X., _*8X.) match every *<code>, and Asterisk drops a
     # literal extension that arrives through an include once the context already

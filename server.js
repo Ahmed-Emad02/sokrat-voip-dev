@@ -78,6 +78,7 @@ const createExtensionAgentStatusRouter = require('./routes/extension-agent-statu
 const createAiEvaluationRouter = require('./routes/ai-evaluation');
 const createTenantCallsRouter = require('./routes/tenant-calls');
 const { TenantCallService, normalizeOrigin } = require('./lib/tenant-calls');
+const { SupervisorLineService, normalizeMode: normalizeSuperviseMode, isValidExtension: isValidSuperviseExtension } = require('./lib/supervisor-lines');
 const createCustomersRouter = require('./routes/customers');
 const { CustomerService } = require('./lib/customers');
 const { isRootSession, isAiCampaignRow, canAccessAiCampaign } = require('./lib/ai/access');
@@ -3212,6 +3213,22 @@ void tenantCallService.ensureSchema().catch((error) => {
     console.error('[tenant-calls] schema init:', error.message);
 });
 
+// Built-in supervisor softphone: a pool of WebRTC PJSIP endpoints leased by
+// dashboard users from the Live Panel (Listen / Whisper / Barge / Hijack).
+const supervisorLineService = new SupervisorLineService({
+    db: asteriskPool,
+    encrypt,
+    decrypt,
+    config: {
+        wssUrl: process.env.SOKRAT_SUPERVISE_WSS_URL || process.env.SOKRAT_GUEST_WSS_URL || '',
+        sipDomain: process.env.SOKRAT_SUPERVISE_SIP_DOMAIN || process.env.SOKRAT_GUEST_SIP_DOMAIN || ''
+    }
+});
+void supervisorLineService.ensureSchema()
+    .then(() => supervisorLineService.ensurePool())
+    .then(() => supervisorLineService.syncConfig())
+    .catch((error) => console.error('[supervisor-lines] init:', error.message));
+
 const customerService = new CustomerService({ db: asteriskPool });
 void customerService.ensureSchema().catch((error) => {
     console.error('[customers] schema init:', error.message);
@@ -5666,7 +5683,16 @@ app.post('/login', async (req, res) => {
 // GET /logout - destroy session
 app.get('/logout', (req, res) => {
     const redirect = req.query.redirect;
+    const userId = req.session && req.session.userId;
+    const username = req.session && req.session.username;
     req.session.destroy(() => {
+        // Release any supervisor softphone line the user still holds.
+        if (userId) {
+            supervisorLineService.releaseByUser(`u:${userId}`).catch((err) => {
+                console.error('[supervisor-lines] release on logout:', err.message);
+            });
+            console.log(`[supervisor] released lines on logout for ${username || userId}`);
+        }
         const target = redirect && typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
             ? '/login?redirect=' + encodeURIComponent(redirect)
             : '/login';
@@ -11252,6 +11278,165 @@ app.post('/api/hijack', requireAuth, requireActionPermission('operator-hijack'),
     }
 });
 
+// --- BUILT-IN SUPERVISOR SOFTPHONE (WebRTC pool) ---
+// POST /api/supervise - lease a supervisor line for listen/whisper/barge/hijack.
+app.post('/api/supervise', requireAuth, (req, res, next) => {
+    if (!req.session?.userId || getTenantId(req) || req.isApiKeyAuthenticated || req.embedSession) {
+        return res.status(403).json({ success: false, error: 'A local dashboard session is required.' });
+    }
+    const mode = normalizeSuperviseMode(req.body && req.body.mode);
+    if (!mode) {
+        return res.status(400).json({ success: false, error: 'mode must be one of listen, whisper, barge, hijack.' });
+    }
+    requireActionPermission(`operator-${mode}`)(req, res, next);
+}, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const mode = normalizeSuperviseMode(req.body && req.body.mode);
+        const target = String((req.body && req.body.targetExtension) || '').trim();
+        const rawPeerId = req.body && req.body.peerId;
+        const peerId = rawPeerId == null || rawPeerId === '' || rawPeerId === 0 ? null : Number(rawPeerId);
+
+        if (!isValidSuperviseExtension(target)) {
+            return res.status(400).json({ success: false, error: 'targetExtension must be digits only.' });
+        }
+        if (peerId !== null && (!Number.isInteger(peerId) || peerId <= 0)) {
+            return res.status(400).json({ success: false, error: 'Invalid PBX server.' });
+        }
+        const scoped = getUserScopedExtensions(req);
+        // Scoped extensions are local ones; a remote server's extension is never in scope.
+        if (scoped && (peerId !== null || !scoped.includes(target))) {
+            return res.status(403).json({ success: false, error: 'Target extension is outside your scope.' });
+        }
+
+        let targetChannel;
+        let remote = null;
+        if (peerId === null) {
+            const call = activeCalls[target];
+            if (!call?.channel) {
+                return res.status(404).json({ success: false, error: `No active call found for extension ${target}` });
+            }
+            if (req.body.expectedChannel != null && req.body.expectedChannel !== call.channel) {
+                return res.status(409).json({ success: false, error: 'The target call has changed.' });
+            }
+            targetChannel = call.channel;
+        } else {
+            // The call lives on a federated PBX (paired by site code or by
+            // extension range). That PBX grants a one-time key; our supervisor
+            // line then dials it over the IAX2 federation trunk.
+            if (federationHub?.localSettings?.panel_role !== 'central') {
+                return res.status(403).json({ success: false, error: 'This PBX is not the central federation node.' });
+            }
+            const [peerRows] = await pool.query('SELECT * FROM `asterisk`.`sokrat_federation_peers` WHERE id = ? LIMIT 1', [peerId]);
+            const peer = peerRows && peerRows[0];
+            if (!peer) return res.status(404).json({ success: false, error: 'Unknown PBX server.' });
+            const grant = await executePeerAction({
+                pool,
+                peer,
+                localSiteCode: federationHub.localSettings?.local_site_code || '10',
+                actor: req.session.username || String(req.session.userId),
+                method: 'POST',
+                path: '/api/operator/supervise-grant',
+                body: { mode, targetExtension: target, expectedChannel: req.body.expectedChannel ?? null },
+                decryptFn: decrypt,
+                requestFn: federationRequest,
+                timeout: 8000
+            });
+            if (!grant.ok) {
+                return res.status(grant.status || 502).json({ success: false, error: grant.error || 'The remote PBX refused the request.' });
+            }
+            targetChannel = grant.data && grant.data.target_channel;
+            remote = {
+                peer: peer.iax_peer_outbound || `fed_out_site${peer.site_code}`,
+                key: grant.data && grant.data.key
+            };
+        }
+
+        const leaseUser = `u:${req.session.userId}`;
+        const permissions = req.session.userPermissions || [];
+        const allowModeSwitch = mode !== 'hijack' && (isSuperAdmin(req) ||
+            ['operator-listen', 'operator-whisper', 'operator-barge'].every(permission => permissions.includes(permission)));
+        const canHijack = isSuperAdmin(req) || permissions.includes('operator-hijack');
+        const lease = await supervisorLineService.lease({ user: leaseUser, mode, target, allowModeSwitch, targetChannel, remote });
+
+        console.log(`[supervisor] ${req.session.username || leaseUser} -> ${mode} ${target}${remote ? ` via ${remote.peer}` : ''} (lease ${lease.lease_id}, line ${lease.extension})`);
+        res.json({
+            success: true,
+            lease_id: lease.lease_id,
+            extension: lease.extension,
+            password: lease.password,
+            sip_domain: lease.sip_domain,
+            wss_url: lease.wss_url,
+            dial: lease.dial,
+            allow_mode_switch: lease.allow_mode_switch,
+            can_hijack: canHijack,
+            target_channel: targetChannel || null,
+            peer_id: peerId,
+            call_token: lease.call_token,
+            mode: lease.mode,
+            target: lease.target,
+            lease_ttl_seconds: lease.lease_ttl_seconds
+        });
+    } catch (error) {
+        const status = error && error.status ? error.status : 400;
+        res.status(status).json({ success: false, error: error.message, code: error.code });
+    }
+});
+
+// POST /api/operator/supervise-grant - peer side of federated supervision.
+// Only a signed request from the federation hub reaches this; the hub's
+// supervisor line then dials SOKRATSUP<key> over the IAX2 trunk.
+app.post('/api/operator/supervise-grant', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!req.isFederationAuthenticated || !req.federationSiteCode) {
+        return res.status(403).json({ success: false, error: 'Federation authentication required.' });
+    }
+    try {
+        const mode = normalizeSuperviseMode(req.body && req.body.mode);
+        const target = String((req.body && req.body.targetExtension) || '').trim();
+        if (!mode || !isValidSuperviseExtension(target)) {
+            return res.status(400).json({ success: false, error: 'A valid mode and targetExtension are required.' });
+        }
+        const call = activeCalls[target];
+        if (!call?.channel) {
+            return res.status(404).json({ success: false, error: `No active call found for extension ${target}` });
+        }
+        if (req.body.expectedChannel != null && req.body.expectedChannel !== call.channel) {
+            return res.status(409).json({ success: false, error: 'The target call has changed.' });
+        }
+        const grant = await supervisorLineService.grantFederated({ site: req.federationSiteCode, mode, target, targetChannel: call.channel });
+        console.log(`[supervisor] site ${req.federationSiteCode} -> ${mode} ${target} (federated grant)`);
+        res.json({ success: true, key: grant.key, target_channel: grant.target_channel });
+    } catch (error) {
+        const status = error && error.status ? error.status : 400;
+        res.status(status).json({ success: false, error: error.message, code: error.code });
+    }
+});
+
+// POST /api/supervise/:leaseId/heartbeat - extend the lease TTL.
+app.post('/api/supervise/:leaseId/heartbeat', requireAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await supervisorLineService.heartbeat(req.params.leaseId, `u:${req.session.userId}`);
+        res.json(result);
+    } catch (error) {
+        const status = error && error.status ? error.status : 400;
+        res.status(status).json({ success: false, error: error.message, code: error.code });
+    }
+});
+
+// DELETE /api/supervise/:leaseId - release the lease and hang up any channel.
+app.delete('/api/supervise/:leaseId', requireAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await supervisorLineService.release(req.params.leaseId, `u:${req.session.userId}`);
+        res.json(result);
+    } catch (error) {
+        const status = error && error.status ? error.status : 400;
+        res.status(status).json({ success: false, error: error.message, code: error.code });
+    }
+});
+
 // POST /api/transfer - Blind transfer an active or ringing call to another destination
 app.post('/api/transfer', requireAuth, requireActionPermission('operator-transfer'), async (req, res) => {
     try {
@@ -11549,6 +11734,20 @@ app.get('/operator', (req, res) => {
     try {
         res.render('operator', { moment });
     } catch (error) { res.status(500).send("Operator Panel Engine Error: " + error.message); }
+});
+
+// --- BUILT-IN SUPERVISOR SOFTPHONE POPUP (companion window) ---
+app.get('/supervise', requireAuth, (req, res) => {
+    try {
+        const currentLang = (req.session && req.session.lang) || req.query.lang || 'en';
+        res.render('supervise', {
+            currentLang: currentLang === 'ar' ? 'ar' : 'en',
+            isRtl: currentLang === 'ar',
+            currentTheme: res.locals.currentTheme || req.session?.theme || 'dark'
+        });
+    } catch (error) {
+        res.status(500).send('Supervisor softphone error: ' + error.message);
+    }
 });
 
 // --- GSM DONGLES MONITOR & USSD ROUTING ENGINE ---

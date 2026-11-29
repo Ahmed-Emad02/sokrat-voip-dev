@@ -2777,6 +2777,17 @@ if ! grep -qF 'include => sokrat-call-codes-custom' /etc/asterisk/extensions_cus
     sed -i '/\[from-internal-custom\]/a include => sokrat-call-codes-custom' /etc/asterisk/extensions_custom.conf
 fi
 
+# 9a-supervise — Sokrat built-in supervisor softphone dialplan include
+touch /etc/asterisk/extensions_sokrat_supervise.conf
+chown asterisk:asterisk /etc/asterisk/extensions_sokrat_supervise.conf 2>/dev/null || true
+chmod 644 /etc/asterisk/extensions_sokrat_supervise.conf 2>/dev/null || true
+
+if ! grep -qF '#include extensions_sokrat_supervise.conf' /etc/asterisk/extensions_custom.conf 2>/dev/null; then
+    echo '' >> /etc/asterisk/extensions_custom.conf
+    echo '; Sokrat Built-in Supervisor Softphone' >> /etc/asterisk/extensions_custom.conf
+    echo '#include extensions_sokrat_supervise.conf' >> /etc/asterisk/extensions_custom.conf
+fi
+
 if ! grep -qF '#include sokrat_federation.conf' /etc/asterisk/extensions_custom.conf 2>/dev/null; then
     echo '' >> /etc/asterisk/extensions_custom.conf
     echo '; Sokrat IAX2 Federation Custom Dialplan Contexts' >> /etc/asterisk/extensions_custom.conf

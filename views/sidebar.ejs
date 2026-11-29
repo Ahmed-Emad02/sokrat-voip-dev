@@ -122,6 +122,9 @@ function can(tab) {
         background-color: #050507;
         opacity: 1;
         transition: opacity 260ms ease, visibility 0s linear 260ms;
+        /* Own compositor layer from the first frame, so fading never has to
+           create one on a busy frame. */
+        will-change: opacity;
     }
     html.light-theme #theme-loading-overlay {
         background-color: #f9fafb;
@@ -228,13 +231,19 @@ function can(tab) {
         const elapsed = Date.now() - overlayStartTime;
         const remaining = Math.max(0, 180 - elapsed);
         setTimeout(() => {
-            const overlay = document.getElementById('theme-loading-overlay');
-            if (!overlay) return;
-            // Fade fully, then hide: visibility flips only after the fade ends.
-            overlay.style.transition = 'opacity 260ms ease, visibility 0s linear 260ms';
-            overlay.style.opacity = '0';
-            overlay.style.pointerEvents = 'none';
-            overlay.style.visibility = 'hidden';
+            // Start on a frame boundary after the page beneath has painted, so
+            // the fade begins with everything rasterized and then runs on the
+            // compositor regardless of what page scripts do meanwhile.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (!overlayDismissed) return;
+                const overlay = document.getElementById('theme-loading-overlay');
+                if (!overlay) return;
+                // Fade fully, then hide: visibility flips only after the fade ends.
+                overlay.style.transition = 'opacity 260ms ease, visibility 0s linear 260ms';
+                overlay.style.opacity = '0';
+                overlay.style.pointerEvents = 'none';
+                overlay.style.visibility = 'hidden';
+            }));
         }, remaining);
     };
 
@@ -243,7 +252,9 @@ function can(tab) {
         if (!overlay) return;
         overlayDismissed = false;
 
-        overlay.style.transition = 'opacity 140ms ease, visibility 0s linear 0s';
+        // Appear instantly: a fade-in would be cut off mid-way when the next
+        // document replaces this one, which reads as a jump.
+        overlay.style.transition = 'none';
         overlay.style.visibility = 'visible';
         overlay.style.pointerEvents = 'auto';
         overlay.style.opacity = '1';
