@@ -268,8 +268,13 @@ test('inbound call webhook is wired to the asterisk database and fires on dongle
     for (const field of ['event', 'caller_number', 'called_number', 'dongle', 'ring_extensions', 'timestamp']) {
         assert.match(fire[0], new RegExp(field), `webhook payload must include ${field}`);
     }
-    assert.match(fire[0], /createHmac\('sha256'/, 'webhook must support HMAC-SHA256 signing');
-    assert.match(fire[0], /X-Sokrat-Signature/, 'webhook must send the X-Sokrat-Signature header');
+    // Signing lives in the shared delivery module so both streams and the test
+    // button sign identically.
+    const delivery = fs.readFileSync(path.join(rootDir, 'lib', 'webhook-delivery.js'), 'utf8');
+    assert.match(delivery, /createHmac\('sha256'/, 'webhook must support HMAC-SHA256 signing');
+    assert.match(delivery, /X-Sokrat-Signature/, 'webhook must send the X-Sokrat-Signature header');
+    assert.match(fire[0], /deliverWebhook\(/, 'the inbound webhook must go through the shared retrying delivery');
+    assert.match(fire[0], /recordWebhookDelivery\(/, 'the inbound webhook must record its last delivery result');
     assert.match(server, /resolveInboundRingExtensions/, 'webhook must resolve ring extensions from the inbound route');
     assert.match(server, /\`asterisk\`\.\`ringgroups\`/, 'ring extension resolution must read FreePBX ring groups');
 
@@ -291,6 +296,10 @@ test('inbound call webhook is wired to the asterisk database and fires on dongle
     assert.match(sidebar, /function saveWebhookSettings\(event\)/, 'sidebar must define saveWebhookSettings');
     assert.match(sidebar, /function testWebhook\(\)/, 'sidebar must define testWebhook');
     assert.match(sidebar, /\/api\/settings\/webhook/, 'sidebar must call the webhook settings API');
+    // Saving with the secret field untouched must keep the stored secret: the API
+    // only returns a mask, so posting an empty string would strip the signature.
+    assert.match(sidebar, /else if \(!secretSaved\) payload\.secret = '';/, 'saving must not erase a stored webhook secret');
+    assert.match(sidebar, /secretEl\.dataset\.secretSaved/, 'the dialog must track whether a secret is stored');
 });
 
 test('offline installer packages and binaries are present in installer-bundle', () => {

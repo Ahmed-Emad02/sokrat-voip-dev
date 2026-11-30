@@ -1312,7 +1312,12 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                 <label for="webhookSecret" class="block text-xs font-bold text-[var(--text-secondary)] mb-1.5"><%= currentLang === 'ar' ? 'مفتاح التوقيع (اختياري)' : 'Signing Secret (optional)' %></label>
                 <input type="password" id="webhookSecret" autocomplete="off" placeholder="Optional HMAC-SHA256 signing key" class="w-full px-3 py-2 text-xs bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:ring-1 focus:ring-[var(--accent-color)] outline-none">
                 <p class="text-[10px] text-[var(--text-muted)] mt-1">If set, requests include <code class="text-[var(--accent-color)]">X-Sokrat-Signature</code> header (HMAC-SHA256 of the JSON body)</p>
+                <label id="webhookSecretClearRow" for="webhookSecretClear" class="mt-2 hidden items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="webhookSecretClear" class="w-3.5 h-3.5 accent-[var(--accent-color)] cursor-pointer">
+                    <span class="text-[10px] font-bold text-amber-400"><%= currentLang === 'ar' ? 'إزالة المفتاح المحفوظ' : 'Remove saved secret' %></span>
+                </label>
             </div>
+            <p id="webhookLastDelivery" class="text-[10px] text-[var(--text-muted)] hidden"></p>
             <div id="webhookStatusMsg" class="text-xs hidden text-center py-1"></div>
             <div class="flex justify-between items-center pt-2 border-t border-[var(--border-primary)]">
                 <button type="button" onclick="testWebhook()" class="px-4 py-2 rounded-lg text-xs font-bold text-blue-500 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 transition cursor-pointer">Test Webhook</button>

@@ -178,6 +178,7 @@ const APP_VERSION = require('./package.json').version;
 let federationHub = null;
 const { syncFeatureCodeHandOff } = require('./lib/feature-code-hand-off');
 const { STATUS_PALETTE, STATUS_ORDER, getStatusStyle, statusTextClass, statusChipClass } = require('./lib/status-palette');
+const { deliver: deliverWebhook, resolveSavedSecret } = require('./lib/webhook-delivery');
 const {
     DEFAULT_CALL_CODES,
     initSokratCallCodes,
@@ -6645,6 +6646,7 @@ app.put('/api/settings/client', requireAuth, handleClientSettingsUpdate);
 
 // --- INBOUND CALL WEBHOOK SETTINGS ---
 let cachedWebhookConfig = { enabled: false, url: '', secret: '', callEventsEnabled: false };
+let cachedWebhookDelivery = null;
 
 async function loadWebhookConfigFromDb() {
     try {
@@ -6660,6 +6662,11 @@ async function loadWebhookConfigFromDb() {
             secret: String(map['webhook_incoming_call_secret'] || '').trim(),
             callEventsEnabled: map['webhook_call_events_enabled'] === 'true'
         };
+        try {
+            cachedWebhookDelivery = map['webhook_last_delivery'] ? JSON.parse(map['webhook_last_delivery']) : null;
+        } catch (_) {
+            cachedWebhookDelivery = null;
+        }
     } catch (_) {}
     return cachedWebhookConfig;
 }
@@ -6743,36 +6750,8 @@ async function fireInboundCallWebhook(callerNumber, calledNumber, dongleId) {
             ring_extensions: ringExtensions,
             timestamp: new Date().toISOString()
         });
-        const parsed = new URL(cachedWebhookConfig.url);
-        const isHttps = parsed.protocol === 'https:';
-        const reqOptions = {
-            hostname: parsed.hostname,
-            port: parsed.port || (isHttps ? 443 : 80),
-            path: parsed.pathname + parsed.search,
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Content-Length': Buffer.byteLength(payload),
-                'User-Agent': 'SokratVoIP-Webhook/1.0'
-            },
-            timeout: 10000
-        };
-        if (cachedWebhookConfig.secret) {
-            const hmac = require('crypto').createHmac('sha256', cachedWebhookConfig.secret).update(payload).digest('hex');
-            reqOptions.headers['X-Sokrat-Signature'] = hmac;
-        }
-        const transport = isHttps ? require('https') : require('http');
-        const req = transport.request(reqOptions, (resp) => {
-            resp.resume();
-        });
-        req.on('error', (err) => {
-            console.error('Webhook delivery failed:', err.message);
-        });
-        req.on('timeout', () => {
-            req.destroy();
-        });
-        req.write(payload);
-        req.end();
+        const result = await deliverWebhook(cachedWebhookConfig.url, payload, { secret: cachedWebhookConfig.secret });
+        await recordWebhookDelivery('incoming_call', result);
     } catch (err) {
         console.error('Webhook delivery failed:', err.message);
     }
@@ -6787,35 +6766,35 @@ async function fireCallLifecycleWebhook(payload) {
     if (!cachedWebhookConfig.enabled || !cachedWebhookConfig.url || !cachedWebhookConfig.callEventsEnabled) return;
     try {
         const body = JSON.stringify(payload);
-        const parsed = new URL(cachedWebhookConfig.url);
-        const isHttps = parsed.protocol === 'https:';
-        const reqOptions = {
-            hostname: parsed.hostname,
-            port: parsed.port || (isHttps ? 443 : 80),
-            path: parsed.pathname + parsed.search,
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Content-Length': Buffer.byteLength(body),
-                'User-Agent': 'SokratVoIP-Webhook/1.0'
-            },
-            timeout: 10000
-        };
-        if (cachedWebhookConfig.secret) {
-            reqOptions.headers['X-Sokrat-Signature'] = require('crypto')
-                .createHmac('sha256', cachedWebhookConfig.secret)
-                .update(body)
-                .digest('hex');
-        }
-        const transport = isHttps ? require('https') : require('http');
-        const req = transport.request(reqOptions, (resp) => resp.resume());
-        req.on('error', (err) => console.error('Call lifecycle webhook delivery failed:', err.message));
-        req.on('timeout', () => req.destroy());
-        req.write(body);
-        req.end();
+        const result = await deliverWebhook(cachedWebhookConfig.url, body, { secret: cachedWebhookConfig.secret });
+        await recordWebhookDelivery(payload && payload.event ? payload.event : 'call_event', result);
     } catch (err) {
         console.error('Call lifecycle webhook delivery failed:', err.message);
     }
+}
+
+/**
+ * Keep the last delivery outcome so the settings dialog can show whether the
+ * endpoint is actually accepting events, instead of leaving it to journalctl.
+ */
+async function recordWebhookDelivery(event, result) {
+    const entry = {
+        event,
+        ok: Boolean(result && result.ok),
+        status: result && result.status != null ? result.status : null,
+        attempts: result && result.attempts ? result.attempts : 0,
+        error: (result && result.error) || null,
+        at: new Date().toISOString()
+    };
+    cachedWebhookDelivery = entry;
+    if (entry.ok) console.log(`[webhook] ${event} delivered (HTTP ${entry.status})`);
+    else console.error(`[webhook] ${event} failed after ${entry.attempts} attempt(s): ${entry.error}`);
+    try {
+        await asteriskPool.execute(
+            'INSERT INTO dashboard_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?',
+            ['webhook_last_delivery', JSON.stringify(entry), JSON.stringify(entry)]
+        );
+    } catch (_) {}
 }
 
 callLifecycle.on('event', (payload) => {
@@ -6833,7 +6812,8 @@ app.get('/api/settings/webhook', requireAuth, async (req, res) => {
             enabled: cachedWebhookConfig.enabled,
             url: cachedWebhookConfig.url,
             secret: cachedWebhookConfig.secret ? '••••••••' : '',
-            call_events_enabled: cachedWebhookConfig.callEventsEnabled
+            call_events_enabled: cachedWebhookConfig.callEventsEnabled,
+            last_delivery: cachedWebhookDelivery
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -6863,10 +6843,14 @@ app.post('/api/settings/webhook', requireAuth, async (req, res) => {
             }
         }
 
+        // The dialog never receives the stored secret, so an omitted field means
+        // "keep the saved one"; an explicit empty string clears it.
+        const nextSecret = resolveSavedSecret(secret, cachedWebhookConfig.secret).trim();
+
         const settingsToSave = [
             ['webhook_incoming_call_enabled', enabled ? 'true' : 'false'],
             ['webhook_incoming_call_url', trimmedUrl],
-            ['webhook_incoming_call_secret', String(secret || '').trim()],
+            ['webhook_incoming_call_secret', nextSecret],
             ['webhook_call_events_enabled', callEventsEnabled ? 'true' : 'false']
         ];
 
@@ -6882,7 +6866,7 @@ app.post('/api/settings/webhook', requireAuth, async (req, res) => {
         cachedWebhookConfig = {
             enabled: enabled ? true : false,
             url: trimmedUrl,
-            secret: String(secret || '').trim(),
+            secret: nextSecret,
             callEventsEnabled
         };
 
@@ -6898,7 +6882,8 @@ app.post('/api/settings/webhook/test', requireAuth, async (req, res) => {
             return res.status(403).json({ success: false, error: 'Forbidden: Super Admin access required' });
         }
         const testUrl = String(req.body.url || cachedWebhookConfig.url || '').trim();
-        const testSecret = req.body.secret !== undefined ? String(req.body.secret || '').trim() : cachedWebhookConfig.secret;
+        // Empty field = "use the saved secret" so a test does not go out unsigned.
+        const testSecret = resolveSavedSecret(req.body.secret, cachedWebhookConfig.secret).trim();
 
         if (!testUrl || !/^https?:\/\//i.test(testUrl)) {
             return res.status(400).json({ success: false, error: 'A valid webhook URL is required' });
@@ -6913,45 +6898,13 @@ app.post('/api/settings/webhook/test', requireAuth, async (req, res) => {
             timestamp: new Date().toISOString()
         });
 
-        const parsed = new URL(testUrl);
-        const isHttps = parsed.protocol === 'https:';
-        const reqOptions = {
-            hostname: parsed.hostname,
-            port: parsed.port || (isHttps ? 443 : 80),
-            path: parsed.pathname + parsed.search,
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Content-Length': Buffer.byteLength(payload),
-                'User-Agent': 'SokratVoIP-Webhook/1.0'
-            },
-            timeout: 10000
-        };
-        if (testSecret) {
-            const hmac = require('crypto').createHmac('sha256', testSecret).update(payload).digest('hex');
-            reqOptions.headers['X-Sokrat-Signature'] = hmac;
+        // One attempt: the operator is watching and needs the real error, not a
+        // three-attempt delay before the same message.
+        const result = await deliverWebhook(testUrl, payload, { secret: testSecret, attempts: 1 });
+        if (!result.ok) {
+            return res.status(502).json({ success: false, error: `Webhook test failed: ${result.error || 'no response'}` });
         }
-
-        const transport = isHttps ? require('https') : require('http');
-        await new Promise((resolve, reject) => {
-            const r = transport.request(reqOptions, (resp) => {
-                let body = '';
-                resp.on('data', chunk => { body += chunk; });
-                resp.on('end', () => {
-                    if (resp.statusCode >= 200 && resp.statusCode < 300) {
-                        resolve();
-                    } else {
-                        reject(new Error(`Remote server responded with HTTP ${resp.statusCode}: ${body.slice(0, 200)}`));
-                    }
-                });
-            });
-            r.on('error', reject);
-            r.on('timeout', () => { r.destroy(); reject(new Error('Connection timed out after 10 seconds')); });
-            r.write(payload);
-            r.end();
-        });
-
-        res.json({ success: true, message: 'Test webhook delivered successfully' });
+        res.json({ success: true, message: 'Test webhook delivered successfully', status: result.status, attempts: result.attempts });
     } catch (err) {
         res.status(500).json({ success: false, error: `Webhook test failed: ${err.message}` });
     }

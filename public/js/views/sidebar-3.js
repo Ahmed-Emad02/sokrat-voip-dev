@@ -871,11 +871,39 @@ async function loadWebhookSettings() {
             const urlEl = document.getElementById('webhookUrl');
             if (urlEl) urlEl.value = data.url || '';
             const secEl = document.getElementById('webhookSecret');
-            if (secEl) { secEl.value = ''; secEl.placeholder = data.secret ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (Saved)' : 'Optional HMAC-SHA256 signing key'; }
+            if (secEl) {
+                secEl.value = '';
+                secEl.placeholder = data.secret ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (Saved)' : 'Optional HMAC-SHA256 signing key';
+                secEl.dataset.secretSaved = data.secret ? '1' : '';
+            }
+            const clearRow = document.getElementById('webhookSecretClearRow');
+            if (clearRow) {
+                clearRow.classList.toggle('hidden', !data.secret);
+                clearRow.classList.toggle('flex', Boolean(data.secret));
+            }
+            const clearEl = document.getElementById('webhookSecretClear');
+            if (clearEl) clearEl.checked = false;
+            renderLastWebhookDelivery(data.last_delivery);
         }
     } catch (e) {
         console.error('Failed to load webhook settings:', e);
     }
+}
+
+// The API only ever returns a masked secret, so the dialog can show what the
+// last real delivery did: a receiver rejecting unsigned or failing requests
+// otherwise stays invisible until someone reads the journal.
+function renderLastWebhookDelivery(delivery) {
+    const el = document.getElementById('webhookLastDelivery');
+    if (!el) return;
+    if (!delivery || !delivery.at) { el.classList.add('hidden'); el.textContent = ''; return; }
+    const when = new Date(delivery.at).toLocaleString();
+    el.classList.remove('hidden');
+    el.classList.toggle('text-emerald-400', Boolean(delivery.ok));
+    el.classList.toggle('text-red-400', !delivery.ok);
+    el.textContent = delivery.ok
+        ? `Last delivery: ${delivery.event} OK (HTTP ${delivery.status}) at ${when}`
+        : `Last delivery failed: ${delivery.event} ${delivery.error || ''} after ${delivery.attempts} attempt(s) at ${when}`;
 }
 
 async function saveWebhookSettings(event) {
@@ -887,12 +915,20 @@ async function saveWebhookSettings(event) {
         msgEl.textContent = 'Saving webhook settings...';
     }
 
+    const secretEl = document.getElementById('webhookSecret');
+    const clearEl = document.getElementById('webhookSecretClear');
+    const typedSecret = secretEl ? secretEl.value.trim() : '';
+    const secretSaved = Boolean(secretEl && secretEl.dataset.secretSaved);
     const payload = {
         enabled: document.getElementById('webhookEnabled') ? document.getElementById('webhookEnabled').checked : false,
         call_events_enabled: document.getElementById('webhookCallEventsEnabled') ? document.getElementById('webhookCallEventsEnabled').checked : false,
-        url: document.getElementById('webhookUrl') ? document.getElementById('webhookUrl').value.trim() : '',
-        secret: document.getElementById('webhookSecret') ? document.getElementById('webhookSecret').value.trim() : ''
+        url: document.getElementById('webhookUrl') ? document.getElementById('webhookUrl').value.trim() : ''
     };
+    // Leave the field blank to keep the stored secret: the API never sends it
+    // back, so posting an empty string would strip the signature.
+    if (clearEl && clearEl.checked) payload.secret = '';
+    else if (typedSecret) payload.secret = typedSecret;
+    else if (!secretSaved) payload.secret = '';
 
     try {
         const resp = await fetch('/api/settings/webhook', {
@@ -933,11 +969,16 @@ async function testWebhook() {
     const url = document.getElementById('webhookUrl') ? document.getElementById('webhookUrl').value.trim() : '';
     const secret = document.getElementById('webhookSecret') ? document.getElementById('webhookSecret').value.trim() : '';
 
+    const secretEl = document.getElementById('webhookSecret');
+    const testPayload = { url };
+    if (secret) testPayload.secret = secret;
+    else if (!(secretEl && secretEl.dataset.secretSaved)) testPayload.secret = '';
+
     try {
         const resp = await fetch('/api/settings/webhook/test', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url, secret })
+            body: JSON.stringify(testPayload)
         });
         const data = await resp.json();
         if (data.success) {
