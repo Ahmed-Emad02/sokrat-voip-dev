@@ -1,0 +1,134 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'dongle-adopt-present.js');
+const { run } = require(SCRIPT);
+
+// Real character devices stand in for by-path tty links: the provisioning
+// writer only accepts /dev paths and the adopter resolves them with realpath.
+const DEV = { a: '/dev/null', b: '/dev/zero', c: '/dev/full', d: '/dev/random', e: '/dev/urandom', f: '/dev/tty' };
+
+const HEADER = '[general]\ninterval=15\n\n[defaults]\ncontext=from-dongle-custom\ninitstate=start\n';
+
+function workspace(sections) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dongle-adopt-'));
+    const conf = path.join(dir, 'dongle.conf');
+    fs.writeFileSync(conf, HEADER + sections);
+    return { dir, conf };
+}
+
+function empty(...names) {
+    return names.map(name => `\n[${name}]\ntxgain=3\nrxgain=3\nimei=\n`).join('');
+}
+
+const E173 = {
+    imei: '352215044511010', imsi: '602040010993942', product: '12d1:1001', model: 'E173',
+    ports: [{ port: DEV.a, baud: 115200 }, { port: DEV.c, baud: 115200 }],
+    byInterface: { 0: DEV.a, 1: DEV.b, 2: DEV.c }
+};
+const E1506 = {
+    imei: '868402004059530', imsi: '602019529273991', product: '12d1:1506', model: 'E173',
+    ports: [{ port: DEV.d, baud: 115200 }, { port: DEV.f, baud: 115200 }],
+    byInterface: { 0: DEV.d, 2: DEV.e, 3: DEV.f }
+};
+
+function runWith(ws, modems, extra = {}) {
+    const probeJson = path.join(ws.dir, 'probe.json');
+    fs.writeFileSync(probeJson, JSON.stringify(modems));
+    return run({
+        conf: ws.conf, rolesFile: path.join(ws.dir, 'missing-roles.json'), probeJson,
+        runtimeSlots: '', dryRun: false, ...extra
+    });
+}
+
+test('fresh install: both plugged-in modems fill the reserved empty slots by topology', () => {
+    const ws = workspace(empty('dongle0', 'dongle1', 'dongle2', 'dongle3'));
+    const result = runWith(ws, [E173, E1506]);
+    assert.deepEqual(result.adopted.map(item => [item.slot, item.imei, item.audio, item.data]), [
+        ['dongle0', E173.imei, DEV.b, DEV.c],
+        ['dongle1', E1506.imei, DEV.e, DEV.f]
+    ]);
+    const text = fs.readFileSync(ws.conf, 'utf8');
+    assert.match(text, /\[dongle1\]\ntxgain=3\nrxgain=3\nimei=868402004059530\naudio=\/dev\/urandom\ndata=\/dev\/tty\nimsi=602019529273991/);
+    assert.match(text, /\[dongle2\]\ntxgain=3\nrxgain=3\nimei=\n/);
+    assert.equal((text.match(/^\[dongle/gm) || []).length, 4, 'no slot is ever created');
+});
+
+test('a configured IMEI is never re-adopted and its section stays byte-identical', () => {
+    const configured = `\n[dongle0]\nimei=${E173.imei}\naudio=/dev/ttyUSB9\ndata=/dev/ttyUSB8\n`;
+    const ws = workspace(configured + empty('dongle1'));
+    const before = fs.readFileSync(ws.conf, 'utf8');
+    const result = runWith(ws, [E173]);
+    assert.equal(result.adopted.length, 0);
+    assert.match(result.skipped[0].reason, /already configured as dongle0/);
+    assert.equal(fs.readFileSync(ws.conf, 'utf8'), before);
+});
+
+test('ambiguous hardware is skipped: unknown topology or a silent data interface', () => {
+    const ws = workspace(empty('dongle0', 'dongle1'));
+    const unknown = { ...E173, imei: '111111111111111', byInterface: { 0: DEV.a, 1: DEV.b, 2: DEV.c, 3: DEV.d } };
+    const silent = { ...E1506, ports: [{ port: DEV.d, baud: 115200 }] };
+    const result = runWith(ws, [unknown, silent]);
+    assert.equal(result.adopted.length, 0);
+    assert.match(result.skipped[0].reason, /no exact port-role topology/);
+    assert.match(result.skipped[1].reason, /did not answer/);
+});
+
+test('disabled, runtime-held and missing slots are never filled', () => {
+    const disabled = '\n[dongle0]\ninitstate=stop\nimei=\n';
+    const ws = workspace(disabled + empty('dongle1'));
+    const result = runWith(ws, [E173, E1506], { runtimeSlots: 'dongle1' });
+    assert.equal(result.adopted.length, 0);
+    assert.deepEqual(result.emptySlots, []);
+    assert.ok(result.skipped.every(item => /no empty slot left/.test(item.reason)));
+});
+
+test('duplicate IMEI across USB devices and dry runs never write', () => {
+    const ws = workspace(empty('dongle0', 'dongle1'));
+    const before = fs.readFileSync(ws.conf, 'utf8');
+    const dup = runWith(ws, [E173, { ...E1506, imei: E173.imei }]);
+    assert.equal(dup.adopted.length, 0);
+    const dry = runWith(ws, [E1506], { dryRun: true });
+    assert.equal(dry.adopted.length, 1);
+    assert.equal(fs.readFileSync(ws.conf, 'utf8'), before);
+});
+
+test('CLI prints ADOPTED/SUMMARY lines', () => {
+    const ws = workspace(empty('dongle0'));
+    const probeJson = path.join(ws.dir, 'probe.json');
+    fs.writeFileSync(probeJson, JSON.stringify([E1506]));
+    const out = execFileSync('node', [SCRIPT, '--conf', ws.conf, '--probe-json', probeJson,
+        '--runtime-slots', '', '--roles-file', path.join(ws.dir, 'none.json')], { encoding: 'utf8' });
+    assert.match(out, /^ADOPTED dongle0 868402004059530 \/dev\/urandom \/dev\/tty$/m);
+    assert.match(out, /^SUMMARY \{/m);
+});
+
+test('all three deployment scripts run the adoption step through the shared helper', () => {
+    for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'scripts/safe-upgrade.sh']) {
+        const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+        assert.match(text, /^dongle_config_adopt_present \/etc\/asterisk\/dongle\.conf$/m, file);
+    }
+    const helper = fs.readFileSync(path.join(ROOT, 'scripts/dongle-config.sh'), 'utf8');
+    assert.match(helper, /core show channels count/, 'adoption is skipped while calls are up');
+    assert.match(helper, /SOKRAT_DONGLE_ADOPT_ON_INSTALL/);
+});
+
+test('all three deployment scripts enforce NTP and a UTC hardware clock', () => {
+    for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'scripts/safe-upgrade.sh']) {
+        const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+        assert.match(text, /time-sync\.sh/, file);
+        assert.match(text, /^\s+sokrat_time_sync_configure$/m, file);
+    }
+    const helper = fs.readFileSync(path.join(ROOT, 'scripts/time-sync.sh'), 'utf8');
+    assert.match(helper, /systemctl enable chronyd/);
+    assert.match(helper, /timedatectl set-ntp true/);
+    assert.match(helper, /timedatectl set-local-rtc 0(?! --adjust-system-clock)/,
+        'RTC is rewritten from the (synced) system clock, never re-read');
+});

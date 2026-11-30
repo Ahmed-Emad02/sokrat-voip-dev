@@ -3479,6 +3479,11 @@ for AMPORTAL_SERVICE in /usr/lib/systemd/system/amportal-reload.service /etc/sys
     fi
 done
 
+# Modems already plugged in are written into the reserved empty slots now;
+# later hardware is added from the dashboard (manual lifecycle policy).
+echo "  Adopting plugged-in GSM modems into empty dongle slots..."
+dongle_config_adopt_present /etc/asterisk/dongle.conf
+
 systemctl daemon-reload
 systemctl enable --now sokrat-voip
 echo "  Service enabled and started"
@@ -3667,6 +3672,17 @@ if [ -f /etc/php.ini ]; then
     systemctl restart httpd 2>/dev/null || true
     systemctl restart php-fpm 2>/dev/null || true
     echo "  PHP timezone set to Africa/Cairo in /etc/php.ini"
+fi
+# NTP + UTC hardware clock: an OS installed with --nontp or a local-time RTC
+# otherwise boots with the clock off by the zone offset.
+TIME_SYNC_HELPER="$INSTALL_DIR/scripts/time-sync.sh"
+[ -f "$TIME_SYNC_HELPER" ] || TIME_SYNC_HELPER="$SCRIPT_DIR/scripts/time-sync.sh"
+[ -f "$TIME_SYNC_HELPER" ] || TIME_SYNC_HELPER="$SCRIPT_DIR/../scripts/time-sync.sh"
+if [ -f "$TIME_SYNC_HELPER" ]; then
+    . "$TIME_SYNC_HELPER"
+    sokrat_time_sync_configure
+else
+    echo "  WARNING: Missing time sync helper: $TIME_SYNC_HELPER" >&2
 fi
 echo "  Current timezone: $(timedatectl 2>/dev/null | grep 'Time zone' || echo 'N/A')"
 

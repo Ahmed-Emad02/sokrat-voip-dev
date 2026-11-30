@@ -13401,21 +13401,9 @@ function stablePortLink(port) {
 // firmwares do not even expose interface 1. The map is data, not code, so a
 // new model on any server is configured by adding one line.
 const DONGLE_PORT_ROLES_FILE = '/etc/sokrat/dongle-port-roles.json';
-const { resolveInterfaceRoles, candidateRoles } = require('./lib/dongle-port-roles');
-// Each entry is matched against the complete USB interface topology. Never
-// add a bare {audio, data} product rule: a product ID can span firmwares with
-// different layouts. Existing working pins always take priority.
-const DEFAULT_PORT_ROLES = {
-    '12d1:1001': { variants: [{ interfaces: [0, 1, 2], audio: 1, data: 2 }] },
-    '12d1:140c': { variants: [{ interfaces: [0, 2, 3], audio: 2, data: 3 }] },
-    '12d1:14ac': { variants: [{ interfaces: [0, 3, 4], audio: 3, data: 4 }] },
-    '12d1:1436': { variants: [{ interfaces: [0, 3, 4], audio: 3, data: 4 }] },
-    '12d1:1506': { variants: [
-        { interfaces: [0, 1, 2], audio: 1, data: 2 },
-        { interfaces: [0, 2, 3], audio: 2, data: 3 }
-    ] },
-    '2c7c:0125': { variants: [] }
-};
+// The topology table lives in lib/dongle-port-roles.js so the install-time
+// adopter (scripts/dongle-adopt-present.js) resolves exactly the same pairs.
+const { resolveInterfaceRoles, candidateRoles, DEFAULT_PORT_ROLES } = require('./lib/dongle-port-roles');
 let portRoleCache = { mtimeMs: -1, roles: null };
 
 function portRoles() {

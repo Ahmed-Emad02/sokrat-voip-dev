@@ -2061,6 +2061,22 @@ if command -v httpd >/dev/null 2>&1; then
     httpd -t >/dev/null 2>&1 && systemctl reload httpd 2>/dev/null || true
 fi
 
+# NTP + UTC hardware clock (idempotent): repairs servers installed with
+# --nontp or a local-time RTC, whose clock drifts by the zone offset per boot.
+TIME_SYNC_HELPER="$INSTALL_DIR/scripts/time-sync.sh"
+[ -f "$TIME_SYNC_HELPER" ] || TIME_SYNC_HELPER="$(dirname "$0")/time-sync.sh"
+if [ -f "$TIME_SYNC_HELPER" ]; then
+    . "$TIME_SYNC_HELPER"
+    sokrat_time_sync_configure
+else
+    echo "  WARNING: Missing time sync helper: $TIME_SYNC_HELPER" >&2
+fi
+
+# Fill only reserved empty slots with modems that are plugged in but were never
+# configured; configured sections stay operator-owned and untouched.
+echo "  Adopting plugged-in GSM modems into empty dongle slots..."
+dongle_config_adopt_present /etc/asterisk/dongle.conf
+
 systemctl restart sokrat-voip.service 2>/dev/null || true
 systemctl restart sokrat-stt.service 2>/dev/null || true
 

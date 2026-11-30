@@ -41,6 +41,41 @@ try {
 NODE
 }
 
+# Operator-run install/upgrade step: write modems that are already plugged in
+# into reserved empty slots. Never creates slots, never edits a configured
+# section, and is skipped while any call is up. The running service keeps the
+# manual lifecycle policy; this runs only because an operator ran the script.
+# Set SOKRAT_DONGLE_ADOPT_ON_INSTALL=0 to skip it.
+dongle_config_adopt_present() {
+    local target="${1:-/etc/asterisk/dongle.conf}" out calls
+    if [ "${SOKRAT_DONGLE_ADOPT_ON_INSTALL:-1}" = 0 ]; then
+        echo "  Dongle adoption skipped (SOKRAT_DONGLE_ADOPT_ON_INSTALL=0)"
+        return 0
+    fi
+    [ -f "$target" ] || return 0
+    if ! asterisk -rx 'module show like chan_dongle' 2>/dev/null | grep -q 'chan_dongle.so'; then
+        echo "  Dongle adoption skipped: Asterisk/chan_dongle not running; add modems from the dashboard"
+        return 0
+    fi
+    calls=$(asterisk -rx 'core show channels count' 2>/dev/null | sed -n 's/^\([0-9][0-9]*\) active call.*/\1/p')
+    if [ "${calls:-1}" != 0 ]; then
+        echo "  Dongle adoption skipped: calls are active; add modems from the dashboard"
+        return 0
+    fi
+    if ! out=$(node "$_dongle_config_helper_dir/dongle-adopt-present.js" --conf "$target" 2>&1); then
+        echo "  WARNING: dongle adoption failed (config unchanged): $out" >&2
+        return 0
+    fi
+    printf '%s\n' "$out" | sed -n 's/^\(ADOPTED\|SKIPPED\) /  Dongle \1: /p'
+    if printf '%s\n' "$out" | grep -q '^ADOPTED '; then
+        asterisk -rx 'module reload chan_dongle.so' >/dev/null 2>&1 \
+            && echo "  chan_dongle reloaded with the adopted modem(s)" \
+            || echo "  WARNING: chan_dongle reload failed; run: asterisk -rx 'module reload chan_dongle.so'" >&2
+    else
+        echo "  No unconfigured modems to adopt"
+    fi
+}
+
 dongle_deployment_disable_watchdog() {
     local state
     state=$(systemctl show --property=LoadState --value sokrat-watchdog.service) || return 1
