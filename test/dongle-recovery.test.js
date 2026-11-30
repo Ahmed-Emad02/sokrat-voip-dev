@@ -241,7 +241,7 @@ test('a call appearing after the stop acknowledgement defers the actual config m
 
 // Execute the production adoption function in an isolated dependency context, not
 // the server entry point (which would connect to databases, timers and hardware).
-function adoptionPass(f, { normalize = false, reclaim = false, repair = false, overrides = {} } = {}) {
+function adoptionPass(f, { normalize = false, normalizedItem = null, reclaim = false, repair = false, overrides = {} } = {}) {
     const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     const start = server.indexOf('async function runAdoptionPass(trigger) {');
     assert.ok(start >= 0, 'runAdoptionPass anchor must exist');
@@ -267,6 +267,10 @@ function adoptionPass(f, { normalize = false, reclaim = false, repair = false, o
         repairPinningFields: async candidate => repair && candidate.slot === 'dongle0' ? { audioPort: '/dev/ttyUSB8', dataPort: '/dev/ttyUSB9' } : {},
         normalizeConfiguredSlots: async () => {
             if (!normalize) return [];
+            if (normalizedItem) {
+                provisioning.upsertSection(f.configPath, 'dongle0', normalizedItem.write);
+                return [{ slot: 'dongle0', previous: normalizedItem.previous, respelledOnly: normalizedItem.respelledOnly }];
+            }
             provisioning.upsertSection(f.configPath, 'dongle0', { audio: '/dev/ttyUSB9' });
             return [{ slot: 'dongle0', previous: { audio: '/dev/ttyUSB1' } }];
         },
@@ -364,6 +368,7 @@ function manualAddHandler(f, apply, candidates = []) {
             handler = callback;
         } },
         requireAuth: auth, requireDongleRoot: root,
+        canonicalPortPath: value => String(value || '').trim(),
         DONGLE_CONF_PATH: f.configPath,
         readDongleSections,
         validateAddRequest: provisioning.validateAddRequest,
@@ -660,6 +665,7 @@ test('production normalization retains completed metadata but never writes after
         liveSlotPorts: async () => ({ audio: '/dev/ttyUSB8', data: '/dev/ttyUSB9' }),
         liveSlotIdentity: async () => ({}),
         pinningFieldsFor: async () => ({ audioPort: '/dev/ttyUSB8', dataPort: '/dev/ttyUSB9' }),
+        samePhysicalPort: () => false,
         dongleRuntime: f.runtime, appendDongleRestartAudit: () => {}
     });
     f.beforeCommand = () => { f.policy = MANUAL_POLICY; };
@@ -676,4 +682,148 @@ test('unreadable rollback snapshot reports failure instead of escaping the sched
     assert.equal(result.success, false);
     assert.match(result.error, /ENOENT/);
     assert.deepEqual(f.mutations(), []);
+});
+
+// Regression: a slot pinned to raw /dev/ttyUSBn was respelled to its by-path
+// link, the slow modem was not healthy within the apply window, the rollback
+// restored ttyUSBn and the next pass respelled it again: an endless
+// sync -> reload -> rollback -> reload loop that kept the modem disconnected.
+const BY_PATH_AUDIO = '/dev/serial/by-path/pci-0000:00:14.0-usb-0:14.4.3:1.1-port0';
+const BY_PATH_DATA = '/dev/serial/by-path/pci-0000:00:14.0-usb-0:14.4.3:1.2-port0';
+
+test('a pure port respelling is kept, not rolled back, when the modem is slow to settle', async t => {
+    const f = fixture(t);
+    const result = await adoptionPass(f, {
+        normalize: true,
+        normalizedItem: {
+            write: { audio: BY_PATH_AUDIO, data: BY_PATH_DATA },
+            previous: { audio: '/dev/ttyUSB1', data: '/dev/ttyUSB2' },
+            respelledOnly: true
+        }
+    })('test');
+    assert.equal(result.rolledBack.length, 0);
+    assert.ok(result.skipped.some(item => item.slot === 'dongle0' && /respelling kept/.test(item.reason)));
+    const section = readDongleSections(f.configPath).get('dongle0');
+    assert.equal(section.audio, BY_PATH_AUDIO);
+    assert.equal(section.data, BY_PATH_DATA);
+    // One reload to apply, no second reload to undo it.
+    assert.deepEqual(f.mutations(), ['module reload chan_dongle.so']);
+});
+
+test('a respelling with an IMSI sync rolls back only the IMSI', async t => {
+    const f = fixture(t);
+    const result = await adoptionPass(f, {
+        normalize: true,
+        normalizedItem: {
+            write: { audio: BY_PATH_AUDIO, data: BY_PATH_DATA, imsi: '999999999999999' },
+            previous: { audio: '/dev/ttyUSB1', data: '/dev/ttyUSB2', imsi: '111111111111111' },
+            respelledOnly: true
+        }
+    })('test');
+    assert.equal(result.rolledBack.length, 1);
+    assert.deepEqual([...result.rolledBack[0].restored], ['imsi']);
+    const section = readDongleSections(f.configPath).get('dongle0');
+    assert.equal(section.imsi, '111111111111111');
+    assert.equal(section.audio, BY_PATH_AUDIO);
+    assert.equal(section.data, BY_PATH_DATA);
+});
+
+test('a real port change on a failing slot is still rolled back', async t => {
+    const f = fixture(t);
+    const result = await adoptionPass(f, {
+        normalize: true,
+        normalizedItem: {
+            write: { audio: '/dev/ttyUSB8', data: '/dev/ttyUSB9' },
+            previous: { audio: '/dev/ttyUSB1', data: '/dev/ttyUSB2' },
+            respelledOnly: false
+        }
+    })('test');
+    assert.equal(result.rolledBack.length, 1);
+    const section = readDongleSections(f.configPath).get('dongle0');
+    assert.equal(section.audio, '/dev/ttyUSB1');
+    assert.equal(section.data, '/dev/ttyUSB2');
+});
+
+function serverHelpers(names, context = {}) {
+    const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    const bodies = names.map(name => {
+        const start = server.indexOf(`function ${name}(`);
+        assert.ok(start >= 0, `${name} must exist`);
+        const end = server.indexOf('\n}\n', start);
+        return server.slice(start, end + 3);
+    });
+    return vm.runInNewContext(`${bodies.join('\n')}\n({ ${names.join(', ')} });`, { fs, ...context });
+}
+
+test('normalization flags a raw tty -> by-path change of the same device as a respelling', async t => {
+    const f = fixture(t);
+    f.states.set('dongle0', 'Free');
+    const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    const start = server.indexOf('async function normalizeConfiguredSlots(');
+    const end = server.indexOf('\nasync function dongleStates()', start);
+    const same = new Map([['/dev/ttyUSB1', BY_PATH_AUDIO], ['/dev/ttyUSB2', BY_PATH_DATA]]);
+    const fn = vm.runInNewContext(`${server.slice(start, end)}\nnormalizeConfiguredSlots;`, {
+        DONGLE_CONF_PATH: f.configPath, recoveryEligible, readDongleSections,
+        isHealthyDongleState: healthy, upsertSection: provisioning.upsertSection,
+        liveSlotPorts: async () => ({ audio: '/dev/ttyUSB1', data: '/dev/ttyUSB2' }),
+        liveSlotIdentity: async () => ({}),
+        pinningFieldsFor: async () => ({ audioPort: BY_PATH_AUDIO, dataPort: BY_PATH_DATA }),
+        samePhysicalPort: (a, b) => a === b || same.get(a) === b,
+        dongleRuntime: f.runtime, appendDongleRestartAudit: () => {}
+    });
+    const result = (await fn(readDongleSections(f.configPath), new Map(f.states))).filter(item => item.slot === 'dongle0');
+    assert.equal(result.length, 1);
+    assert.equal(result[0].respelledOnly, true);
+    assert.deepEqual({ ...result[0].previous }, { audio: '/dev/ttyUSB1', data: '/dev/ttyUSB2' });
+});
+
+test('samePhysicalPort follows symlinks and canonicalPortPath prefers the stable link', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dongle-port-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const tty = path.join(dir, 'ttyUSB13');
+    const other = path.join(dir, 'ttyUSB14');
+    fs.writeFileSync(tty, '');
+    fs.writeFileSync(other, '');
+    const link = path.join(dir, 'by-path-1.1-port0');
+    fs.symlinkSync(tty, link);
+    const helpers = serverHelpers(['canonicalPortPath', 'samePhysicalPort'], {
+        stablePortLink: value => (value === tty ? link : null)
+    });
+    assert.equal(helpers.samePhysicalPort(tty, link), true);
+    assert.equal(helpers.samePhysicalPort(tty, other), false);
+    assert.equal(helpers.samePhysicalPort('', tty), false);
+    assert.equal(helpers.samePhysicalPort(path.join(dir, 'missing'), tty), false);
+    assert.equal(helpers.canonicalPortPath(tty), link);
+    assert.equal(helpers.canonicalPortPath('/dev/ttyUSB99'), '/dev/ttyUSB99');
+    assert.equal(helpers.canonicalPortPath(''), '');
+});
+
+test('manual port writes store the stable link and refuse two spellings of one device', t => {
+    const f = fixture(t);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dongle-port-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const audioTty = path.join(dir, 'ttyUSB13');
+    const dataTty = path.join(dir, 'ttyUSB14');
+    fs.writeFileSync(audioTty, '');
+    fs.writeFileSync(dataTty, '');
+    const audioLink = path.join(dir, 'by-path-1.1-port0');
+    fs.symlinkSync(audioTty, audioLink);
+    const links = new Map([[audioTty, audioLink]]);
+    const helpers = serverHelpers(['canonicalPortPath', 'samePhysicalPort', 'updateDonglePortsInConf'], {
+        DONGLE_CONF_PATH: f.configPath,
+        upsertSection: (conf, slot, fields) => provisioning.upsertSection(conf, slot, fields),
+        stablePortLink: value => links.get(value) || null
+    });
+    // isValidDevicePath only accepts /dev paths, so assert the resolved values
+    // through a stubbed writer instead of the real file for temp paths.
+    const writes = [];
+    const recorder = serverHelpers(['canonicalPortPath', 'samePhysicalPort', 'updateDonglePortsInConf'], {
+        DONGLE_CONF_PATH: f.configPath,
+        upsertSection: (conf, slot, fields) => writes.push({ slot, fields }),
+        stablePortLink: value => links.get(value) || null
+    });
+    const result = recorder.updateDonglePortsInConf('Dongle0', audioTty, dataTty);
+    assert.deepEqual({ ...result }, { dongleName: 'dongle0', audio: audioLink, data: dataTty });
+    assert.deepEqual(JSON.parse(JSON.stringify(writes)), [{ slot: 'dongle0', fields: { audio: audioLink, data: dataTty } }]);
+    assert.throws(() => helpers.updateDonglePortsInConf('dongle0', audioTty, audioLink), /cannot be the same device/);
 });

@@ -10874,8 +10874,16 @@ function updateDonglePortsInConf(dongleName, audioPort, dataPort) {
     if (cleanAudio && cleanData && cleanAudio.toLowerCase() === cleanData.toLowerCase()) {
         throw new Error('Audio port and Data port cannot be the same device.');
     }
-    upsertSection(DONGLE_CONF_PATH, dName, { audio: cleanAudio, data: cleanData });
-    return { dongleName: dName, audio: cleanAudio, data: cleanData };
+    if (cleanAudio && cleanData && samePhysicalPort(cleanAudio, cleanData)) {
+        throw new Error('Audio port and Data port cannot be the same device.');
+    }
+    // Store the stable by-path link, never a raw /dev/ttyUSBn: ttyUSB numbers
+    // move on every re-enumeration, and the adoption pass would otherwise
+    // respell the slot later and reload chan_dongle to apply it.
+    const stableAudio = canonicalPortPath(cleanAudio);
+    const stableData = canonicalPortPath(cleanData);
+    upsertSection(DONGLE_CONF_PATH, dName, { audio: stableAudio, data: stableData });
+    return { dongleName: dName, audio: stableAudio, data: stableData };
 }
 
 async function auditDongleConfVsLive() {
@@ -13337,6 +13345,23 @@ function byPathLinkFor(port) {
     return null;
 }
 
+/** The stable by-path spelling of a port when one exists, else the input
+ *  unchanged (a device that is not plugged in has no link to resolve). */
+function canonicalPortPath(port) {
+    const value = String(port || '').trim();
+    if (!value) return value;
+    return stablePortLink(value) || value;
+}
+
+/** True when two port spellings resolve to the same device node. */
+function samePhysicalPort(a, b) {
+    const left = String(a || '').trim();
+    const right = String(b || '').trim();
+    if (!left || !right) return false;
+    if (left === right) return true;
+    try { return fs.realpathSync(left) === fs.realpathSync(right); } catch (_) { return false; }
+}
+
 /** Resolve one port to its stable by-path link; an input that already is a
  *  by-path link is accepted once it resolves to a tty. */
 function stablePortLink(port) {
@@ -13455,7 +13480,13 @@ function emptyAddSlots(sections, states) {
 async function completeAddPorts(body) {
     const hasAudio = Boolean(String(body.audioPort || '').trim());
     const hasData = Boolean(String(body.dataPort || '').trim());
-    if (hasAudio || hasData) return body;
+    if (hasAudio || hasData) {
+        return {
+            ...body,
+            audioPort: canonicalPortPath(body.audioPort),
+            dataPort: canonicalPortPath(body.dataPort)
+        };
+    }
     const imei = String(body.imei || '').trim();
     if (!/^[0-9]{15}$/.test(imei)) return body;
     const matches = (await probeUnconfiguredModems()).filter(item => item.imei === imei);
@@ -13535,12 +13566,17 @@ async function normalizeConfiguredSlots(sections, states, authorized = () => tru
         // port pair can look healthy while carrying no voice (verified: an E173
         // pinned audio=if0 connected, rang, and delivered pure silence).
         const pinned = await pinningFieldsFor(source, { preserveObserved: false });
+        let respelledOnly = false;
         if (pinned.audioPort && pinned.dataPort
             && (section.audio !== pinned.audioPort || section.data !== pinned.dataPort)) {
             next.audio = pinned.audioPort;
             next.data = pinned.dataPort;
             previous.audio = section.audio || null;
             previous.data = section.data || null;
+            // Raw /dev/ttyUSBn -> by-path link of the very same device: the
+            // modem keeps the same ports, only the config spelling changes.
+            respelledOnly = samePhysicalPort(section.audio, pinned.audioPort)
+                && samePhysicalPort(section.data, pinned.dataPort);
         }
 
         // The section IMEI is identity: it is only ever changed by a reclaim of
@@ -13568,7 +13604,7 @@ async function normalizeConfiguredSlots(sections, states, authorized = () => tru
             audioPort: next.audio || null, dataPort: next.data || null,
             roleSource: pinned.source || null
         });
-        normalized.push({ slot, changes: Object.keys(next), previous, roleSource: pinned.source || null, ...next });
+        normalized.push({ slot, changes: Object.keys(next), previous, respelledOnly, roleSource: pinned.source || null, ...next });
     }
     return normalized;
 }
@@ -13801,7 +13837,21 @@ async function runAdoptionPass(trigger) {
             states = applied.states;
         }
         for (const item of normalized) {
-            if (!usable(states.get(item.slot))) await rollback(item, item.previous, { restored: Object.keys(item.previous) });
+            if (usable(states.get(item.slot))) continue;
+            // Reverting a pure respelling cannot make the modem healthier (same
+            // device either way) and guarantees the next pass rewrites it and
+            // reloads chan_dongle again: a reload/rollback loop that kept a
+            // slow-initialising modem disconnected. Keep the stable spelling.
+            if (item.respelledOnly) {
+                const { audio, data, ...rest } = item.previous;
+                if (!Object.keys(rest).length) {
+                    skipped.push({ slot: item.slot, reason: 'port respelling kept; device still settling' });
+                    continue;
+                }
+                await rollback(item, rest, { restored: Object.keys(rest) });
+                continue;
+            }
+            await rollback(item, item.previous, { restored: Object.keys(item.previous) });
         }
         // Resolve ports first, then repeat live safety immediately before writing.
         for (const candidate of candidates) {
@@ -13852,7 +13902,14 @@ async function runAdoptionPass(trigger) {
         // or undoing slots that are already healthy/in a call.
         const originals = new Map();
         for (const item of [...refreshed, ...adopted, ...normalized, ...pinTargets]) {
-            if (item.previous) originals.set(item.slot, { ...item.previous, ...originals.get(item.slot) });
+            if (!item.previous) continue;
+            let previous = item.previous;
+            if (item.respelledOnly) {
+                // Same device under a stable name: nothing to undo for the ports.
+                const { audio, data, ...rest } = previous;
+                previous = rest;
+            }
+            if (Object.keys(previous).length) originals.set(item.slot, { ...previous, ...originals.get(item.slot) });
         }
         const live = await dongleStates().catch(() => new Map());
         for (const [slot, previous] of originals) {
