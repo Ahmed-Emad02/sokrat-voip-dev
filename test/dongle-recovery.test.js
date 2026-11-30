@@ -541,6 +541,9 @@ test('a disabled unrelated slot is not restarted by a config-only rollback reloa
 
 // Fully manual operator: no restarts and no automatic adoption (autoProvision off).
 const MANUAL_POLICY = { mode: 'manual', autonomousRecovery: false, autoProvision: false };
+// Provisioning-only authority: no restarts/resets, but adoption may write,
+// reload and roll back dongle.conf on its own.
+const PROVISION_POLICY = { mode: 'manual', autonomousRecovery: false, autoProvision: true };
 
 test('automatic reload loses authority during awaited safety checks; explicit reload still works', async t => {
     const f = fixture(t);
@@ -592,6 +595,24 @@ test('explicit operator pending rollback remains allowed in manual mode', async 
     f.details.clear();
     assert.equal((await f.runtime.retryPendingRollbacks())[0].success, true);
     assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
+});
+
+test('autoProvision alone authorizes adoption reload and rollback, never recovery restarts', async t => {
+    const f = fixture(t);
+    f.policy = PROVISION_POLICY;
+    // Activation half of an adoption: must reload when only provisioning is allowed.
+    assert.equal((await f.runtime.reloadConfiguration(['dongle0'], 'auto:test', { autonomous: true })).success, true);
+    // Undo half: an adopted section must be restorable, not deferred forever.
+    const rollback = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'auto:test', autonomous: true });
+    assert.equal(rollback.pending, undefined);
+    assert.equal(rollback.success, true);
+    assert.deepEqual(f.mutations(), [
+        'module reload chan_dongle.so', 'dongle stop gracefully dongle0', 'module reload chan_dongle.so'
+    ]);
+    // Restart/reset recovery is still gated on autonomousRecovery.
+    const before = f.mutations().length;
+    await f.tick();
+    assert.equal(f.mutations().length, before);
 });
 
 test('automatic rollback rechecks authority after safety and after targeted stop', async t => {
