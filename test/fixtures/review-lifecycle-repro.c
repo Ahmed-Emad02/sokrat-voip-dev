@@ -741,8 +741,85 @@ static void malformed_startup_clcc_does_not_publish_readiness(void) {
   at_queue_flush(&p);
 }
 
+static void sim_reply(struct pvt *p, at_res_t res, const char *text) {
+  char line[80];
+  snprintf(line,sizeof(line),"%s",text);
+  assert(dial_recovery_reply(p,res,line)==0);
+  assert(at_queue_run(p)==0);
+}
+
+static void sim_fault_requires_fresh_identity_and_registration(void) {
+  struct pvt p; init(&p);
+  p.connected=p.initialized=p.gsm_registered=1;
+  strcpy(p.imsi,"123456789012345");
+  assert(at_enqueue_ping(&p.sys_chan)==0);
+  part(&p);
+  sim_reply(&p,RES_SIMST,"^SIMST:255");
+  assert(!pvt_enabled(&p) && p.connected && p.initialized);
+  assert(at_queue_head_cmd(&p)->cmd==CMD_AT);
+  sim_reply(&p,RES_OK,"OK");
+  assert(!p.outgoing_sms && !at_queue_head_cmd(&p));
+  at_sim_check_if_idle(&p);
+  sim_reply(&p,RES_CPIN,"+CPIN: READY");
+  sim_reply(&p,RES_OK,"OK");
+  sim_reply(&p,RES_UNKNOWN,"999456789012345");
+  sim_reply(&p,RES_OK,"OK");
+  assert(!pvt_enabled(&p) && !at_queue_head_cmd(&p));
+
+  advance_ms(5000); at_sim_check_if_idle(&p);
+  sim_reply(&p,RES_CPIN,"+CPIN: READY");
+  sim_reply(&p,RES_OK,"OK");
+  sim_reply(&p,RES_UNKNOWN,p.imsi);
+  sim_reply(&p,RES_OK,"OK");
+  sim_reply(&p,RES_CREG,"+CREG: 1");
+  sim_reply(&p,RES_OK,"OK");
+  assert(!pvt_enabled(&p) && !at_queue_head_cmd(&p));
+
+  advance_ms(5000); at_sim_check_if_idle(&p);
+  sim_reply(&p,RES_CPIN,"+CPIN: READY");
+  sim_reply(&p,RES_OK,"OK");
+  sim_reply(&p,RES_UNKNOWN,p.imsi);
+  sim_reply(&p,RES_OK,"OK");
+  sim_reply(&p,RES_CREG,"+CREG: 2,5");
+  assert(!pvt_enabled(&p));
+  sim_reply(&p,RES_OK,"OK");
+  assert(pvt_enabled(&p) && p.gsm_registered && p.gsm_reg_status==5);
+  assert(!at_queue_head_cmd(&p));
+  assert(!strstr(wire,"AT+CMGS") && !strstr(wire,"AT+CHUP") && !strstr(wire,"ATZ"));
+}
+
+static void sim_check_timeout_keeps_the_terminal_boundary(void) {
+  struct pvt p; init(&p);
+  p.connected=p.initialized=p.gsm_registered=1;
+  sim_reply(&p,RES_SIMST,"^SIMST:255");
+  at_sim_check_if_idle(&p);
+  advance_ms(5000);
+  assert(monitor_timeout(&p)==0 && at_queue_timeout(&p)==-1);
+  assert(at_enqueue_ping(&p.sys_chan)==0);
+  assert(strcmp(wire,"AT+CPIN?\r")==0);
+  sim_reply(&p,RES_CPIN,"+CPIN: READY");
+  sim_reply(&p,RES_OK,"OK");
+  assert(strcmp(wire,"AT+CPIN?\rAT\r")==0 && !pvt_enabled(&p));
+  sim_reply(&p,RES_OK,"OK");
+  for (unsigned attempt=2; attempt<=3; attempt++) {
+    at_sim_check_if_idle(&p);
+    assert(p.sim_checks==attempt && at_queue_head_cmd(&p)->cmd==CMD_SIM_PIN);
+    sim_reply(&p,RES_ERROR,"ERROR");
+    advance_ms(5000);
+  }
+  sim_reply(&p,RES_SIMST,"^SIMST:255");
+  at_sim_check_if_idle(&p);
+  assert(!at_queue_head_cmd(&p) && !pvt_enabled(&p) && p.connected);
+  sim_reply(&p,RES_SIMST,"^SIMST:3");
+  at_sim_check_if_idle(&p);
+  assert(at_queue_head_cmd(&p)->cmd==CMD_SIM_PIN && !pvt_enabled(&p));
+  at_queue_flush(&p);
+}
+
 int main(void) {
   stale_wait_cannot_expire_current_command();
+  sim_fault_requires_fresh_identity_and_registration();
+  sim_check_timeout_keeps_the_terminal_boundary();
   dial_timeout_recovery(0,0);
   dial_timeout_recovery(1,0);
   dial_timeout_recovery(0,1);

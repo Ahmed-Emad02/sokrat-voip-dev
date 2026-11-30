@@ -1,0 +1,304 @@
+--- a/at_command.c
++++ b/at_command.c
+@@ -713,6 +713,31 @@
+  * \param pvt -- pvt structure
+  * \return 0 on success
+  */
++
++/* Do not interleave verification with calls or other AT work. */
++EXPORT_DEF void at_sim_check_if_idle(struct pvt *pvt)
++{
++	static const at_queue_cmd_t check[] = {
++		ATQ_CMD_DECLARE_ST(CMD_SIM_PIN, "AT+CPIN?\r"),
++		ATQ_CMD_DECLARE_ST(CMD_SIM_IMSI, "AT+CIMI\r"),
++		ATQ_CMD_DECLARE_ST(CMD_SIM_REG, "AT+CREG?\r"),
++	};
++	struct timespec now;
++	if (!pvt->sim_unverified || !pvt->initialized || pvt->terminate_monitor ||
++	    pvt->sim_checks >= 3 || pvt->at_recovery || at_queue_head_cmd(pvt) ||
++	    !PVT_NO_CHANS(pvt) || clock_gettime(CLOCK_MONOTONIC, &now) ||
++	    now.tv_sec < pvt->sim_retry_at.tv_sec ||
++	    (now.tv_sec == pvt->sim_retry_at.tv_sec && now.tv_nsec < pvt->sim_retry_at.tv_nsec))
++		return;
++
++	pvt->sim_retry_at = now;
++	pvt->sim_retry_at.tv_sec += ATQ_CMD_TIMEOUT_MEDIUM;
++	pvt->sim_checks++;
++	pvt->sim_check_payload = pvt->sim_check_invalid = 0;
++	if (at_queue_insert_const(&pvt->sys_chan, check, ITEMS_OF(check), 0))
++		ast_log(LOG_WARNING, "[%s] Could not queue read-only SIM verification\n", PVT_ID(pvt));
++}
++
+ EXPORT_DEF int at_enqueue_ping(struct cpvt *cpvt)
+ {
+ 	static const at_queue_cmd_t cmds[] = {
+--- a/at_command.h
++++ b/at_command.h
+@@ -86,6 +86,9 @@
+ 	_( AT_CHLD_2,       "AT+CHLD=2") \
+ 	_( AT_CHLD_3,       "AT+CHLD=3") \
+ 	_( AT_CLCC,         "AT+CLCC") \
++	_( SIM_PIN,         "AT+CPIN? (SIM check)") \
++	_( SIM_IMSI,        "AT+CIMI (SIM check)") \
++	_( SIM_REG,         "AT+CREG? (SIM check)") \
+ /* AT_COMMANDS_TABLE */
+ 
+ typedef enum {
+@@ -116,6 +119,7 @@
+ EXPORT_DECL const char *at_cmd2str(at_cmd_t cmd);
+ EXPORT_DECL int at_enqueue_initialization(struct cpvt *cpvt, at_cmd_t from_command);
+ EXPORT_DECL int at_enqueue_ping(struct cpvt *cpvt);
++EXPORT_DECL void at_sim_check_if_idle(struct pvt *pvt);
+ EXPORT_DECL int at_enqueue_cops(struct cpvt *cpvt);
+ EXPORT_DECL int at_enqueue_sms(struct cpvt *cpvt, const char *number, const char *msg, unsigned validity_min, int report_req, const char *payload, size_t payload_len);
+ EXPORT_DECL int at_enqueue_ussd(struct cpvt *cpvt, const char *code);
+--- a/at_queue.c
++++ b/at_queue.c
+@@ -505,6 +505,20 @@
+ 		cmd = task ? &task->cmds[task->cindex] : NULL;
+ 		if (!cmd || cmd->length == 0)
+ 			break;
++		if (pvt->sim_unverified && (cmd->cmd == CMD_AT_D || cmd->cmd == CMD_AT_CMGS))
++		{
++			struct cpvt *owner = task->cpvt;
++			int dial = cmd->cmd == CMD_AT_D;
++			at_queue_remove_task(pvt, task);
++			if (dial && owner != &pvt->sys_chan && owner->state == CALL_STATE_INIT)
++			{
++				CPVT_RESET_FLAGS(owner, CALL_FLAG_NEED_HANGUP);
++				change_channel_state(owner, CALL_STATE_RELEASED, AST_CAUSE_NORMAL_TEMPORARY_FAILURE);
++			}
++			if (pvt->at_write_failed)
++				return -1;
++			continue;
++		}
+ 		if (cmd->cmd == CMD_AT_DTMF && !at_queue_dtmf_eligible(pvt, task, cmd))
+ 		{
+ 			/* Do not dereference task->cpvt here: an ineligible task may be
+@@ -718,6 +732,8 @@
+ 			(pvt->at_recovery_deadline.tv_nsec - now.tv_nsec) / 1000000;
+ 		return ms > 0 ? (int)ms : 0;
+ 	}
++	if (pvt->sim_check_expired)
++		return -1;
+ 
+ 	if(cmd)
+ 	{
+--- a/at_queue.h
++++ b/at_queue.h
+@@ -96,6 +96,10 @@
+ EXPORT_DECL const at_queue_task_t * at_queue_head_task (const struct pvt * pvt);
+ EXPORT_DECL const at_queue_cmd_t * at_queue_head_cmd(const struct pvt * pvt);
+ EXPORT_DECL int at_queue_timeout(const struct pvt * pvt);
++static inline int at_is_sim_check(at_cmd_t cmd)
++{
++	return cmd >= CMD_SIM_PIN && cmd <= CMD_SIM_REG;
++}
+ EXPORT_DECL int at_queue_run (struct pvt * pvt);
+ EXPORT_DECL int at_queue_recover (struct pvt * pvt);
+ EXPORT_DECL int at_queue_recover_dial (struct pvt * pvt);
+--- a/at_response.c
++++ b/at_response.c
+@@ -1982,6 +1982,82 @@
+ 	request_clcc(pvt);
+ }
+ 
++/* Huawei's fault notification is evidence, not a terminal AT response. Other
++ * status values can rearm a failed check but cannot make the line usable. */
++static void at_sim_status(struct pvt *pvt, const char *str)
++{
++	const char *value = str + sizeof("^SIMST:") - 1;
++	value += strspn(value, " \t");
++	if (!*value || strlen(value) != strspn(value, "0123456789"))
++		return;
++	if (!strcmp(value, "255"))
++	{
++		if (!pvt->sim_fault_reported)
++			ast_log(LOG_WARNING, "[%s] ^SIMST:255; quarantining service pending read-only SIM verification\n", PVT_ID(pvt));
++		pvt->sim_fault_reported = pvt->sim_unverified = 1;
++		pvt->sim_check_invalid = 1;
++	}
++	else if (pvt->sim_fault_reported)
++	{
++		pvt->sim_fault_reported = 0;
++		if (pvt->sim_checks >= 3)
++			pvt->sim_checks = 0;
++	}
++}
++
++/* Called only for a transmitted verification command. Require a fresh
++ * payload and its OK for every stage; registration URCs cannot complete it. */
++static int at_sim_check_response(struct pvt *pvt, at_cmd_t cmd, at_res_t res, const char *str)
++{
++	const char *value;
++	int terminal = res == RES_OK || res == RES_ERROR || res == RES_CME_ERROR || res == RES_CMS_ERROR;
++	int valid = !pvt->sim_check_invalid && !pvt->sim_check_expired && at_queue_timeout(pvt) != 0;
++	if (terminal)
++	{
++		int confirmed = valid && res == RES_OK && pvt->sim_check_payload;
++		int payload = pvt->sim_check_payload;
++		pvt->sim_check_payload = pvt->sim_check_expired = 0;
++		at_queue_handle_result(pvt, confirmed ? RES_OK : RES_PARSE_ERROR);
++		if (confirmed && cmd == CMD_SIM_REG)
++		{
++			pvt->sim_unverified = pvt->sim_fault_reported = pvt->sim_checks = 0;
++			pvt->gsm_registered = 1;
++			pvt->gsm_reg_status = payload;
++			ast_log(LOG_NOTICE, "[%s] SIM verification complete; identity and registration confirmed\n", PVT_ID(pvt));
++		}
++		else if (!confirmed)
++			ast_log(LOG_WARNING, "[%s] SIM verification did not confirm %s; keeping device unavailable%s\n",
++				PVT_ID(pvt), at_cmd2str(cmd), pvt->sim_checks >= 3 ? " (check budget exhausted)" : "");
++		return 1;
++	}
++	if (res == RES_CPIN && cmd == CMD_SIM_PIN)
++	{
++		value = str + sizeof("+CPIN:") - 1;
++		pvt->sim_check_payload = valid && !strcmp(value + strspn(value, " \t"), "READY");
++		return 1;
++	}
++	if (res == RES_UNKNOWN && cmd == CMD_SIM_IMSI)
++	{
++		size_t digits = strspn(str, "0123456789");
++		pvt->sim_check_payload = valid && digits >= 14 && digits <= 15 &&
++			str[digits] == '\0' && !strcmp(str, pvt->imsi);
++		return 1;
++	}
++	if (res == RES_CREG && cmd == CMD_SIM_REG)
++	{
++		char mode, status;
++		int end = 0;
++		/* Query replies carry <mode>,<status>. The firmware's unsolicited
++		 * variant carries <status> alone or <status>,\"<lac>\",... */
++		pvt->sim_check_payload = valid &&
++			sscanf(str, "+CREG: %c , %c %n", &mode, &status, &end) == 2 && end &&
++			mode >= '0' && mode <= '2' && (status == '1' || status == '5') &&
++			(!str[end] || (str[end] == ',' && str[end + 1] == '"')) ? status - '0' : 0;
++		return 1;
++	}
++	return 0;
++}
++
+ /*!
+  * \brief Do response
+  * \param pvt -- pvt structure
+@@ -2016,6 +2092,14 @@
+ 			str = iov[0].iov_base;
+ 		}
+ 		str[len] = '\0';
++		if (at_res == RES_SIMST)
++		{
++			at_sim_status(pvt, str);
++			return 0;
++		}
++		if (!pvt->at_recovery && ecmd && !ecmd->length && at_is_sim_check(ecmd->cmd) &&
++		    at_sim_check_response(pvt, ecmd->cmd, at_res, str))
++			return 0;
+ 		if (pvt->at_recovery || (ecmd && (ecmd->cmd == CMD_AT_D ||
+ 		    ecmd->cmd == CMD_AT_CHUP || ecmd->cmd == CMD_AT_CHLD_1x ||
+ 		    ecmd->cmd == CMD_AT_CLCC || ecmd->cmd == CMD_AT)))
+--- a/at_response.h
++++ b/at_response.h
+@@ -64,6 +64,7 @@
+ \
+ 	_( CLCC,        "+CLCC",        "+CLCC:") \
+ 	_( CCWA,        "+CCWA",        "+CCWA:") \
++	_( SIMST,       "^SIMST",       "^SIMST:") \
+ /* AT_RESPONSES_TABLE */
+ 
+ 
+@@ -76,7 +77,7 @@
+ 
+ 	/* Hackish way to maintain MAX and MIN responses for compatibility */
+ 	RES_MIN = RES_PARSE_ERROR,
+-	RES_MAX = RES_CCWA,
++	RES_MAX = RES_SIMST,
+ } at_res_t;
+ 
+ /*! response description */
+--- a/chan_dongle.c
++++ b/chan_dongle.c
+@@ -398,6 +398,9 @@
+ 	pvt->reconcile_pending = 0;
+ 	pvt->sms_prompt_dirty = 0;
+ 	pvt->at_write_failed = 0;
++	pvt->sim_unverified = pvt->sim_fault_reported = pvt->sim_checks = 0;
++	pvt->sim_check_payload = pvt->sim_check_invalid = pvt->sim_check_expired = 0;
++	pvt->sim_retry_at = (struct timespec){0};
+ 	pvt->has_call_waiting	= 0;
+ 
+ 	/* FIXME: LOST real device state */
+@@ -539,9 +542,14 @@
+ 	}
+ 	if (!cmd)
+ 	{
+-		at_enqueue_ping(&pvt->sys_chan);
++		if (pvt->sim_unverified && pvt->initialized)
++			at_sim_check_if_idle(pvt);
++		else
++			at_enqueue_ping(&pvt->sys_chan);
+ 		return 0;
+ 	}
++	if (pvt->sim_check_expired)
++		return 0;
+ 	if (cmd->length)
+ 		return at_queue_run(pvt);
+ 
+@@ -550,6 +558,13 @@
+ 		PVT_STATE(pvt, at_tasks), PVT_STATE(pvt, at_cmds), PVT_STATE(pvt, chansno));
+ 	switch (cmd->cmd)
+ 	{
++		case CMD_SIM_PIN:
++		case CMD_SIM_IMSI:
++		case CMD_SIM_REG:
++			/* Keep the head until its terminal result drains. Sending
++			 * anything else could make a late OK acknowledge unrelated work. */
++			pvt->sim_check_expired = 1;
++			return 0;
+ 		case CMD_AT_D:
+ 			return at_queue_recover_dial(pvt);
+ 		case CMD_AT_CLCC:
+@@ -605,6 +620,7 @@
+ 	{
+ 		time_t now = time(NULL);
+ 		ast_mutex_lock (&pvt->lock);
++		at_sim_check_if_idle(pvt);
+ 
+ 		if (now - last_expired_check >= 15)
+ 		{
+@@ -1179,7 +1195,9 @@
+ #/* */
+ EXPORT_DECL int pvt_enabled(const struct pvt * pvt)
+ {
+-	return !pvt->at_dial_recovery && !pvt->terminate_monitor && pvt->current_state == DEV_STATE_STARTED && (pvt->desired_state == pvt->current_state || pvt->restart_time == RESTATE_TIME_CONVENIENT);
++	return !pvt->sim_unverified && !pvt->at_dial_recovery && !pvt->terminate_monitor &&
++		pvt->current_state == DEV_STATE_STARTED &&
++		(pvt->desired_state == pvt->current_state || pvt->restart_time == RESTATE_TIME_CONVENIENT);
+ }
+ 
+ #/* */
+@@ -1488,7 +1506,7 @@
+ 		state = "Stopped";
+ 	else if(!pvt->connected)
+ 		state = "Not connected";
+-	else if(!pvt->initialized || pvt->at_dial_recovery)
++	else if(!pvt->initialized || pvt->at_dial_recovery || pvt->sim_unverified)
+ 		state = "Not initialized";
+ 	else if(!pvt->gsm_registered)
+ 		state = "GSM not registered";
+--- a/chan_dongle.h
++++ b/chan_dongle.h
+@@ -123,6 +123,13 @@
+ 	unsigned int		init_clcc_invalid;	/*!< malformed startup snapshot must not publish readiness */
+ 	unsigned int		sms_prompt_dirty;	/*!< prompt may survive removal of a failed SMS task */
+ 	unsigned int		at_write_failed;		/*!< fatal/partial write: do not send another command this session */
++	unsigned int		sim_unverified:1;
++	unsigned int		sim_check_payload:3;	/*!< valid payload, or registration status 1/5 */
++	unsigned int		sim_check_invalid:1;
++	unsigned int		sim_check_expired:1;
++	unsigned int		sim_fault_reported:1;
++	unsigned int		sim_checks;
++	struct timespec		sim_retry_at;
+ 
+ 	AST_LIST_HEAD_NOLOCK (, cpvt)		chans;		/*!< list of channels */
+ 	struct cpvt		sys_chan;			/*!< system channel */

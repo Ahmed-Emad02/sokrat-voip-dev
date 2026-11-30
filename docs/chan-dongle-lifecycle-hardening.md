@@ -34,7 +34,7 @@ healthy modem at call release. Manual policy does not power-cycle hardware or
 turn off Asterisk/systemd crash supervision. The existing local Laya IPC trust
 boundary is unchanged.
 
-## Driver protections (17-patch series)
+## Driver protections (18-patch series)
 
 - Skipped DTMF/COPS/CCWA timeouts use the same bounded distinctive CSQ response
   boundary as CLCC; a late terminal reply cannot acknowledge the successor.
@@ -48,6 +48,12 @@ boundary is unchanged.
   setup work without redialing. A nonempty, ambiguous or missing result closes
   the session without a blind CHUP; the next initialization reconciles calls
   read-only. Malformed startup CLCC is retried and never grants readiness.
+- Huawei `^SIMST:255` takes the line out of new calls and SMS without resetting
+  the modem. On an initialized, idle line the driver makes up to three read-only
+  checks: PIN ready, the same IMSI, and fresh home or roaming registration.
+  A different SIM requires operator reinitialization. A timed-out check keeps its
+  queue position until the terminal response arrives; without that response the
+  line stays unavailable for operator inspection rather than guessing readiness.
 - For incident capture, Asterisk `core set debug 2` exposes selected AT command
   and result names, byte counts, deadlines and recovery phases. Recovery outcomes
   and teardown context are logged at notice/warning levels. The new traces do not
