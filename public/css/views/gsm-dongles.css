@@ -996,6 +996,25 @@
         .dongle-status-pill {
             white-space: nowrap;
         }
+        /*
+         * Phone numbers, IMSI, IMEI, firmware and Asterisk dial strings are
+         * identifiers, not Arabic prose. Without an explicit LTR isolate the
+         * bidi algorithm renders "+201501583947" as "201501583947+" inside an
+         * RTL card. `text-align: inherit` keeps the value on the same edge as
+         * the label around it.
+         */
+        /*
+         * Phone numbers, IMSI, IMEI and Asterisk dial strings are identifiers,
+         * not Arabic prose: without an explicit LTR line, bidi renders
+         * "+201501583947" as "201501583947+" and truncates an IMSI from the
+         * wrong end. In RTL the value keeps the card's right edge.
+         */
+        .bidi-value {
+            direction: ltr;
+        }
+        html[dir='rtl'] .bidi-value {
+            text-align: right;
+        }
         .dongle-priority-grid {
             margin-bottom: 0.5rem;
         }
