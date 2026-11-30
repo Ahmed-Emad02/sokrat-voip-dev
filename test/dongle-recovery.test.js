@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const provisioning = require('../lib/dongle-provisioning');
-const { autonomousRecoveryAllowed } = require('../lib/dongle-lifecycle-policy');
+const { autoProvisionAllowed } = require('../lib/dongle-lifecycle-policy');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('../lib/dongle-recovery');
 
 const CONFIG = '[general]\ninterval=15\n[defaults]\ncontext=from-dongle-custom\n\n[dongle0]\nimei=123456789012345\nimsi=111111111111111\naudio=/dev/ttyUSB1\ndata=/dev/ttyUSB2\n\n[dongle1]\nimei=987654321098765\nimsi=222222222222222\naudio=/dev/ttyUSB4\ndata=/dev/ttyUSB5\n';
@@ -250,7 +250,7 @@ function adoptionPass(f, { normalize = false, reclaim = false, repair = false, o
     return vm.runInNewContext(`${server.slice(start, end)}\nrunAdoptionPass;`, {
         DONGLE_CONF_PATH: f.configPath,
         readLifecyclePolicy: () => f.policy,
-        autonomousRecoveryAllowed,
+        autoProvisionAllowed,
         readDongleSections, slotIntentionallyDisabled, recoveryEligible,
         annotateCandidates: provisioning.annotateCandidates,
         planAdoption: provisioning.planAdoption,
@@ -539,7 +539,8 @@ test('a disabled unrelated slot is not restarted by a config-only rollback reloa
     assert.deepEqual(f.mutations(), []);
 });
 
-const MANUAL_POLICY = { mode: 'manual', autonomousRecovery: false };
+// Fully manual operator: no restarts and no automatic adoption (autoProvision off).
+const MANUAL_POLICY = { mode: 'manual', autonomousRecovery: false, autoProvision: false };
 
 test('automatic reload loses authority during awaited safety checks; explicit reload still works', async t => {
     const f = fixture(t);

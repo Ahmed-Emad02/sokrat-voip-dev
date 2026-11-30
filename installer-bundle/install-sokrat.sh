@@ -1446,6 +1446,7 @@ if [ ! -f /etc/sokrat/dongle-lifecycle-policy.json ]; then
   "version": 1,
   "mode": "manual",
   "autonomousRecovery": false,
+  "autoProvision": true,
   "maxRecoveryAttempts": 3,
   "backoffBaseMs": 60000,
   "backoffMaxMs": 1800000,
@@ -3004,6 +3005,16 @@ echo "  tmpfiles.d configured"
 cp "$INSTALL_DIR/rules/99-huawei-dongle.rules" /etc/udev/rules.d/99-huawei-dongle.rules
 chmod 644 /etc/udev/rules.d/99-huawei-dongle.rules
 echo "  99-huawei-dongle.rules installed"
+
+# Persistent journal: keep driver/kernel evidence across reboots, so USB
+# disconnects and -71/hub faults survive the reboot that follows an outage.
+install -d -m 0755 /etc/systemd/journald.conf.d /var/log/journal
+cat > /etc/systemd/journald.conf.d/sokrat-persistent.conf <<'SOKRAT_JOURNAL'
+[Journal]
+Storage=persistent
+SOKRAT_JOURNAL
+chmod 0644 /etc/systemd/journald.conf.d/sokrat-persistent.conf
+systemctl restart systemd-journald 2>/dev/null || true
 
 cp "$INSTALL_DIR/rules/99-dongle-auto-restart.rules" /etc/udev/rules.d/99-dongle-auto-restart.rules
 chmod 644 /etc/udev/rules.d/99-dongle-auto-restart.rules

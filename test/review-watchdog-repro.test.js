@@ -8,13 +8,13 @@ const path = require('path');
 const vm = require('vm');
 const { spawnSync } = require('./fixtures/laya-offline');
 const { readDongleSections, recoveryEligible, createDongleRuntime } = require('../lib/dongle-recovery');
-const { readLifecyclePolicy, autonomousRecoveryAllowed } = require('../lib/dongle-lifecycle-policy');
+const { readLifecyclePolicy, autonomousRecoveryAllowed, autoProvisionAllowed } = require('../lib/dongle-lifecycle-policy');
 
 const root = path.resolve(__dirname, '..');
 const CONFIG = '[general]\ninterval=15\n[defaults]\ncontext=from-dongle-custom\n\n[dongle0]\nimei=123456789012345\nimsi=111111111111111\naudio=/dev/ttyUSB1\ndata=/dev/ttyUSB2\n\n[dongle1]\nimei=987654321098765\nimsi=222222222222222\naudio=/dev/ttyUSB4\ndata=/dev/ttyUSB5\n';
 const healthy = state => /^(free|ready|registered|idle)\b/i.test(String(state || ''));
 const inCall = state => /outgoing|incoming|active|dialing|ring|waiting|held|busy/i.test(String(state || ''));
-const MANUAL = { mode: 'manual', autonomousRecovery: false, maxRecoveryAttempts: 3, backoffBaseMs: 60000, backoffMaxMs: 1800000, recoveryPauseMs: 1800000 };
+const MANUAL = { mode: 'manual', autonomousRecovery: false, autoProvision: false, maxRecoveryAttempts: 3, backoffBaseMs: 60000, backoffMaxMs: 1800000, recoveryPauseMs: 1800000 };
 const AUTONOMOUS = { mode: 'autonomous', autonomousRecovery: true, maxRecoveryAttempts: 3, backoffBaseMs: 60000, backoffMaxMs: 1800000, recoveryPauseMs: 1800000 };
 
 function stateOutput(slot, state, overrides = {}) {
@@ -164,7 +164,7 @@ test('production scheduleAutoAdopt refuses autonomous config sync under the manu
         let timer;
         const context = {
             readLifecyclePolicy: () => policy,
-            autonomousRecoveryAllowed,
+            autoProvisionAllowed,
             readAutoAdoptConfig: () => ({ enabled: true, settleSeconds: 1 }),
             nextFireAt: ({ now }) => ({ fireAt: now + 1, deadlineAt: now + 10000 }),
             usbEnumerationPending: () => false,

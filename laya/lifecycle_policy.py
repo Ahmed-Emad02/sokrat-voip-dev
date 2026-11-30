@@ -17,6 +17,7 @@ DEFAULTS = {
     "version": 1,
     "mode": "manual",
     "autonomousRecovery": False,
+    "autoProvision": True,
     "maxRecoveryAttempts": 3,
     "backoffBaseMs": 60000,
     "backoffMaxMs": 1800000,
@@ -49,6 +50,7 @@ def normalize_policy(raw=None):
         "version": _clamp_int(raw.get("version"), DEFAULTS["version"], 1, 1000),
         "mode": "autonomous" if mode in ("autonomous", "auto") else "manual",
         "autonomousRecovery": raw.get("autonomousRecovery") is True,
+        "autoProvision": (raw["autoProvision"] is True) if "autoProvision" in raw else True,
         "maxRecoveryAttempts": _clamp_int(
             raw.get("maxRecoveryAttempts"), DEFAULTS["maxRecoveryAttempts"], 1, 10
         ),
@@ -85,6 +87,11 @@ def read_lifecycle_policy(path=None):
 def autonomous_recovery_allowed(policy=None):
     effective = normalize_policy(policy) if isinstance(policy, dict) else read_lifecycle_policy()
     return effective["mode"] == "autonomous" and effective["autonomousRecovery"] is True
+
+
+def auto_provision_allowed(policy=None):
+    effective = normalize_policy(policy) if isinstance(policy, dict) else read_lifecycle_policy()
+    return effective["autoProvision"] is True or autonomous_recovery_allowed(effective)
 
 
 def recovery_backoff_seconds(policy=None, failures=1):

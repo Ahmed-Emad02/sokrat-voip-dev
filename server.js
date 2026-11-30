@@ -37,7 +37,7 @@ const {
     validateRefreshRequest
 } = require('./lib/dongle-provisioning');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('./lib/dongle-recovery');
-const { readLifecyclePolicy, autonomousRecoveryAllowed } = require('./lib/dongle-lifecycle-policy');
+const { readLifecyclePolicy, autoProvisionAllowed } = require('./lib/dongle-lifecycle-policy');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
 
 let XLSX = null;
@@ -13688,7 +13688,7 @@ async function runAdoptionPass(trigger) {
     const skipped = [];
     const source = `auto:${trigger}`;
     const autonomous = trigger !== 'manual';
-    const authorized = () => !autonomous || autonomousRecoveryAllowed(readLifecyclePolicy());
+    const authorized = () => !autonomous || autoProvisionAllowed(readLifecyclePolicy());
     function assertAuthorized() {
         if (!authorized()) {
             const error = new Error('manual lifecycle policy blocks autonomous adoption');
@@ -13871,7 +13871,7 @@ async function runAdoptionPass(trigger) {
  * add — both append sections to dongle.conf and then reload the module.
  */
 async function adoptDiscoveredDongles(trigger = 'manual') {
-	if (trigger !== 'manual' && !autonomousRecoveryAllowed(readLifecyclePolicy())) {
+	if (trigger !== 'manual' && !autoProvisionAllowed(readLifecyclePolicy())) {
 		return { success: false, skipped: true, reason: 'manual lifecycle policy' };
 	}
     if (adoptInFlight) return { success: false, reason: 'adoption already running', adopted: [], skipped: [] };
@@ -13899,13 +13899,13 @@ const AUTO_ADOPT_QUIET_MS = 1200;
  */
 function scheduleAutoAdopt(trigger, options = {}) {
     /* The lifecycle policy is the authority over every autonomous trigger.
-     * A manual/read-only policy keeps presence discovery and observation,
-     * but an automatic hotplug/SIM/config pass may not rewrite dongle.conf,
-     * reload the driver or restart a session. Explicit authenticated
-     * provisioning endpoints call adoptDiscoveredDongles('manual') directly
-     * and remain available. */
-    if (!autonomousRecoveryAllowed(readLifecyclePolicy())) {
-        console.log('DONGLE-AUTO-ADOPT: manual lifecycle policy; autonomous adoption disabled');
+     * `autoProvision` (default on) lets automatic hotplug/startup/SIM passes
+     * adopt new modems into empty slots and re-pin drifted serial paths, with
+     * idle-only reloads. Restart/reset recovery still needs autonomousRecovery.
+     * Explicit authenticated provisioning endpoints call adoptDiscoveredDongles('manual')
+     * directly and are never blocked by policy. */
+    if (!autoProvisionAllowed(readLifecyclePolicy())) {
+        console.log('DONGLE-AUTO-ADOPT: autoProvision disabled by lifecycle policy; autonomous adoption skipped');
         return null;
     }
     const config = readAutoAdoptConfig();
@@ -13925,7 +13925,7 @@ function scheduleAutoAdopt(trigger, options = {}) {
     autoAdoptTimer = setTimeout(() => {
         autoAdoptTimer = null;
         autoAdoptFireAt = 0;
-        if (!readAutoAdoptConfig().enabled || !autonomousRecoveryAllowed(readLifecyclePolicy())) {
+        if (!readAutoAdoptConfig().enabled || !autoProvisionAllowed(readLifecyclePolicy())) {
             console.log('DONGLE-AUTO-ADOPT: disabled while waiting; run cancelled');
             return;
         }

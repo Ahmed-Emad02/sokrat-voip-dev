@@ -82,6 +82,7 @@ if [ ! -f /etc/sokrat/dongle-lifecycle-policy.json ]; then
   "version": 1,
   "mode": "manual",
   "autonomousRecovery": false,
+  "autoProvision": true,
   "maxRecoveryAttempts": 3,
   "backoffBaseMs": 60000,
   "backoffMaxMs": 1800000,
