@@ -72,7 +72,10 @@ test('install.sh contains embedded alert configuration and sokrat-watchdog.servi
     const installSh = fs.readFileSync(installShPath, 'utf8');
 
     assert.ok(installSh.includes('sokrat-watchdog.service'), 'install.sh must provision sokrat-watchdog.service');
-    assert.ok(installSh.includes('systemctl enable --now sokrat-watchdog.service'), 'install.sh must enable and start sokrat-watchdog.service');
+    // The watchdog restarts services on its own, so since the call-safe install
+    // work (7a4ea79) it is provisioned but deliberately left disabled.
+    assert.ok(installSh.includes('dongle_deployment_disable_watchdog'), 'install.sh must provision sokrat-watchdog.service disabled');
+    assert.ok(!installSh.includes('systemctl enable --now sokrat-watchdog.service'), 'install.sh must not auto-enable the watchdog');
     assert.ok(installSh.includes('8742498784:AAF49-2KCi7kT24ZnGpdKuxO4CweqyqHELc'), 'install.sh must embed Telegram bot token');
     assert.ok(installSh.includes('https://hc-ping.com/b8b5b103-e272-4666-bb37-561780de64f3'), 'install.sh must embed Healthchecks.io ping URL');
     assert.ok(installSh.includes('collect_client_name'), 'install.sh must define collect_client_name');

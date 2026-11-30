@@ -37,7 +37,7 @@ const {
     validateRefreshRequest
 } = require('./lib/dongle-provisioning');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('./lib/dongle-recovery');
-const { readLifecyclePolicy, autoProvisionAllowed } = require('./lib/dongle-lifecycle-policy');
+const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
 
 let XLSX = null;
@@ -13271,7 +13271,9 @@ async function applyProvisionedSlots(slots, source, authority = {}) {
     }
 
     let states = new Map();
-    const deadline = Date.now() + 40000;
+    // Huawei K3765/E1xx firmwares routinely need 45-70 s after a reload before
+    // they report Free; a shorter window rolled back working assignments.
+    const deadline = Date.now() + DONGLE_APPLY_SETTLE_MS;
     while (Date.now() < deadline) {
         states = await dongleStates().catch(() => new Map());
         if (slots.every(slot => isHealthyDongleState(states.get(slot)))) break;
@@ -13295,6 +13297,29 @@ async function applyProvisionedSlots(slots, source, authority = {}) {
 // own fields while successful, unrelated assignments are retained.
 const DONGLE_AUTO_ADOPT_FILE = '/etc/sokrat/dongle-auto-adopt.json';
 const AUTO_ADOPT_SETTLE_MS = 45000;
+const DONGLE_APPLY_SETTLE_MS = 90000;
+
+// Slots whose automatic change was rolled back. An autonomous pass leaves
+// them alone until the backoff expires, so a modem that is slow or faulty is
+// not re-written and reloaded (restarting every dongle) on every retry. A
+// manual pass ignores the backoff; a slot that comes up healthy clears it.
+const adoptionBackoff = new Map();
+
+function adoptionBackoffActive(slot, now = Date.now()) {
+    const entry = adoptionBackoff.get(slot);
+    return Boolean(entry && entry.until > now);
+}
+
+function noteAdoptionRollback(slot, now = Date.now()) {
+    const failures = (adoptionBackoff.get(slot)?.failures || 0) + 1;
+    const waitMs = recoveryBackoffMs(readLifecyclePolicy(), failures);
+    adoptionBackoff.set(slot, { failures, until: now + waitMs });
+    appendDongleRestartAudit({ type: 'provision', phase: 'adoption_backoff', dongleId: slot, failures, waitMs });
+}
+
+function clearAdoptionBackoff(slot) {
+    adoptionBackoff.delete(slot);
+}
 let autoAdoptTimer = null;
 let adoptInFlight = false;
 
@@ -13544,11 +13569,12 @@ async function liveSlotIdentity(slot) {
  * /dev/serial/by-path links of the ports it is really using. Slots that are
  * already pinned are left untouched, so repeated passes are no-ops.
  */
-async function normalizeConfiguredSlots(sections, states, authorized = () => true) {
+async function normalizeConfiguredSlots(sections, states, authorized = () => true, skipSlot = () => false) {
     const normalized = [];
     for (const [slot, section] of sections) {
         if (!authorized()) return normalized;
         if (!/^dongle\d+$/i.test(slot)) continue;
+        if (skipSlot(slot)) continue;
         if (!recoveryEligible(section)) continue;
         if (!isHealthyDongleState(states.get(slot))) continue;
 
@@ -13733,7 +13759,9 @@ async function runAdoptionPass(trigger) {
         }
     }
     const usable = state => isHealthyDongleState(state) || isCallStateValue(state);
+    const backingOff = slot => autonomous && adoptionBackoffActive(slot);
     async function rollback(item, previous, details = {}) {
+        noteAdoptionRollback(item.slot);
         if (previous) {
             previous = { ...previous, ...adopted.find(entry => entry.slot === item.slot)?.previous, ...refreshed.find(entry => entry.slot === item.slot)?.previous };
         }
@@ -13778,6 +13806,10 @@ async function runAdoptionPass(trigger) {
         const ops = planAdoption(candidates, sections, { vacantSlots });
         for (const op of ops) {
             sections = readDongleSections(DONGLE_CONF_PATH);
+            if (op.slot && backingOff(op.slot)) {
+                skipped.push({ imei: op.imei, slot: op.slot, reason: 'backing off after a rolled-back change' });
+                continue;
+            }
             if (slotIntentionallyDisabled(sections.get(op.slot))) {
                 skipped.push({ imei: op.imei, reason: 'slot intentionally disabled' });
                 continue;
@@ -13829,7 +13861,7 @@ async function runAdoptionPass(trigger) {
             if (op.kind === 'blocked') skipped.push({ imei: op.imei, reason: 'no empty slot (add one manually)' });
         }
         let states = await dongleStates();
-        normalized = await normalizeConfiguredSlots(readDongleSections(DONGLE_CONF_PATH), states, authorized);
+        normalized = await normalizeConfiguredSlots(readDongleSections(DONGLE_CONF_PATH), states, authorized, backingOff);
         const touched = [...new Set([...adopted, ...refreshed, ...normalized].map(item => item.slot))];
         let applied = null;
         if (touched.length) {
@@ -13856,6 +13888,10 @@ async function runAdoptionPass(trigger) {
         // Resolve ports first, then repeat live safety immediately before writing.
         for (const candidate of candidates) {
             if (!candidate.configured || !candidate.slot || pending(candidate.slot) || usable(states.get(candidate.slot))) continue;
+            if (backingOff(candidate.slot)) {
+                skipped.push({ imei: candidate.imei, slot: candidate.slot, reason: 'backing off after a rolled-back change' });
+                continue;
+            }
             sections = readDongleSections(DONGLE_CONF_PATH);
             const section = sections.get(candidate.slot);
             if (!recoveryEligible(section)) {
@@ -13890,6 +13926,9 @@ async function runAdoptionPass(trigger) {
         for (const item of refreshed) {
             if (pending(item.slot) || usable(states.get(item.slot)) || !item.previous || !Object.keys(item.previous).length) continue;
             await rollback(item, item.previous, { restored: Object.keys(item.previous) });
+        }
+        for (const slot of new Set([...adopted, ...refreshed, ...normalized, ...pinTargets].map(item => item.slot))) {
+            if (usable(states.get(slot))) clearAdoptionBackoff(slot);
         }
         return {
             success: !pendingRollback.length && !rollbackFailures.length && !applicationFailures.length,

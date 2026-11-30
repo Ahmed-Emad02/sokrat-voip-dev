@@ -50,7 +50,8 @@ test('the firewall step sits before the services are restarted', () => {
     // app come back, so the calls of the moment are not blocked by a rule.
     const content = readScript('scripts/safe-upgrade.sh');
     const firewallAt = content.indexOf('[10z] Disabling the firewall');
-    const restartAt = content.indexOf('systemctl restart asterisk');
+    // Asterisk is restarted through the verified, call-safe helper.
+    const restartAt = content.indexOf('dongle_module_restart_verified 60 asterisk');
     assert.ok(firewallAt > 0, 'the firewall step exists');
     assert.ok(restartAt > 0, 'the services are restarted');
     assert.ok(firewallAt < restartAt, 'the firewall is off before the services come back');

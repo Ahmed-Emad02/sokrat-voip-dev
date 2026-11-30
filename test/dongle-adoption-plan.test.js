@@ -38,3 +38,17 @@ test('a known IMEI still refreshes its own slot without a vacancy', () => {
         ['refresh', 'dongle0', '602000000000009']
     ]);
 });
+
+test('a duplicated IMEI is refreshed in the slot that owns the modem, never the stale copy', () => {
+    const sections = new Map([
+        ['dongle2', { name: 'dongle2', imei: '111111111111111', imsi: '', audio: '/dev/a2', data: '/dev/d2' }],
+        ['dongle5', { name: 'dongle5', imei: '111111111111111', imsi: '', audio: '/dev/a5', data: '/dev/d5' }]
+    ]);
+    const candidates = [{ imei: '111111111111111', imsi: '222222222222222' }];
+    for (const [vacant, owner] of [[['dongle2'], 'dongle5'], [['dongle5'], 'dongle2']]) {
+        const ops = planAdoption(candidates, sections, { vacantSlots: vacant });
+        assert.equal(ops.length, 1);
+        assert.equal(ops[0].kind, 'refresh');
+        assert.equal(ops[0].slot, owner);
+    }
+});

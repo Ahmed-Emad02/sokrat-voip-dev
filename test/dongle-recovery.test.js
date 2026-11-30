@@ -260,6 +260,9 @@ function adoptionPass(f, { normalize = false, normalizedItem = null, reclaim = f
         dongleRuntime: f.runtime,
         appendDongleRestartAudit: entry => f.audit.push(entry),
         scheduleAutoAdopt: () => ({ scheduledInMs: 1000 }),
+        adoptionBackoffActive: slot => Boolean(f.backoff && f.backoff.has(slot) && f.backoff.get(slot) > Date.now()),
+        noteAdoptionRollback: slot => { if (f.backoff) f.backoff.set(slot, Date.now() + 60000); },
+        clearAdoptionBackoff: slot => { if (f.backoff) f.backoff.delete(slot); },
         probeUnconfiguredModems: async () => normalize || repair ? [] : [{ imei: reclaim ? '555555555555555' : '123456789012345', imsi: '444444444444444' }],
         dongleStates: async () => new Map(f.states),
         findVacantSlots: () => reclaim ? ['dongle0'] : [],
@@ -826,4 +829,27 @@ test('manual port writes store the stable link and refuse two spellings of one d
     assert.deepEqual({ ...result }, { dongleName: 'dongle0', audio: audioLink, data: dataTty });
     assert.deepEqual(JSON.parse(JSON.stringify(writes)), [{ slot: 'dongle0', fields: { audio: audioLink, data: dataTty } }]);
     assert.throws(() => helpers.updateDonglePortsInConf('dongle0', audioTty, audioLink), /cannot be the same device/);
+});
+
+test('an autonomous pass leaves a rolled-back slot alone until its backoff expires', async t => {
+    const f = fixture(t);
+    f.backoff = new Map();
+    const first = await adoptionPass(f, { repair: true })('test');
+    assert.equal(first.rolledBack.length, 1);
+    assert.ok(f.backoff.has('dongle0'), 'a rollback starts the slot backoff');
+    const reloadsAfterFirst = f.mutations().length;
+    const second = await adoptionPass(f, { repair: true })('test');
+    assert.equal(second.rolledBack.length, 0);
+    assert.ok(second.skipped.some(item => item.slot === 'dongle0' && /backing off/.test(item.reason)));
+    assert.equal(f.mutations().length, reloadsAfterFirst, 'no write or reload while backing off');
+    const section = readDongleSections(f.configPath).get('dongle0');
+    assert.equal(section.audio, '/dev/ttyUSB1');
+});
+
+test('a manual pass ignores the backoff', async t => {
+    const f = fixture(t);
+    f.backoff = new Map([['dongle0', Date.now() + 600000]]);
+    const result = await adoptionPass(f, { repair: true })('manual');
+    assert.equal(result.repaired.length, 1);
+    assert.equal(result.rolledBack.length, 1);
 });
