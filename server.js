@@ -37,6 +37,7 @@ const {
     validateRefreshRequest
 } = require('./lib/dongle-provisioning');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('./lib/dongle-recovery');
+const { slotsReturningOn, createHotplugKicker } = require('./lib/dongle-hotplug-kick');
 const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
 const { findVacantSlots: findVacantSlotsShared } = require('./lib/dongle-vacancy');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
@@ -5009,6 +5010,24 @@ function autoHealDongles() {
     });
 }
 setInterval(autoHealDongles, 3000);
+// A configured modem reseated into its own port would otherwise wait for
+// chan_dongle's next 15s discovery scan; ask it to connect as soon as the port
+// is back. Only slots chan_dongle reports as stopped-but-meant-to-run are kicked.
+const dongleHotplugKicker = createHotplugKicker({
+    run: command => execFileAsync(ASTERISK_BIN, ['-rx', command], { timeout: 5000 }),
+    exists: port => fs.existsSync(port),
+    busy: () => adoptInFlight,
+    log: message => console.log(message)
+});
+function kickReturningDongles(appearedLinks) {
+    try {
+        for (const { slot, ports } of slotsReturningOn(readDongleSections(DONGLE_CONF_PATH), appearedLinks)) {
+            dongleHotplugKicker.kick(slot, ports);
+        }
+    } catch (error) {
+        console.error('DONGLE-HOTPLUG: connect kick skipped:', error.message);
+    }
+}
 // USB enumeration is visible within a second; catch a new serial link here so
 // adoption starts after a ~4s debounce instead of waiting for the 3s health tick.
 let fastLinkSignature = null;
@@ -5021,6 +5040,7 @@ setInterval(() => {
         if (appeared.length) {
             console.log(`DONGLE-HOTPLUG: fast watcher saw ${appeared.length} new link(s): ${appeared.join(', ')}`);
             scheduleAutoAdopt('hotplug', { settleMs: AUTO_ADOPT_QUIET_MS, waitForComplete: true });
+            kickReturningDongles(appeared);
         }
     }
     fastLinkSignature = signature;
