@@ -145,6 +145,7 @@
                 auto_answer: text(data.auto_answer || 'user_choice'),
                 dnd: text(data.dnd || 'user_choice'),
                 disable_outbound_ringing_cancel: text(data.disable_outbound_ringing_cancel || '0'),
+                show_dongle_number: text(data.show_dongle_number || '0'),
                 is_group_admin: Boolean(data.is_group_admin),
                 title: text(data.title),
                 emp_group: text(data.emp_group),
@@ -188,6 +189,9 @@
                     ] },
                     { name: 'disable_outbound_ringing_cancel', label: 'Disable outbound ringing cancel', type: 'select', options: [
                         { value: '0', label: 'No' }, { value: '1', label: 'Yes' }
+                    ] },
+                    { name: 'show_dongle_number', label: 'Show dongle number in call history', type: 'select', options: [
+                        { value: '0', label: 'Hide dongle number' }, { value: '1', label: 'Show dongle number in call history' }
                     ] }
                 ] },
                 { title: 'Employee profile', fields: [
@@ -203,6 +207,7 @@
                 extension: text(v.extension), name: text(v.name), secret: text(v.secret), tech: v.tech,
                 voicemail: v.voicemail, denoise: v.denoise, vad_gate: v.vad_gate, vad_db: v.vad_db, agc: v.agc,
                 auto_answer: v.auto_answer, dnd: v.dnd, disable_outbound_ringing_cancel: v.disable_outbound_ringing_cancel,
+                show_dongle_number: v.show_dongle_number,
                 is_group_admin: Boolean(v.is_group_admin), title: text(v.title), emp_group: text(v.emp_group), photo: text(v.photo)
             });
             validate = v => {

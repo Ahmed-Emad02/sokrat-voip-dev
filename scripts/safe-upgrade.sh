@@ -719,10 +719,12 @@ CREATE TABLE IF NOT EXISTS \`extension_policies\` (
   \`auto_answer\` ENUM('user_choice', 'force_on', 'force_off') NOT NULL DEFAULT 'user_choice',
   \`dnd\` ENUM('user_choice', 'force_on', 'force_off') NOT NULL DEFAULT 'user_choice',
   \`disable_outbound_ringing_cancel\` TINYINT(1) NOT NULL DEFAULT 0,
+  \`show_dongle_number\` TINYINT(1) NOT NULL DEFAULT 0,
   \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ALTER TABLE \`extension_policies\` ADD COLUMN IF NOT EXISTS \`disable_outbound_ringing_cancel\` TINYINT(1) NOT NULL DEFAULT 0 AFTER \`dnd\`;
+ALTER TABLE \`extension_policies\` ADD COLUMN IF NOT EXISTS \`show_dongle_number\` TINYINT(1) NOT NULL DEFAULT 0 AFTER \`disable_outbound_ringing_cancel\`;
 
 CREATE TABLE IF NOT EXISTS \`sokrat_queue_agents\` (
   \`queue\` VARCHAR(45) NOT NULL,

@@ -2200,7 +2200,7 @@
                 const res = await fetch('/api/extension-policies');
                 const data = await res.json();
                 if (!data.success || !data.policies || data.policies.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-zinc-500">No WebRTC extensions found.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-zinc-500">No WebRTC extensions found.</td></tr>';
                     return;
                 }
                 tbody.innerHTML = '';
@@ -2243,6 +2243,14 @@
                                 </select>
                             </div>
                         </td>
+                        <td class="py-2.5 px-3.5 align-middle">
+                            <div class="w-full min-w-[190px]">
+                                <select id="policyDongle_${p.extension}" name="policy_dongle_${p.extension}" class="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg text-xs font-semibold px-2 py-1 text-[var(--text-primary)] w-full policy-dongle-${p.extension}">
+                                    <option value="0" ${!p.show_dongle_number ? 'selected' : ''}>${isAr ? 'إخفاء رقم الشريحة' : 'Hide dongle number'}</option>
+                                    <option value="1" ${p.show_dongle_number ? 'selected' : ''}>${isAr ? 'إظهار رقم الشريحة في سجل المكالمات' : 'Show dongle number in call history'}</option>
+                                </select>
+                            </div>
+                        </td>
                         <td class="py-2.5 px-3.5 text-end align-middle whitespace-nowrap">
                             <button type="button" onclick="saveWebRtcPolicy('${p.extension}', this)" class="btn-ghost py-1 px-3 text-xs text-emerald-400 hover:text-emerald-300 hover:border-emerald-500/50 cursor-pointer">
                                 ${isAr ? 'حفظ' : 'Save'}
@@ -2252,7 +2260,7 @@
                     tbody.appendChild(tr);
                 });
             } catch (e) {
-                tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-red-400">Failed to load WebRTC extension policies.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-red-400">Failed to load WebRTC extension policies.</td></tr>';
             }
         }
         window.loadWebRtcExtensionPolicies = loadWebRtcExtensionPolicies;
@@ -2261,6 +2269,7 @@
             const autoSelect = document.querySelector(`.policy-auto-${ext}`);
             const dndSelect = document.querySelector(`.policy-dnd-${ext}`);
             const cancelSelect = document.querySelector(`.policy-cancel-${ext}`);
+            const dongleSelect = document.querySelector(`.policy-dongle-${ext}`);
             if (!autoSelect || !dndSelect) return;
             const isAr = document.documentElement.getAttribute('dir') === 'rtl';
             if (btn) setButtonLoading(btn, true, isAr ? 'حفظ...' : 'Save...');
@@ -2272,7 +2281,8 @@
                     body: JSON.stringify({
                         auto_answer: autoSelect.value,
                         dnd: dndSelect.value,
-                        disable_outbound_ringing_cancel: cancelSelect ? parseInt(cancelSelect.value, 10) : 0
+                        disable_outbound_ringing_cancel: cancelSelect ? parseInt(cancelSelect.value, 10) : 0,
+                        show_dongle_number: dongleSelect ? parseInt(dongleSelect.value, 10) : 0
                     })
                 });
                 const data = await res.json();
@@ -2302,7 +2312,8 @@
             const autoVal = document.getElementById('bulkAutoAnswer').value;
             const dndVal = document.getElementById('bulkDnd').value;
             const cancelVal = document.getElementById('bulkCancel').value;
-            if (!autoVal && !dndVal && !cancelVal) return;
+            const dongleVal = document.getElementById('bulkDongle') ? document.getElementById('bulkDongle').value : '';
+            if (!autoVal && !dndVal && !cancelVal && !dongleVal) return;
             const isAr = document.documentElement.getAttribute('dir') === 'rtl';
             if (btn) setButtonLoading(btn, true, isAr ? 'جاري التطبيق...' : 'Applying...');
 
@@ -2313,7 +2324,8 @@
                     body: JSON.stringify({
                         auto_answer: autoVal || undefined,
                         dnd: dndVal || undefined,
-                        disable_outbound_ringing_cancel: cancelVal ? parseInt(cancelVal, 10) : undefined
+                        disable_outbound_ringing_cancel: cancelVal ? parseInt(cancelVal, 10) : undefined,
+                        show_dongle_number: dongleVal ? parseInt(dongleVal, 10) : undefined
                     })
                 });
                 const data = await res.json();
