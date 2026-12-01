@@ -114,6 +114,7 @@ static int ast_setstate(struct ast_channel *c, int state) { c->state=state; retu
 static void manager_event_device_status(const char *id, const char *status) { (void)id; (void)status; }
 static void manager_event_call_state_change(const char *id, int idx, const char *state) { (void)id; (void)idx; (void)state; }
 static void ast_slinear_saturated_add(short *a, short *b) { int n=*a+*b; *a=n>SHRT_MAX?SHRT_MAX:n<SHRT_MIN?SHRT_MIN:n; }
+static void ast_copy_string(char *dst, const char *src, size_t size) { if (!size) return; strncpy(dst, src, size - 1); dst[size - 1] = 0; }
 int queue_control_channel(struct cpvt *, enum ast_control_frame_type);
 int queue_hangup(struct ast_channel *, int);
 void change_channel_state(struct cpvt *, unsigned, int);
@@ -124,6 +125,20 @@ static void enqueue(struct cpvt *c, at_cmd_t cmd, at_res_t res, const char *data
 static void complete(struct pvt *p, at_res_t res) { if (res==RES_SMS_PROMPT) assert(at_response_sms_prompt(p)==0); else at_queue_handle_result(p,res); assert(at_queue_run(p)==0); }
 static void part(struct pvt *p) { assert(at_enqueue_pdu(&p->sys_chan,"0011",4,1,17)==0); }
 static void finish_part(struct pvt *p, at_res_t result) { complete(p,RES_SMS_PROMPT); assert(at_queue_head_cmd(p)->cmd==CMD_AT_SMSTEXT); complete(p,result); }
+/* The forensic ring records what went on the wire, frames lines, wraps and
+ * keeps SMS/USSD content out of the log. */
+static void trace_records(void) {
+ struct pvt p; init(&p); enqueue(&p.sys_chan,CMD_AT_CIMI,RES_OK,"AT+CIMI\r"); assert(at_queue_run(&p)==0);
+ assert(p.at_trace_count==1); assert(p.at_trace[0].dir=='>'); assert(!strcmp(p.at_trace[0].text,"AT+CIMI"));
+ at_trace_record(&p,'<',"+CME ERROR: 10",14); assert(!strcmp(p.last_rx_text,"+CME ERROR: 10"));
+ at_trace_record(&p,'<',"+CMGR: 0,,23\r\n0791SECRETPDU",27); assert(!strcmp(p.last_rx_text,"+CMGR:"));
+ at_trace_record(&p,'<',"+CUSD: 0,\"balance 12\",15",24); assert(!strcmp(p.last_rx_text,"+CUSD:"));
+ char long_line[200]; memset(long_line,'A',sizeof(long_line)); at_trace_record(&p,'<',long_line,sizeof(long_line));
+ assert(strlen(p.last_rx_text)==AT_TRACE_TEXT-1); assert(!strcmp(p.last_rx_text+AT_TRACE_TEXT-4,"..."));
+ for (int i=0;i<AT_TRACE_DEPTH*2;i++) at_trace_record(&p,'<',"OK\r\n",4);
+ assert(p.at_trace_count==AT_TRACE_DEPTH); assert(p.at_trace_next<AT_TRACE_DEPTH); assert(!strcmp(p.last_rx_text,"OK"));
+ at_queue_flush(&p);
+}
 static void barrier(at_cmd_t next, at_res_t expected) {
  struct pvt p; init(&p); assert(at_enqueue_clcc(&p.sys_chan)==0); enqueue(&p.sys_chan,next,expected,"AT+NEXT\r");
  for (int i=0;i<20;i++) assert(at_enqueue_clcc(&p.sys_chan)==0);
@@ -169,4 +184,4 @@ static void reload_preserves_restart(void) {
  struct pvt p; init(&p); part(&p); pvt_config_t settings=p.settings; strcpy(settings.unique.data_tty,"/dev/offline-fixture"); assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(p.desired_state==DEV_STATE_RESTARTED); assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(p.desired_state==DEV_STATE_RESTARTED && p.restart_time==RESTATE_TIME_CONVENIENT && wakeups==0); finish_part(&p,RES_OK); assert(p.restart_time==RESTATE_TIME_NOW && wakeups==1);
  init(&p); assert(pvt_enabled(&p)); p.terminate_monitor=1; assert(!pvt_enabled(&p));
 }
-int main(void) { barrier(CMD_AT_CMGR,RES_CMGR); barrier(CMD_AT_CMGS,RES_SMS_PROMPT); bounded_probe(); busy_context(RES_BUSY,AST_CONTROL_BUSY,0); busy_context(RES_NO_CARRIER,AST_CONTROL_CONGESTION,0); busy_context(RES_NO_DIALTONE,AST_CONTROL_CONGESTION,1); immediate_hangup(); sms_ownership(); reload_preserves_restart(); puts("dongle queue/response behavior: ok"); return 0; }
+int main(void) { barrier(CMD_AT_CMGR,RES_CMGR); barrier(CMD_AT_CMGS,RES_SMS_PROMPT); bounded_probe(); busy_context(RES_BUSY,AST_CONTROL_BUSY,0); busy_context(RES_NO_CARRIER,AST_CONTROL_CONGESTION,0); busy_context(RES_NO_DIALTONE,AST_CONTROL_CONGESTION,1); immediate_hangup(); sms_ownership(); reload_preserves_restart(); trace_records(); puts("dongle queue/response behavior: ok"); return 0; }

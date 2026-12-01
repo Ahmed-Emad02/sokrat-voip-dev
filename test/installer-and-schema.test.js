@@ -463,3 +463,24 @@ test('voice activation and the release pin are packaged for all install paths', 
     assert.ok(binary.includes(Buffer.from('Enabling voice with AT^CVOICE=0')), 'bundle binary must include generic voice activation');
 });
 
+
+test('chan_dongle forensic logging is packaged and active in the release bundle', () => {
+    const rootDir = path.join(__dirname, '..');
+    const patch = fs.readFileSync(path.join(rootDir, 'asterisk', 'chan_dongle-forensic-logging.patch'), 'utf8');
+    assert.match(patch, /AT\+CMEE=1/, 'modem errors must carry numeric CME codes');
+    assert.match(patch, /at_trace_dump/, 'patch must dump the AT trace on failures');
+    assert.match(patch, /"\+CMGR:", "\+CUSD:"/, 'SMS and USSD content must be redacted from the trace');
+    assert.doesNotMatch(patch, /^\+.*ast_log\s*\(\s*[^,"]*\?\s*LOG_/m,
+        'LOG_* macros expand to several arguments and must not be chosen with ?:');
+
+    const series = fs.readFileSync(path.join(rootDir, 'asterisk', 'chan_dongle-series'), 'utf8')
+        .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+    assert.equal(series[series.length - 1], 'chan_dongle-forensic-logging.patch',
+        'forensic logging applies on top of the SIM quarantine series');
+
+    const binary = fs.readFileSync(path.join(rootDir, 'installer-bundle', 'binaries', 'chan_dongle.so'));
+    for (const marker of ['AT trace (', 'modem replied', 'AT+CMEE=1', 'SIM status changed']) {
+        assert.ok(binary.includes(Buffer.from(marker)), `bundle binary must include "${marker}"`);
+    }
+    assert.ok(!binary.includes(Buffer.from('AT+CMEE=0')), 'bundle must not request bare ERROR replies');
+});

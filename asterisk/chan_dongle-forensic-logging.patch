@@ -1,0 +1,426 @@
+chan_dongle forensic logging
+
+Diagnosing a modem that locks up or loses its SIM needs the modem's own words,
+which the driver used to discard:
+
+- AT+CMEE=1: failures carry numeric +CME/+CMS codes ("+CME ERROR: 10" = SIM not
+  inserted) instead of a bare ERROR. Every code path already treats CME/CMS
+  ERROR exactly like ERROR.
+- Every command-failure log line appends the modem's reply and its meaning.
+- A per-device ring of the last 24 AT lines (TX and RX, timestamped; SMS bodies
+  and USSD replies reduced to their tag) is dumped on a response timeout, a
+  fatal init failure, a SIM fault or a failed SIM verification. Identical
+  dumps are rate limited to one per 10 minutes so retry loops stay readable.
+- Timeout and teardown lines say how long ago the modem last spoke and what it
+  said, which separates a silent (crashed) modem from a busy one.
+- ^SIMST changes are logged with their meaning; the first ^BOOT lines of a
+  session are logged at NOTICE.
+- The CSQ/CLCC recovery-probe log chose its level with ?: on LOG_* macros,
+  which expand to several arguments: a failed probe write logged with a
+  garbage level. It now uses two explicit calls.
+
+
+--- a/at_command.c
++++ b/at_command.c
+@@ -139,7 +139,7 @@ EXPORT_DEF int at_enqueue_initialization(struct cpvt *cpvt, at_cmd_t from_comman
+ 		ATQ_CMD_DECLARE_ST(CMD_AT_CGMR, "AT+CGMR\r"),
+ 		/* set MS Error Report to 'ERROR' only.
+ 		 * TODO: change to 1 or 2 and add support in response handlers */
+-		ATQ_CMD_DECLARE_ST(CMD_AT_CMEE, "AT+CMEE=0\r"),
++		ATQ_CMD_DECLARE_ST(CMD_AT_CMEE, "AT+CMEE=1\r"),	/* numeric +CME ERROR codes: say why a SIM read failed */
+ 
+ 		/* IMEI Read */
+ 		ATQ_CMD_DECLARE_ST(CMD_AT_CGSN, "AT+CGSN\r"),
+
+--- a/at_queue.c
++++ b/at_queue.c
+@@ -577,6 +577,10 @@ EXPORT_DEF int at_queue_run (struct pvt * pvt)
+ 				}
+ 				/* set expire time */
+ 				cmd->timeout = ast_tvadd (ast_tvnow(), cmd->timeout);
++				if (cmd->cmd == CMD_AT_SMSTEXT)
++					at_trace_record(pvt, '>', "<SMS PDU>", 9);
++				else
++					at_trace_record(pvt, '>', cmd->data, cmd->length);
+ 
+ 				/* free data and mark as written */
+ 				at_queue_free_data(cmd);
+@@ -762,12 +766,19 @@ static int at_queue_recovery_probe(struct pvt *pvt, unsigned phase, const char *
+ 	pvt->at_recovery_deadline.tv_sec += ATQ_CMD_TIMEOUT_MEDIUM;
+ 	pvt->at_recovery = phase;
+ 	int result = at_write_ex(pvt, wire, bytes, NULL);
++	at_trace_record(pvt, '>', wire, bytes);
++	/* LOG_* expand to several arguments; they cannot be chosen with ?: */
+ 	if (result)
++	{
+ 		pvt->at_write_failed = 1;
+-	ast_log(result ? LOG_WARNING : LOG_NOTICE,
+-		"[%s] AT recovery probe: command=%s fd=%d write=%s budget_ms=%d\n",
+-		PVT_ID(pvt), phase == AT_RECOVERY_CSQ ? "CSQ" : "CLCC", pvt->data_fd,
+-		result ? "failed" : "sent", ATQ_CMD_TIMEOUT_MEDIUM * 1000);
++		ast_log(LOG_WARNING, "[%s] AT recovery probe: command=%s fd=%d write=failed budget_ms=%d\n",
++			PVT_ID(pvt), phase == AT_RECOVERY_CSQ ? "CSQ" : "CLCC", pvt->data_fd,
++			ATQ_CMD_TIMEOUT_MEDIUM * 1000);
++	}
++	else
++		ast_log(LOG_NOTICE, "[%s] AT recovery probe: command=%s fd=%d write=sent budget_ms=%d\n",
++			PVT_ID(pvt), phase == AT_RECOVERY_CSQ ? "CSQ" : "CLCC", pvt->data_fd,
++			ATQ_CMD_TIMEOUT_MEDIUM * 1000);
+ 	return result ? -1 : 0;
+ }
+ 
+
+--- a/at_response.c
++++ b/at_response.c
+@@ -332,6 +332,169 @@ static int at_response_ok (struct pvt* pvt, at_res_t res)
+ 	return 0;
+ }
+ 
++/* ---- forensic AT trace ------------------------------------------------- */
++
++#define AT_TRACE_DUMP_REPEAT_SEC	600
++
++static void at_trace_copy(char *dst, size_t size, const char *text, size_t len)
++{
++	size_t i, n = 0;
++	/* Strip framing CR/LF; render other control bytes visibly. */
++	while (len && (text[len - 1] == '\r' || text[len - 1] == '\n'))
++		len--;
++	while (len && (*text == '\r' || *text == '\n'))
++		text++, len--;
++	for (i = 0; i < len && n + 1 < size; i++)
++	{
++		unsigned char c = (unsigned char) text[i];
++		dst[n++] = (c == '\r' || c == '\n') ? '|' : (c < 0x20 || c > 0x7e) ? '.' : (char) c;
++	}
++	if (i < len && n >= 4)
++		memcpy(dst + n - 3, "...", 3);
++	dst[n] = '\0';
++}
++
++/* SMS bodies and USSD replies are subscriber content: keep only their tag. */
++static size_t at_trace_redacted_len(const char *text, size_t len)
++{
++	static const char *const heads[] = { "+CMGR:", "+CUSD:", "+CMT:", "+CDS:" };
++	size_t i;
++	for (i = 0; i < ITEMS_OF(heads); i++)
++	{
++		size_t hl = strlen(heads[i]);
++		if (len >= hl && !memcmp(text, heads[i], hl))
++			return hl;
++	}
++	return len;
++}
++
++EXPORT_DEF void at_trace_record(struct pvt *pvt, char dir, const char *text, size_t len)
++{
++	struct at_trace_entry *e = &pvt->at_trace[pvt->at_trace_next];
++	e->tv = ast_tvnow();
++	e->dir = dir;
++	at_trace_copy(e->text, sizeof(e->text), text, dir == '<' ? at_trace_redacted_len(text, len) : len);
++	pvt->at_trace_next = (pvt->at_trace_next + 1) % AT_TRACE_DEPTH;
++	if (pvt->at_trace_count < AT_TRACE_DEPTH)
++		pvt->at_trace_count++;
++	if (dir == '<')
++	{
++		pvt->last_rx_time = e->tv;
++		ast_copy_string(pvt->last_rx_text, e->text, sizeof(pvt->last_rx_text));
++	}
++}
++
++EXPORT_DEF void at_trace_session_start(struct pvt *pvt)
++{
++	static const char marker[] = "session start";
++	pvt->session_start = ast_tvnow();
++	pvt->session_boots = 0;
++	pvt->sim_status_seen = 0;
++	pvt->last_error_text[0] = '\0';
++	at_trace_record(pvt, '-', marker, sizeof(marker) - 1);
++}
++
++EXPORT_DEF long at_trace_rx_age_ms(const struct pvt *pvt)
++{
++	if (ast_tvzero(pvt->last_rx_time))
++		return -1;
++	return (long) ast_tvdiff_ms(ast_tvnow(), pvt->last_rx_time);
++}
++
++/* Dump the ring once per distinct reason; identical reasons (an init loop
++ * retrying every 15s) are rate limited so the log stays readable. */
++EXPORT_DEF void at_trace_dump(struct pvt *pvt, const char *reason)
++{
++	struct timeval now = ast_tvnow();
++	unsigned int i, start;
++	long rx_age = at_trace_rx_age_ms(pvt);
++
++	if (!strcmp(pvt->trace_dump_reason, reason) && !ast_tvzero(pvt->trace_dump_time) &&
++	    ast_tvdiff_ms(now, pvt->trace_dump_time) < AT_TRACE_DUMP_REPEAT_SEC * 1000)
++	{
++		pvt->trace_dump_suppressed++;
++		ast_debug(1, "[%s] AT trace for '%s' suppressed (repeat %u)\n", PVT_ID(pvt), reason, pvt->trace_dump_suppressed);
++		return;
++	}
++
++	ast_log(LOG_NOTICE, "[%s] AT trace (%s): last %u lines; modem last spoke %s%ld ms ago '%s'; rssi=%d mode=%d/%d reg=%d initialized=%d calls=%d session_age_s=%ld boots=%u simst=%d%s\n",
++		PVT_ID(pvt), reason, pvt->at_trace_count,
++		rx_age < 0 ? "never/" : "", rx_age < 0 ? 0 : rx_age, pvt->last_rx_text,
++		pvt->rssi, pvt->linkmode, pvt->linksubmode, pvt->gsm_reg_status,
++		pvt->initialized, PVT_STATE(pvt, chansno),
++		ast_tvzero(pvt->session_start) ? -1L : (long) (ast_tvdiff_ms(now, pvt->session_start) / 1000),
++		pvt->session_boots, (int) pvt->sim_status_seen - 1,
++		pvt->trace_dump_suppressed ? " (earlier repeats suppressed)" : "");
++
++	start = (pvt->at_trace_next + AT_TRACE_DEPTH - pvt->at_trace_count) % AT_TRACE_DEPTH;
++	for (i = 0; i < pvt->at_trace_count; i++)
++	{
++		const struct at_trace_entry *e = &pvt->at_trace[(start + i) % AT_TRACE_DEPTH];
++		long ago = (long) ast_tvdiff_ms(now, e->tv);
++		ast_log(LOG_NOTICE, "[%s]   %6ld.%03lds ago %s %s\n", PVT_ID(pvt),
++			ago / 1000, ago % 1000,
++			e->dir == '>' ? "TX" : e->dir == '<' ? "RX" : "--", e->text);
++	}
++
++	ast_copy_string(pvt->trace_dump_reason, reason, sizeof(pvt->trace_dump_reason));
++	pvt->trace_dump_time = now;
++	pvt->trace_dump_suppressed = 0;
++}
++
++/* 3GPP TS 27.007 / 27.005 codes a Huawei modem actually returns. */
++EXPORT_DEF const char *at_error_meaning(const char *line)
++{
++	static const struct { int code; const char *text; } cme[] = {
++		{ 3, "operation not allowed" }, { 4, "operation not supported" },
++		{ 5, "PH-SIM PIN required" }, { 10, "SIM not inserted" },
++		{ 11, "SIM PIN required" }, { 12, "SIM PUK required (SIM locked)" },
++		{ 13, "SIM failure" }, { 14, "SIM busy" }, { 15, "SIM wrong" },
++		{ 16, "incorrect password" }, { 17, "SIM PIN2 required" },
++		{ 18, "SIM PUK2 required" }, { 20, "memory full" }, { 21, "invalid index" },
++		{ 22, "not found" }, { 23, "memory failure" }, { 30, "no network service" },
++		{ 31, "network timeout" }, { 32, "network not allowed - emergency calls only" },
++		{ 100, "unknown" },
++		{ 300, "ME failure" }, { 301, "SMS service reserved" }, { 302, "operation not allowed" },
++		{ 303, "operation not supported" }, { 304, "invalid PDU mode parameter" },
++		{ 310, "SIM not inserted" }, { 311, "SIM PIN required" }, { 313, "SIM failure" },
++		{ 314, "SIM busy" }, { 320, "memory failure" }, { 321, "invalid memory index" },
++		{ 322, "memory full" }, { 330, "SMSC address unknown" }, { 331, "no network service" },
++		{ 332, "network timeout" }, { 500, "unknown error" },
++	};
++	const char *p;
++	char *end;
++	long code;
++	size_t i;
++
++	if (!line || !(p = strchr(line, ':')) ||
++	    (strncmp(line, "+CME ERROR", 10) && strncmp(line, "+CMS ERROR", 10)))
++		return "";
++	code = strtol(p + 1, &end, 10);
++	if (end == p + 1)
++		return "";
++	for (i = 0; i < ITEMS_OF(cme); i++)
++		if (cme[i].code == code)
++			return cme[i].text;
++	return "unlisted code";
++}
++
++static const char *sim_status_meaning(int value)
++{
++	switch (value)
++	{
++		case 0: return "SIM invalid";
++		case 1: return "SIM valid";
++		case 2: return "SIM invalid for circuit-switched (calls)";
++		case 3: return "SIM invalid for packet-switched (data)";
++		case 4: return "SIM invalid for calls and data";
++		case 240: return "ROM SIM";
++		case 255: return "SIM not present or unreadable";
++		default: return "undocumented";
++	}
++}
++
++/* ------------------------------------------------------------------------ */
++
+ static void log_cmd_response_error(const struct pvt* pvt, const at_queue_cmd_t *ecmd, const char *fmt, ...)
+ {
+ 	va_list ap;
+@@ -350,9 +513,19 @@ static void log_cmd_response_error(const struct pvt* pvt, const at_queue_cmd_t *
+ 	}
+ 
+ 	va_start(ap, fmt);
+-	vsnprintf(tempbuff, 512, fmt, ap);	
+-	ast_log(LOG_ERROR, "%s", tempbuff);
++	vsnprintf(tempbuff, 512, fmt, ap);
+ 	va_end(ap);
++	{
++		size_t n = strlen(tempbuff);
++		const char *meaning = at_error_meaning(pvt->last_error_text);
++		if (n && tempbuff[n - 1] == '\n')
++			tempbuff[--n] = '\0';
++		if (pvt->last_error_text[0])
++			ast_log(LOG_ERROR, "%s; modem replied '%s'%s%s%s\n", tempbuff, pvt->last_error_text,
++				*meaning ? " (" : "", meaning, *meaning ? ")" : "");
++		else
++			ast_log(LOG_ERROR, "%s\n", tempbuff);
++	}
+ }
+ 
+ /*!
+@@ -637,6 +810,12 @@ static int at_response_error (struct pvt* pvt, at_res_t res)
+ 	return 0;
+ 
+ e_return:
++	if (ecmd)
++	{
++		char reason[64];
++		snprintf(reason, sizeof(reason), "%s failed", at_cmd2str(ecmd->cmd));
++		at_trace_dump(pvt, reason);
++	}
+ 	at_queue_handle_result (pvt, res);
+ 
+ 	return -1;
+@@ -1990,6 +2169,26 @@ static void at_sim_status(struct pvt *pvt, const char *str)
+ 	value += strspn(value, " \t");
+ 	if (!*value || strlen(value) != strspn(value, "0123456789"))
+ 		return;
++	{
++		int v = atoi(value);
++		if ((unsigned int) v + 1 != pvt->sim_status_seen)
++		{
++			int prev = (int) pvt->sim_status_seen - 1;
++			pvt->sim_status_seen = (unsigned int) v + 1;
++			if (v == 1)
++				ast_log(LOG_NOTICE, "[%s] SIM status changed %d -> %d: %s\n",
++					PVT_ID(pvt), prev, v, sim_status_meaning(v));
++			else
++				ast_log(LOG_WARNING, "[%s] SIM status changed %d -> %d: %s (calls=%d rssi=%d)\n",
++					PVT_ID(pvt), prev, v, sim_status_meaning(v), PVT_STATE(pvt, chansno), pvt->rssi);
++			if (v != 1)
++			{
++				char reason[64];
++				snprintf(reason, sizeof(reason), "SIM status %d", v);
++				at_trace_dump(pvt, reason);
++			}
++		}
++	}
+ 	if (!strcmp(value, "255"))
+ 	{
+ 		if (!pvt->sim_fault_reported)
+@@ -2026,8 +2225,14 @@ static int at_sim_check_response(struct pvt *pvt, at_cmd_t cmd, at_res_t res, co
+ 			ast_log(LOG_NOTICE, "[%s] SIM verification complete; identity and registration confirmed\n", PVT_ID(pvt));
+ 		}
+ 		else if (!confirmed)
+-			ast_log(LOG_WARNING, "[%s] SIM verification did not confirm %s; keeping device unavailable%s\n",
+-				PVT_ID(pvt), at_cmd2str(cmd), pvt->sim_checks >= 3 ? " (check budget exhausted)" : "");
++		{
++			const char *meaning = at_error_meaning(pvt->last_rx_text);
++			ast_log(LOG_WARNING, "[%s] SIM verification did not confirm %s; modem replied '%s'%s%s%s; keeping device unavailable%s\n",
++				PVT_ID(pvt), at_cmd2str(cmd), pvt->last_rx_text,
++				*meaning ? " (" : "", meaning, *meaning ? ")" : "",
++				pvt->sim_checks >= 3 ? " (check budget exhausted)" : "");
++			at_trace_dump(pvt, "SIM verification failed");
++		}
+ 		return 1;
+ 	}
+ 	if (res == RES_CPIN && cmd == CMD_SIM_PIN)
+@@ -2092,6 +2297,13 @@ int at_response (struct pvt* pvt, const struct iovec iov[2], int iovcnt, at_res_
+ 			str = iov[0].iov_base;
+ 		}
+ 		str[len] = '\0';
++		at_trace_record(pvt, '<', str, len);
++		if (at_res == RES_ERROR || at_res == RES_CME_ERROR || at_res == RES_CMS_ERROR)
++			ast_copy_string(pvt->last_error_text, pvt->last_rx_text, sizeof(pvt->last_error_text));
++		else if (at_res == RES_OK)
++			pvt->last_error_text[0] = '\0';
++		if (at_res == RES_BOOT && ++pvt->session_boots <= 3)
++			ast_log(LOG_NOTICE, "[%s] modem sent ^BOOT (#%u this session): '%s'\n", PVT_ID(pvt), pvt->session_boots, pvt->last_rx_text);
+ 		if (at_res == RES_SIMST)
+ 		{
+ 			at_sim_status(pvt, str);
+
+--- a/at_response.h
++++ b/at_response.h
+@@ -103,6 +103,11 @@ typedef struct at_responses_t
+ EXPORT_DECL const at_responses_t at_responses;
+ EXPORT_DECL const char* at_res2str (at_res_t res);
+ EXPORT_DECL int at_response (struct pvt* pvt, const struct iovec * iov, int iovcnt, at_res_t at_res);
++EXPORT_DECL void at_trace_record (struct pvt* pvt, char dir, const char* text, size_t len);
++EXPORT_DECL void at_trace_session_start (struct pvt* pvt);
++EXPORT_DECL void at_trace_dump (struct pvt* pvt, const char* reason);
++EXPORT_DECL long at_trace_rx_age_ms (const struct pvt* pvt);
++EXPORT_DECL const char* at_error_meaning (const char* line);
+ EXPORT_DECL int at_poll_sms (struct pvt* pvt);
+ 
+ #endif /* CHAN_DONGLE_AT_RESPONSE_H_INCLUDED */
+
+--- a/chan_dongle.c
++++ b/chan_dongle.c
+@@ -317,9 +317,11 @@ static void disconnect_dongle (struct pvt* pvt, struct teardown_ttys *ttys)
+ {
+ 	struct cpvt * cpvt, * next;
+ 
+-	ast_log(LOG_NOTICE, "[%s] session teardown: connected=%d channels=%d initialized=%d at_recovery_phase=%u dial_recovery=%u write_failed=%u tasks=%u\n",
++	ast_log(LOG_NOTICE, "[%s] session teardown: connected=%d channels=%d initialized=%d at_recovery_phase=%u dial_recovery=%u write_failed=%u tasks=%u session_age_s=%ld boots=%u simst=%d modem_last_spoke_ms=%ld last_error='%s'\n",
+ 		PVT_ID(pvt), pvt->connected, PVT_STATE(pvt, chansno), pvt->initialized,
+-		pvt->at_recovery, pvt->at_dial_recovery, pvt->at_write_failed, PVT_STATE(pvt, at_tasks));
++		pvt->at_recovery, pvt->at_dial_recovery, pvt->at_write_failed, PVT_STATE(pvt, at_tasks),
++		ast_tvzero(pvt->session_start) ? -1L : (long) (ast_tvdiff_ms(ast_tvnow(), pvt->session_start) / 1000),
++		pvt->session_boots, (int) pvt->sim_status_seen - 1, at_trace_rx_age_ms(pvt), pvt->last_error_text);
+ 
+ 	at_abort_pending_sms(pvt);
+ 
+@@ -553,9 +555,15 @@ static int monitor_timeout(struct pvt *pvt)
+ 	if (cmd->length)
+ 		return at_queue_run(pvt);
+ 
+-	ast_log(LOG_WARNING, "[%s] timedout while waiting '%s' in response to '%s' (response deadline expired; fd=%d tasks=%u commands=%u calls=%d)\n",
++	ast_log(LOG_WARNING, "[%s] timedout while waiting '%s' in response to '%s' (response deadline expired; fd=%d tasks=%u commands=%u calls=%d; modem last spoke %ld ms ago: '%s')\n",
+ 		PVT_ID(pvt), at_res2str(cmd->res), at_cmd2str(cmd->cmd), pvt->data_fd,
+-		PVT_STATE(pvt, at_tasks), PVT_STATE(pvt, at_cmds), PVT_STATE(pvt, chansno));
++		PVT_STATE(pvt, at_tasks), PVT_STATE(pvt, at_cmds), PVT_STATE(pvt, chansno),
++		at_trace_rx_age_ms(pvt), pvt->last_rx_text);
++	{
++		char reason[64];
++		snprintf(reason, sizeof(reason), "no reply to %s", at_cmd2str(cmd->cmd));
++		at_trace_dump(pvt, reason);
++	}
+ 	switch (cmd->cmd)
+ 	{
+ 		case CMD_SIM_PIN:
+@@ -908,6 +916,7 @@ static void pvt_start(struct pvt * pvt)
+ 	ast_verb(3, "[%s] Dongle has connected, initializing...\n", PVT_ID(pvt));
+ 	ast_log(LOG_NOTICE, "[%s] connect ok: data_fd=%d audio_fd=%d\n",
+ 		PVT_ID(pvt), pvt->data_fd, pvt->audio_fd);
++	at_trace_session_start(pvt);
+ 	return;
+ 
+ cleanup_audiofd:
+
+--- a/chan_dongle.h
++++ b/chan_dongle.h
+@@ -131,6 +131,27 @@ typedef struct pvt
+ 	unsigned int		sim_checks;
+ 	struct timespec		sim_retry_at;
+ 
++	/* Forensics: a short ring of the latest AT lines in both directions.
++	 * It outlives a session so the next failure can show how the last died. */
++#define AT_TRACE_DEPTH		24
++#define AT_TRACE_TEXT		80
++	struct at_trace_entry {
++		struct timeval	tv;
++		char		dir;				/*!< '>' sent, '<' received, '-' marker */
++		char		text[AT_TRACE_TEXT];
++	}			at_trace[AT_TRACE_DEPTH];
++	unsigned int		at_trace_next;
++	unsigned int		at_trace_count;
++	struct timeval		last_rx_time;			/*!< last line received from the modem */
++	char			last_rx_text[AT_TRACE_TEXT];
++	char			last_error_text[AT_TRACE_TEXT];	/*!< latest ERROR / +CME / +CMS line */
++	struct timeval		session_start;
++	unsigned int		session_boots;			/*!< ^BOOT lines this session */
++	unsigned int		sim_status_seen;		/*!< last ^SIMST value + 1; 0 = none */
++	struct timeval		trace_dump_time;
++	char			trace_dump_reason[64];
++	unsigned int		trace_dump_suppressed;
++
+ 	AST_LIST_HEAD_NOLOCK (, cpvt)		chans;		/*!< list of channels */
+ 	struct cpvt		sys_chan;			/*!< system channel */
+ 	struct cpvt		*last_dialed_cpvt;		/*!< channel what last call successfully set ATDnum; leave until ^ORIG received; need because real call idx of dialing call unknown until ^ORIG */

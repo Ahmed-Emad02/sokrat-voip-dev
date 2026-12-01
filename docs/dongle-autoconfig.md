@@ -82,6 +82,23 @@ graceful daemon restart. Verification checks the daemon generation and mapped
 driver inode rather than accepting an old module's `Running` status. Asterisk
 may re-exec with the same PID.
 
+### Reading driver failures
+
+`chan_dongle-forensic-logging.patch` makes the driver report the modem's own
+words (in `/var/log/asterisk/full` and `messages`):
+
+- Modems run with `AT+CMEE=1`, so a failed command logs its reason, e.g.
+  `Getting IMSI number failed; modem replied '+CME ERROR: 10' (SIM not inserted)`.
+- `AT trace (<reason>)` is followed by the last 24 AT lines (TX/RX, with age).
+  It is written on a reply timeout, a fatal init failure, a `^SIMST` fault or a
+  failed SIM verification; the same reason repeats at most every 10 minutes.
+- `modem last spoke N ms ago` on timeout and teardown lines separates a
+  crashed, silent modem (large N) from one that is talking but not answering.
+- `SIM status changed A -> B: <meaning>` logs every `^SIMST` change; `255` means
+  the modem cannot see the SIM at all.
+
+SMS bodies and USSD replies are reduced to their tag in the trace.
+
 Online install, offline install, upgrade and restore share these policies.
 `sokrat-watchdog` is left disabled; Laya autonomous maintenance is not
 automatically enabled. Upgrade/restore do not start a disabled daemon or erase
