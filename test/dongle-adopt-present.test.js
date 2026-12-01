@@ -148,3 +148,41 @@ test('install-time adopter reuses a slot whose stick was swapped out', () => {
     assert.match(text, /\[dongle1\]\ntxgain=3\nrxgain=3\nimei=\n/, 'the reservation is left for the next modem');
     assert.equal((text.match(/^\[dongle/gm) || []).length, 2, 'no slot is ever created');
 });
+
+test('chan_dongle states are read from the State column, not Group', () => {
+    const { parseDeviceStates } = require(SCRIPT);
+    const output = [
+        'ID           Group State      RSSI Mode Submode Provider Name  Model      Firmware          IMEI             IMSI             Number        ',
+        'dongle1      0     Free       18   0    0       EGY MobiNiL    E173       11.126.83.00.00   352215044511010  602040010993942  +01229769056  ',
+        'dongle2      0     Not connec 0    0    0                                                                                               ',
+        'dongle3      1     Outgoing   15   5    4       vodafone       K3765      11.126.03.10.37   354747049432170  602023416323666  Unknown       '
+    ].join('\n');
+    assert.deepEqual([...parseDeviceStates(output)], [
+        ['dongle1', 'Free'], ['dongle2', 'Not connec'], ['dongle3', 'Outgoing']
+    ]);
+    assert.equal(parseDeviceStates('').size, 0);
+});
+
+test('a reclaimed slot goes to the modem on its own USB device, not the first one probed', () => {
+    // dongle1 holds a stale IMEI but its pins still sit on E173's USB device;
+    // a new stick (E1506) is probed first. E173 must be corrected in place and
+    // the new stick must take the empty reservation, so no SIM changes slot.
+    const byPath = {
+        [DEV.a]: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.0-port0',
+        [DEV.b]: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.1-port0',
+        [DEV.c]: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.2-port0',
+        [DEV.d]: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0-port0',
+        [DEV.e]: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.2-port0',
+        [DEV.f]: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.3-port0'
+    };
+    const configured = `\n[dongle1]\ntxgain=5\nrxgain=1\nimei=354232040532377\naudio=${DEV.b}\ndata=${DEV.c}\n`;
+    const ws = workspace(configured + empty('dongle2'));
+    const result = runWith(ws, [E1506, E173], { linkOf: port => byPath[String(port || '').trim()] || null });
+    assert.deepEqual(result.reclaimable, ['dongle1'], 'blank reservations are not "reclaimed"');
+    assert.deepEqual(result.adopted.map(item => [item.slot, item.imei, item.reclaimed]).sort(), [
+        ['dongle1', E173.imei, true],
+        ['dongle2', E1506.imei, false]
+    ]);
+    const text = fs.readFileSync(ws.conf, 'utf8');
+    assert.match(text, /\[dongle1\]\ntxgain=5\nrxgain=1\nimei=352215044511010\n/, 'the stick keeps its slot and gains');
+});

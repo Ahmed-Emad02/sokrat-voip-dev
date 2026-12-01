@@ -35,7 +35,7 @@ const { execFileSync } = require('child_process');
 const { parseConfiguredState, validateAddRequest, upsertSection } = require('../lib/dongle-provisioning');
 const { candidateRoles, DEFAULT_PORT_ROLES } = require('../lib/dongle-port-roles');
 const { readDongleSections, slotIntentionallyDisabled } = require('../lib/dongle-recovery');
-const { findVacantSlots } = require('../lib/dongle-vacancy');
+const { findVacantSlots, usbDevicePrefix } = require('../lib/dongle-vacancy');
 
 const SLOT_RE = /^dongle[0-9]+$/;
 
@@ -135,13 +135,27 @@ function slotStates(options) {
     } catch (_) {
         return states;
     }
-    for (const line of String(output).split('\n').slice(1)) {
-        const cols = line.trim().split(/\s+/);
-        const slot = String(cols[0] || '').toLowerCase();
+    return parseDeviceStates(output);
+}
+
+/**
+ * Slot -> State from `dongle show devices`. The table is fixed-width, so the
+ * State column is cut at the header's offsets: splitting on whitespace would
+ * land on Group ("0") and break multi-word states such as "Not connected".
+ */
+function parseDeviceStates(output) {
+    const states = new Map();
+    const lines = String(output || '').split('\n');
+    const header = lines.find(line => /^\s*ID\s+Group\s+State\b/.test(line));
+    if (!header) return states;
+    const start = header.indexOf('State');
+    const rssi = header.indexOf('RSSI', start);
+    const end = rssi > start ? rssi : undefined;
+    for (const line of lines) {
+        if (line === header) continue;
+        const slot = String(line.trim().split(/\s+/)[0] || '').toLowerCase();
         if (!SLOT_RE.test(slot)) continue;
-        // The State column is padded/truncated ("Not connec"), which is enough
-        // for the healthy/call tests both sides share.
-        states.set(slot, String(line).trim().split(/\s{2,}/)[1] || cols[2] || '');
+        states.set(slot, line.slice(start, end).trim());
     }
     return states;
 }
@@ -185,25 +199,50 @@ function run(options) {
         return summary;
     }
     linkIndex = null;
+    const link = typeof options.linkOf === 'function' ? options.linkOf : linkOf;
     const roles = loadRoles(options.rolesFile);
     const modems = probe(options);
     const full = readDongleSections(options.conf);
     // Same rule as the running service: a slot whose pins provably belong to
     // other hardware is as good as empty, so a fresh install never keeps
     // retrying a stick that is no longer there.
+    const empties = emptySlots(options.conf, runtimeSlots(options));
     const reclaimable = findVacantSlots(parseConfiguredState(options.conf), modems, slotStates(options), {
         exists: port => fs.existsSync(port),
-        linkOf,
+        linkOf: link,
         isHealthy: state => /^(free|ready|registered|idle)\b/i.test(String(state || '')),
         isCall: state => /(active|ring|dialing|incoming|alerting|waiting|held)/i.test(String(state || '')),
         disabled: section => !section || slotIntentionallyDisabled(full.get(section.name))
+    }).filter(slot => {
+        // Blank reservations are filled through `empties` (which also honours
+        // runtime-held slots); "reclaimed" means a configured slot is rewritten.
+        const section = full.get(slot) || {};
+        return ['imei', 'imsi', 'audio', 'data'].some(key => String(section[key] || '').trim());
     });
-    const available = [...new Set([...emptySlots(options.conf, runtimeSlots(options)), ...reclaimable])]
+    const available = [...new Set([...empties, ...reclaimable])]
         .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
     summary.emptySlots = [...available];
     summary.reclaimable = [...reclaimable];
     const counts = new Map();
     for (const entry of modems) counts.set(entry.imei, (counts.get(entry.imei) || 0) + 1);
+
+    // A reclaimed slot goes to the modem sitting on its pinned USB device when
+    // that modem is here, so a stale identity is corrected in place instead of
+    // the stick (and its SIM) moving to another slot's gains and routing.
+    const prefixesOf = ports => new Set(ports.map(port => usbDevicePrefix(link(port))).filter(Boolean));
+    const configured = parseConfiguredState(options.conf);
+    const slotDevice = new Map(reclaimable.map(slot => {
+        const section = configured.get(slot) || {};
+        return [slot, prefixesOf([section.audio, section.data])];
+    }));
+    const modemDevice = entry => prefixesOf(Object.values((entry && entry.byInterface) || {}));
+    const sitsOn = (entry, slot) => {
+        const pins = slotDevice.get(slot);
+        if (!pins || !pins.size) return false;
+        return [...modemDevice(entry)].some(prefix => pins.has(prefix));
+    };
+    const pickSlot = entry => available.find(slot => sitsOn(entry, slot))
+        || available.find(slot => !modems.some(other => other !== entry && sitsOn(other, slot)));
 
     for (const entry of modems) {
         const imei = String(entry && entry.imei || '').trim();
@@ -215,13 +254,13 @@ function run(options) {
         if (owner) { skip(`already configured as ${owner.name}`); continue; }
         const pair = resolvePair(entry, roles);
         if (!pair.audioPort) { skip(pair.reason); continue; }
-        if (!available.length) { skip('no empty slot left; add one from the dashboard'); continue; }
-        const slot = available[0];
+        const slot = pickSlot(entry);
+        if (!slot) { skip('no empty slot left; add one from the dashboard'); continue; }
         const validation = validateAddRequest({
             slot, imei, imsi: entry.imsi, audioPort: pair.audioPort, dataPort: pair.dataPort, baud: pair.baud
         }, sections, [slot]);
         if (!validation.ok || !validation.fields) { skip(validation.error || 'slot is not fillable'); continue; }
-        available.shift();
+        available.splice(available.indexOf(slot), 1);
         const record = {
             slot, imei, imsi: validation.fields.imsi || '', audio: pair.audioPort, data: pair.dataPort,
             reclaimed: reclaimable.includes(slot)
@@ -247,4 +286,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { parseArgs, run, resolvePair, emptySlots };
+module.exports = { parseArgs, run, resolvePair, emptySlots, parseDeviceStates };
