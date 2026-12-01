@@ -520,6 +520,14 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     <%= isRtl ? 'إضافة / استيعاب' : 'Add / Adopt' %>
                 </button>
             </div>
+            <% if (typeof isRootUser !== 'undefined' && isRootUser) { %>
+            <details id="sms-access-panel" class="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-4 py-2.5 text-xs">
+                <summary class="font-bold cursor-pointer text-[var(--text-primary)]"><%= isRtl ? 'صلاحية الرسائل لكل تحويلة' : 'SMS access per extension' %></summary>
+                <p class="mt-2 text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'حدد الشريحة (الدونجل) التي ترى وتُرسل منها كل تحويلة رسائلها. بدون تحديد = كل الشرائح.' : 'Choose which dongle each extension may read and send from. Nothing selected = all dongles.' %></p>
+                <div id="sms-access-body" class="mt-3 space-y-2"></div>
+                <p id="sms-access-msg" class="text-[10px] mt-2 hidden"></p>
+            </details>
+            <% } %>
             <% } %>
             <% if (typeof currentUser !== 'undefined' && currentUser === 'root') { %>
             <details id="dongle-slots-manager" class="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card)] px-4 py-2.5 text-xs">
@@ -1888,6 +1896,106 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
         let loadedDevices = <%- JSON.stringify(devices || []) %>;
         window.loadedDevices = loadedDevices;
         const isRtl = <%= isRtl %>;
+        // ── SMS access per extension (root only) ────────────────────────────
+        // Every extension reads and sends SMS from the dongles ticked here; no
+        // ticks means all dongles, which is the historical behaviour.
+        let smsAccessCache = { policies: [], dongles: [] };
+
+        function smsAccessMsg(text, ok) {
+            const el = document.getElementById('sms-access-msg');
+            if (!el) return;
+            el.classList.remove('hidden', 'text-emerald-400', 'text-rose-400');
+            el.classList.add(ok ? 'text-emerald-400' : 'text-rose-400');
+            el.textContent = text;
+        }
+
+        async function loadSmsAccessPanel() {
+            const body = document.getElementById('sms-access-body');
+            if (!body) return;
+            body.innerHTML = '<p class="text-[10px] text-[var(--text-muted)]">' + (isRtl ? 'جارٍ التحميل…' : 'Loading…') + '</p>';
+            try {
+                const res = await fetch('/api/extension-policies');
+                const data = await res.json();
+                if (!data.success) { body.textContent = data.error || 'Failed to load'; return; }
+                smsAccessCache = { policies: data.policies || [], dongles: data.dongles || [] };
+                renderSmsAccessPanel();
+            } catch (err) {
+                body.textContent = err.message;
+            }
+        }
+
+        function renderSmsAccessPanel() {
+            const body = document.getElementById('sms-access-body');
+            if (!body) return;
+            const { policies, dongles } = smsAccessCache;
+            if (!dongles.length) {
+                body.innerHTML = '<p class="text-[10px] text-[var(--text-muted)]">' + (isRtl ? 'لا توجد شرائح.' : 'No dongles configured.') + '</p>';
+                return;
+            }
+            body.innerHTML = '';
+            policies.forEach((policy) => {
+                const row = document.createElement('div');
+                row.className = 'flex flex-wrap items-center gap-2 border border-[var(--border-primary)] rounded-lg px-2 py-1.5';
+                const name = document.createElement('span');
+                name.className = 'font-mono text-[11px] font-bold text-[var(--text-primary)] w-28 shrink-0';
+                name.textContent = policy.extension + (policy.name ? ' · ' + policy.name : '');
+                row.appendChild(name);
+
+                const boxes = [];
+                dongles.forEach((dongle) => {
+                    const dongleId = String(dongle.dongle_name || '').toLowerCase();
+                    const label = document.createElement('label');
+                    label.className = 'inline-flex items-center gap-1 text-[10px] text-[var(--text-secondary)] cursor-pointer';
+                    const box = document.createElement('input');
+                    box.type = 'checkbox';
+                    box.className = 'h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer';
+                    box.checked = Array.isArray(policy.sms_dongles) && policy.sms_dongles.includes(dongleId);
+                    box.dataset.dongle = dongleId;
+                    boxes.push(box);
+                    const text = document.createElement('span');
+                    text.textContent = dongle.dongle_name;
+                    label.append(box, text);
+                    row.appendChild(label);
+                });
+
+                const save = document.createElement('button');
+                save.type = 'button';
+                save.className = 'ms-auto px-2 py-1 text-[10px] font-bold rounded bg-[var(--accent-color)] text-white cursor-pointer';
+                save.textContent = isRtl ? 'حفظ' : 'Save';
+                save.addEventListener('click', async () => {
+                    const selected = boxes.filter((b) => b.checked).map((b) => b.dataset.dongle);
+                    const all = selected.length === boxes.length || selected.length === 0;
+                    try {
+                        const res = await fetch('/api/extension-policies/' + encodeURIComponent(policy.extension), {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                auto_answer: policy.auto_answer,
+                                dnd: policy.dnd,
+                                disable_outbound_ringing_cancel: policy.disable_outbound_ringing_cancel,
+                                show_dongle_number: policy.show_dongle_number,
+                                sms_dongles: all ? null : selected
+                            })
+                        });
+                        const data = await res.json();
+                        if (!data.success) { smsAccessMsg(data.error || 'Failed', false); return; }
+                        policy.sms_dongles = all ? null : selected;
+                        smsAccessMsg((isRtl ? 'تم حفظ ' : 'Saved ') + policy.extension, true);
+                    } catch (err) {
+                        smsAccessMsg(err.message, false);
+                    }
+                });
+                row.appendChild(save);
+                body.appendChild(row);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const panel = document.getElementById('sms-access-panel');
+            if (!panel) return;
+            panel.addEventListener('toggle', () => { if (panel.open && !smsAccessCache.policies.length) loadSmsAccessPanel(); });
+        });
+
         const isRootUser = <%- Boolean(typeof isRootUser !== 'undefined' && isRootUser || typeof currentUser !== 'undefined' && currentUser === 'root') %>;
         window.isRootUser = isRootUser;
         window.isRtl = isRtl;
