@@ -32,7 +32,8 @@ function sendContactError(res, err, fallbackMessage) {
     });
 }
 
-module.exports = function createExtensionContactsRouter(pool) {
+module.exports = function createExtensionContactsRouter(pool, options = {}) {
+    const finalizeDialerAttempt = typeof options.finalizeDialerAttempt === 'function' ? options.finalizeDialerAttempt : null;
     const router = express.Router();
 
     router.use(requireExtensionSignature(pool));
@@ -97,7 +98,7 @@ module.exports = function createExtensionContactsRouter(pool) {
                 `SELECT a.attempt_uuid, a.status AS attempt_status, a.campaign_id, a.lead_id,
                         l.phone_number, l.first_name, l.last_name, l.company, l.custom_data,
                         c.name AS campaign_name, c.lead_fields, c.followup_fields,
-                        c.mask_phone_numbers
+                        c.mask_phone_numbers, c.wrapup_time_sec
                  FROM \`asterisk\`.\`dialer_call_attempts\` a
                  JOIN \`asterisk\`.\`dialer_leads\` l ON l.id = a.lead_id
                  LEFT JOIN \`asterisk\`.\`dialer_campaigns\` c ON c.id = a.campaign_id
@@ -146,11 +147,15 @@ module.exports = function createExtensionContactsRouter(pool) {
                     campaign_name: row.campaign_name || '',
                     lead_id: row.lead_id,
                     phone: row.mask_phone_numbers ? maskPhoneNumber(row.phone_number) : (row.phone_number || ''),
+                    // Same value under the name the Chrome extension uses.
+                    phone_number: row.mask_phone_numbers ? maskPhoneNumber(row.phone_number) : (row.phone_number || ''),
                     first_name: row.first_name || '',
                     last_name: row.last_name || '',
                     company: row.company || '',
                     custom_data: customData,
                     lead_fields: leadFields,
+                    // The desktop ACW timer counts down from this.
+                    wrapup_time_sec: Number(row.wrapup_time_sec) || 15,
                 },
                 followup: dialerFollowup.isFollowupConfigEmpty(followup)
                     ? null
@@ -180,7 +185,7 @@ module.exports = function createExtensionContactsRouter(pool) {
 
         try {
             const [rows] = await pool.query(
-                `SELECT a.attempt_uuid, a.agent_extension, a.campaign_id, a.lead_id, a.status,
+                `SELECT a.attempt_uuid, a.agent_extension, a.campaign_id, a.lead_id, a.status, a.active_flag,
                         a.updated_at, c.followup_fields, c.wrapup_time_sec, c.name AS campaign_name
                  FROM \`asterisk\`.\`dialer_call_attempts\` a
                  LEFT JOIN \`asterisk\`.\`dialer_campaigns\` c ON c.id = a.campaign_id
@@ -252,24 +257,30 @@ module.exports = function createExtensionContactsRouter(pool) {
                     submitted_at = CURRENT_TIMESTAMP
             `, [attemptUuid, attempt.campaign_id, attempt.lead_id, extension, payload.disposition, payload.data, payload.skipped, payload.skip_reason]);
 
+            // The call is over on the agent's side. If the PBX has not seen
+            // the hangup yet, close the attempt through the dialer engine so
+            // the lead status and retry count are updated the normal way;
+            // never mark it here directly (that left leads stuck in
+            // 'dialing' and overwrote real outcomes such as no_answer).
+            if (attempt.active_flag && finalizeDialerAttempt) {
+                await finalizeDialerAttempt(attemptUuid, 'completed', 0);
+            }
             if (payload.disposition) {
                 await pool.query('UPDATE \`asterisk\`.\`dialer_leads\` SET disposition = ?, status = "connected" WHERE id = ?', [payload.disposition, attempt.lead_id]);
             }
-            await pool.query(
-                'UPDATE \`asterisk\`.\`dialer_call_attempts\` SET status = "completed", active_flag = NULL WHERE attempt_uuid = ?',
-                [attemptUuid],
-            );
 
-            // The agent finished the wrap-up early: release them for the next call.
+            // The agent finished the wrap-up early: release them for the next
+            // call - but only out of wrap-up. If the dialer already reserved
+            // them for (or connected) the next call, leave that state alone.
             await pool.query(`
-                INSERT INTO \`asterisk\`.\`dialer_agent_states\` (extension, state, current_lead_id, current_attempt_uuid, wrapup_until)
-                VALUES (?, 'idle', NULL, NULL, NULL)
-                ON DUPLICATE KEY UPDATE state = 'idle', current_lead_id = NULL, current_attempt_uuid = NULL, wrapup_until = NULL
+                UPDATE \`asterisk\`.\`dialer_agent_states\`
+                SET state = 'idle', current_lead_id = NULL, current_attempt_uuid = NULL, wrapup_until = NULL
+                WHERE extension = ? AND state IN ('wrapup', 'idle')
             `, [extension]);
 
             try {
                 const io = req.app.get('io');
-                if (io) io.emit('dialerFollowupSaved', {
+                if (io) io.to('dialer:monitor').to(`dialer:ext:${extension}`).emit('dialerFollowupSaved', {
                     attempt_uuid: attemptUuid,
                     campaign_id: attempt.campaign_id,
                     lead_id: attempt.lead_id,

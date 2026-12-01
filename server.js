@@ -3304,7 +3304,9 @@ app.get('/api/extension/v1/call-state', requireExtensionSignature(pool), async (
     }
 });
 
-app.use('/api/extension/v1', createExtensionContactsRouter(pool));
+app.use('/api/extension/v1', createExtensionContactsRouter(pool, {
+    finalizeDialerAttempt: (attemptUuid, status, cause) => finalizeAttempt(attemptUuid, status, cause)
+}));
 
 // Internal extension-to-extension chat (HMAC, server-side transcript).
 const chatSocket = attachChatSocket(io, pool);
@@ -4688,6 +4690,7 @@ setInterval(() => {
 }, 30000);
 
 io.on('connection', async (socket) => {
+    joinDialerSocketRooms(socket);
     let clean = {};
     for (let ext in activeCalls) {
         clean[ext] = activeCalls[ext];
@@ -15317,6 +15320,20 @@ app.get('/api/gsm-dongles/logs/recent', requireAuth, (req, res) => {
 app.get('/storage', requireAuth, async (req, res) => {
     try {
         const [roster] = await pool.query('SELECT extension, name FROM `asterisk`.`users` ORDER BY CAST(extension AS UNSIGNED) ASC');
+
+        // The desktop app and Chrome extension let an agent go Offline or set
+        // a break status (synq_agent_status), and the admin can force DND
+        // (extension_policies). Both clients reject calls in those states, so
+        // the pacer must not reserve those agents in the first place.
+        const unavailableAgents = new Set();
+        try {
+            const [statusRows] = await pool.query("SELECT extension, status FROM `asterisk`.`synq_agent_status` WHERE status <> 'available'");
+            for (const r of statusRows || []) unavailableAgents.add(String(r.extension).trim());
+        } catch (_) {}
+        try {
+            const [dndRows] = await pool.query("SELECT extension FROM `asterisk`.`extension_policies` WHERE dnd = 'force_on'");
+            for (const r of dndRows || []) unavailableAgents.add(String(r.extension).trim());
+        } catch (_) {}
         res.render('storage', { roster, moment });
     } catch (error) {
         res.status(500).send("Storage System Error: " + error.message);
@@ -26262,9 +26279,45 @@ app.get('/api/federation/v1/cdr', async (req, res) => {
 // AUTO-DIALER & QUEUE CONTROL ENGINE MODULE
 // ============================================================================
 
+const DIALER_MAX_ATTEMPTS = 3;
+// How long an agent is skipped after their phone rejected or ignored a dialer
+// call (DND on the client, app closed, busy device), so a rejecting client is
+// not rung again every second.
+const DIALER_AGENT_COOLDOWN_SEC = 30;
+// cause_code of an attempt whose agent leg failed before the lead was dialed.
+// Those rows are not counted against the lead's attempt limit.
+const DIALER_AGENT_LEG_CAUSE = 998;
+// Longest an agent is held waiting for a mandatory follow-up form.
+const DIALER_FOLLOWUP_HOLD_SEC = 600;
 let isDialerLeader = false;
 let dialerLeaderLockConnection = null;
 const dialerRecentAttempts = [];
+
+// Dialer traffic carries lead phone numbers and CRM fields. It goes to the
+// root dialer monitor and to the one agent the call belongs to, never to
+// every logged-in socket.
+const DIALER_MONITOR_ROOM = 'dialer:monitor';
+function dialerAgentRoom(extension) {
+    return `dialer:ext:${String(extension || '').trim()}`;
+}
+
+function joinDialerSocketRooms(socket) {
+    try {
+        const sess = socket && socket.request && socket.request.session;
+        if (!sess) return;
+        if (sess.isRoot || sess.username === ROOT_USER) socket.join(DIALER_MONITOR_ROOM);
+        const exts = new Set();
+        if (Array.isArray(sess.extensions)) sess.extensions.forEach(e => exts.add(String(e).trim()));
+        if (typeof sess.extension === 'string') sess.extension.split(',').forEach(e => exts.add(e.trim()));
+        for (const ext of exts) {
+            if (ext && ext !== 'ALL' && ext !== 'none') socket.join(dialerAgentRoom(ext));
+        }
+    } catch (_) {}
+}
+
+function emitDialerMonitor(event, payload) {
+    if (typeof io !== 'undefined' && io) io.to(DIALER_MONITOR_ROOM).emit(event, payload);
+}
 
 function broadcastDialerAttempt(attemptUuid, status, extra = {}) {
     const payload = {
@@ -26278,7 +26331,7 @@ function broadcastDialerAttempt(attemptUuid, status, extra = {}) {
     if (extra.leadPhone) {
         dialerRecentAttempts.unshift(payload);
         if (dialerRecentAttempts.length > 50) dialerRecentAttempts.pop();
-        if (typeof io !== 'undefined' && io) io.emit('dialerAttemptUpdate', payload);
+        emitDialerMonitor('dialerAttemptUpdate', payload);
     } else {
         pool.query(`
             SELECT a.dongle_id, a.agent_extension, a.status, l.phone_number, c.mask_phone_numbers
@@ -26295,11 +26348,11 @@ function broadcastDialerAttempt(attemptUuid, status, extra = {}) {
                 payload.status = status;
                 dialerRecentAttempts.unshift(payload);
                 if (dialerRecentAttempts.length > 50) dialerRecentAttempts.pop();
-                if (typeof io !== 'undefined' && io) io.emit('dialerAttemptUpdate', payload);
+                emitDialerMonitor('dialerAttemptUpdate', payload);
             }
         }).catch(() => {});
     }
-    if (typeof io !== 'undefined' && io) io.emit('campaignStatsUpdate', { attemptUuid, status });
+    emitDialerMonitor('campaignStatsUpdate', { attemptUuid, status });
 }
 async function acquireDialerLeaderLock() {
     try {
@@ -26315,7 +26368,7 @@ async function acquireDialerLeaderLock() {
             dialerLeaderLockConnection = conn;
             console.log('DIALER ENGINE: Leader lock acquired successfully.');
             await reconcileStaleAttempts();
-            setInterval(runDialerPacerCycle, 1000);
+            setInterval(runDialerPacerTick, 1000);
             setInterval(reconcileStaleAttempts, 30000);
         } else {
             isDialerLeader = false;
@@ -26327,35 +26380,98 @@ async function acquireDialerLeaderLock() {
     }
 }
 
+// A cycle can take longer than the 1 s timer (DB round trips plus an
+// `asterisk -rx` fork). Overlapping cycles would both see the same idle agent
+// and ring it twice, so a cycle never starts while the previous one runs.
+let dialerPacerRunning = false;
+async function runDialerPacerTick() {
+    if (dialerPacerRunning) return;
+    dialerPacerRunning = true;
+    try {
+        await runDialerPacerCycle();
+    } finally {
+        dialerPacerRunning = false;
+    }
+}
+
+/** True while Asterisk still carries the call that belongs to an attempt. */
+function isDialerAttemptLive(att, liveChannels) {
+    const ext = String(att.agent_extension || '').trim();
+    if (ext && activeCalls[ext]) return true;
+    const chan = String(att.channel || '').trim();
+    if (chan && liveChannels.includes(chan)) return true;
+    return false;
+}
+
 async function reconcileStaleAttempts() {
     try {
         const [expiredAttempts] = await pool.query(`
-            SELECT attempt_uuid, campaign_id, lead_id
+            SELECT attempt_uuid, campaign_id, lead_id, agent_extension, channel, status
             FROM \`asterisk\`.\`dialer_call_attempts\`
             WHERE active_flag = 1 AND lease_expires_at < NOW()
         `);
 
-        // Idle PBXs have nothing to reconcile; only log when work is actually done
-        // so the 30s cycle does not spam the journal 2,880 lines per day.
         if (expiredAttempts && expiredAttempts.length > 0) {
-            console.log(`DIALER ENGINE: Reconciling ${expiredAttempts.length} stale attempt(s)...`);
-
+            const liveChannels = await getLiveAsteriskChannelNames();
+            let reset = 0;
             for (const att of expiredAttempts) {
-                await pool.query(`
+                // The lease is only renewed on status changes, and a connected
+                // conversation has none. Renew it while the call is still up
+                // instead of declaring it stale and re-dialing a lead who is
+                // still talking to the agent.
+                if (att.status !== 'originated' && isDialerAttemptLive(att, liveChannels)) {
+                    await pool.query(
+                        'UPDATE `asterisk`.`dialer_call_attempts` SET lease_expires_at = NOW() + INTERVAL 2 MINUTE WHERE attempt_uuid = ? AND active_flag = 1',
+                        [att.attempt_uuid]
+                    );
+                    continue;
+                }
+
+                const [upd] = await pool.query(`
                     UPDATE \`asterisk\`.\`dialer_call_attempts\`
                     SET active_flag = NULL, status = 'stale', cause_code = 999
                     WHERE attempt_uuid = ? AND active_flag = 1
                 `, [att.attempt_uuid]);
+                if (!upd || !upd.affectedRows) continue;
+                reset++;
 
-                const [attCountRow] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = ?', [att.lead_id]);
+                const [attCountRow] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = ? AND COALESCE(cause_code, 0) <> ' + DIALER_AGENT_LEG_CAUSE, [att.lead_id]);
                 const totalAttempts = attCountRow[0]?.cnt || 1;
-                const newStatus = totalAttempts >= 3 ? 'failed' : 'pending';
+                const newStatus = totalAttempts >= DIALER_MAX_ATTEMPTS ? 'failed' : 'pending';
 
-                await pool.query('UPDATE `asterisk`.`dialer_leads` SET status = ?, attempts = ? WHERE id = ?', [newStatus, totalAttempts, att.lead_id]);
+                await pool.query('UPDATE `asterisk`.`dialer_leads` SET status = ?, attempts = ? WHERE id = ? AND status = "dialing"', [newStatus, totalAttempts, att.lead_id]);
+                if (att.agent_extension) {
+                    await pool.query(
+                        "UPDATE `asterisk`.`dialer_agent_states` SET state = 'idle', current_lead_id = NULL, current_attempt_uuid = NULL WHERE extension = ? AND current_attempt_uuid = ?",
+                        [att.agent_extension, att.attempt_uuid]
+                    );
+                }
+                broadcastDialerAttempt(att.attempt_uuid, 'stale');
             }
+            if (reset > 0) console.log(`DIALER ENGINE: Reconciled ${reset} stale attempt(s).`);
+        }
 
-            await pool.query("UPDATE `asterisk`.`dialer_agent_states` SET state = 'idle', current_lead_id = NULL, current_attempt_uuid = NULL WHERE state = 'reserved' AND updated_at < NOW() - INTERVAL 1 MINUTE");
-            console.log(`DIALER ENGINE: Reconciliation complete. Reset ${expiredAttempts.length} stale attempt(s).`);
+        // An agent is only reserved/in_call while their attempt is active.
+        // When the attempt row ended without the agent being released (lost
+        // AMI event, deleted campaign, follow-up race), free them; otherwise
+        // the pacer would skip that agent forever.
+        const [orphans] = await pool.query(`
+            SELECT s.extension
+            FROM \`asterisk\`.\`dialer_agent_states\` s
+            LEFT JOIN \`asterisk\`.\`dialer_call_attempts\` a
+                   ON a.attempt_uuid = s.current_attempt_uuid AND a.active_flag = 1
+            WHERE s.state IN ('reserved', 'in_call')
+              AND a.attempt_uuid IS NULL
+              AND s.updated_at < NOW() - INTERVAL 1 MINUTE
+        `);
+        for (const row of orphans || []) {
+            const ext = String(row.extension || '').trim();
+            if (!ext || activeCalls[ext]) continue;
+            await pool.query(
+                "UPDATE `asterisk`.`dialer_agent_states` SET state = 'idle', current_lead_id = NULL, current_attempt_uuid = NULL WHERE extension = ? AND state IN ('reserved', 'in_call')",
+                [ext]
+            );
+            console.log(`DIALER ENGINE: Released agent ${ext} left without an active attempt.`);
         }
     } catch (err) {
         console.error('DIALER ENGINE: Reconciliation error:', err.message);
@@ -26450,6 +26566,20 @@ async function runDialerPacerCycle() {
         }
 
         const [roster] = await pool.query('SELECT extension, name FROM `asterisk`.`users` ORDER BY CAST(extension AS UNSIGNED) ASC');
+
+        // The desktop app and Chrome extension let an agent go Offline or set
+        // a break status (synq_agent_status), and the admin can force DND
+        // (extension_policies). Both clients reject calls in those states, so
+        // the pacer must not reserve those agents in the first place.
+        const unavailableAgents = new Set();
+        try {
+            const [statusRows] = await pool.query("SELECT extension, status FROM `asterisk`.`synq_agent_status` WHERE status <> 'available'");
+            for (const r of statusRows || []) unavailableAgents.add(String(r.extension).trim());
+        } catch (_) {}
+        try {
+            const [dndRows] = await pool.query("SELECT extension FROM `asterisk`.`extension_policies` WHERE dnd = 'force_on'");
+            for (const r of dndRows || []) unavailableAgents.add(String(r.extension).trim());
+        } catch (_) {}
         const liveChannels = await getLiveAsteriskChannelNames();
 
         for (const camp of campaigns) {
@@ -26464,7 +26594,7 @@ async function runDialerPacerCycle() {
             const countPending = pendingRows[0]?.cnt || 0;
             if (countPending === 0 && countInflight === 0) {
                 await pool.query("UPDATE `asterisk`.`dialer_campaigns` SET status = 'completed' WHERE id = ?", [campId]);
-                if (typeof io !== 'undefined' && io) io.emit('campaignStatusChange', { campaignId: campId, status: 'completed' });
+                emitDialerMonitor('campaignStatusChange', { campaignId: campId, status: 'completed' });
                 continue;
             }
 
@@ -26620,7 +26750,7 @@ async function runDialerPacerCycle() {
                 }
 
                 const currentEffectiveState = isWrapupExpired ? 'idle' : astate;
-                if (isOnline && !isCall && currentEffectiveState === 'idle') {
+                if (isOnline && !isCall && currentEffectiveState === 'idle' && !unavailableAgents.has(ext)) {
                     availableAgents.push(ext);
                 }
             }
@@ -26688,11 +26818,14 @@ async function runDialerPacerCycle() {
             }
 
             // 3. Pacing Slots (Progressive 1:1)
-            let incrementalLaunches = 0;
-            const unreservedAgents = availableAgents.length - countInflight;
-            if (unreservedAgents > 0) {
-                incrementalLaunches = Math.min(unreservedAgents, freeDonglesCount, maxCap);
-            }
+            // availableAgents already excludes reserved / in-call / wrap-up
+            // agents, so in-flight calls are only subtracted from the
+            // campaign's concurrency cap, not from the agent count again.
+            const incrementalLaunches = Math.max(0, Math.min(
+                availableAgents.length,
+                freeDonglesCount,
+                maxCap - countInflight
+            ));
 
             if (incrementalLaunches <= 0) continue;
 
@@ -26702,7 +26835,8 @@ async function runDialerPacerCycle() {
                 if (!claim) break;
 
                 const { attemptUuid, lead } = claim;
-                const assignedAgent = availableAgents[i] || availableAgents[0] || '';
+                const assignedAgent = availableAgents[i] || '';
+                if (!assignedAgent) break;
                 const selectedDongle = (freeDonglesList && freeDonglesList.length > 0) ? freeDonglesList.shift() : null;
 
                 if (assignedAgent) {
@@ -26761,7 +26895,13 @@ async function runDialerPacerCycle() {
                         `Variable: AGENT_EXTEN=${cleanAgent}`
                     ].join('\r\n');
 
-                    amiClient.write(`Action: Originate\r\nActionID: ${cleanAttemptUuid}\r\nChannel: ${agentChannel}\r\nContext: from-autodialer-progressive\r\nExten: s\r\nPriority: 1\r\nCallerID: ${effectiveCallerId}\r\n${varHeaders}\r\n\r\n`);
+                    // Async: the agent leg rings for up to 30 s (desktop and
+                    // Chrome clients auto-answer after two rings). A blocking
+                    // Originate would stall this AMI session for that whole
+                    // time and never emit OriginateResponse on failure.
+                    amiClient.write(`Action: Originate\r\nActionID: ${cleanAttemptUuid}\r\nChannel: ${agentChannel}\r\nContext: from-autodialer-progressive\r\nExten: s\r\nPriority: 1\r\nTimeout: 30000\r\nAsync: true\r\nCallerID: ${effectiveCallerId}\r\n${varHeaders}\r\n\r\n`);
+                } else {
+                    await releaseDialerAgentLegFailure(claim.attemptUuid, 'ami_unavailable', 0);
                 }
             }
         }
@@ -26774,7 +26914,17 @@ async function emitDialerLeadPop(agentExtension, attemptUuid, lead, campaignId, 
     try {
         const leadFields = fieldDefinitions || await getCampaignLeadFields(campaignId);
         lead.custom_data = normalizeDialerCustomData(lead.custom_data, leadFields);
-        io.emit('dialerLeadPop', {
+        if (!agentExtension) return;
+        try {
+            const [maskRows] = await pool.query('SELECT mask_phone_numbers FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [campaignId]);
+            if (maskRows && maskRows[0] && Number(maskRows[0].mask_phone_numbers)) {
+                lead.phone_number = maskPhoneNumber(lead.phone_number);
+            }
+        } catch (_) {}
+        // Only the agent's own sessions (operator panel / web softphone)
+        // receive the screen pop; desktop and Chrome clients read the same
+        // lead through the signed /api/extension/v1/dialer/current route.
+        io.to(dialerAgentRoom(agentExtension)).emit('dialerLeadPop', {
             agentExtension,
             attemptUuid,
             lead,
@@ -26807,11 +26957,7 @@ function handleDialerAmiEvents(event) {
         }
         const responseStatus = event.Response || '';
         const reason = parseInt(event.Reason || '0', 10);
-
-        if (responseStatus !== 'Success') {
-            const terminalStatus = (reason === 5 || reason === 3) ? 'busy' : (reason === 4 ? 'no_answer' : 'failed');
-            finalizeAttempt(attemptUuid, terminalStatus, reason);
-        }
+        handleDialerOriginateResponse(attemptUuid, responseStatus === 'Success', reason).catch(() => {});
     }
 
     // 3. Dialplan Custom UserEvents (DialerProgressiveConnect & DialerProgressiveHangup)
@@ -26961,7 +27107,12 @@ function handleDialerAmiEvents(event) {
              `, [uniqueid, uniqueid]).then(([rows]) => {
                  if (rows.length > 0) {
                      const att = rows[0];
-                     if (att.status === 'agent_bridged' || att.status === 'queued' || att.status === 'amd_passed') {
+                     if (att.status === 'originated') {
+                         // Human campaigns ring the agent first; 'originated'
+                         // means the agent's phone never answered, so the lead
+                         // was never dialed. Not the lead's fault.
+                         releaseDialerAgentLegFailure(att.attempt_uuid, 'agent_hangup', cause);
+                     } else if (att.status === 'agent_bridged' || att.status === 'queued' || att.status === 'amd_passed') {
                          finalizeAttempt(att.attempt_uuid, att.status === 'agent_bridged' ? 'completed' : 'failed', cause);
                      } else {
                          // Agent did not answer or call aborted before bridge
@@ -26973,6 +27124,72 @@ function handleDialerAmiEvents(event) {
      }
  }
 
+
+/**
+ * Asterisk OriginateResponse reasons: 3 = rang out, 5 = busy, 8 = congestion.
+ * Human campaigns originate the AGENT leg first (the lead is dialed by the
+ * dialplan once the agent answers), so a failed originate means the agent's
+ * desktop/Chrome client did not pick up. AI campaigns originate the lead leg.
+ */
+async function handleDialerOriginateResponse(attemptUuid, success, reason) {
+    const [rows] = await pool.query(
+        'SELECT ai_agent_id, status FROM `asterisk`.`dialer_call_attempts` WHERE attempt_uuid = ? AND active_flag = 1',
+        [attemptUuid]
+    );
+    if (!rows || rows.length === 0) return;
+    const isAi = Number(rows[0].ai_agent_id) > 0;
+    if (success) {
+        // Agent answered: the dialplan is now dialing the lead.
+        if (!isAi && rows[0].status === 'originated') await updateAttemptStatus(attemptUuid, 'ringing');
+        return;
+    }
+    if (isAi) {
+        const terminalStatus = reason === 5 ? 'busy' : (reason === 3 ? 'no_answer' : 'failed');
+        await finalizeAttempt(attemptUuid, terminalStatus, reason);
+        return;
+    }
+    await releaseDialerAgentLegFailure(attemptUuid, 'agent_no_answer', reason);
+}
+
+/**
+ * The agent leg failed before the lead was dialed (DND on the client, app
+ * closed, device busy, no answer within 30 s). The lead goes back to the
+ * queue without spending one of its attempts, and the agent is held in a
+ * short cool-down so a rejecting client is not rung again every second.
+ */
+async function releaseDialerAgentLegFailure(attemptUuid, reasonLabel, causeCode = 0) {
+    try {
+        const [rows] = await pool.query(
+            'SELECT lead_id, agent_extension FROM `asterisk`.`dialer_call_attempts` WHERE attempt_uuid = ?',
+            [attemptUuid]
+        );
+        if (!rows || rows.length === 0) return;
+        const att = rows[0];
+        const [upd] = await pool.query(`
+            UPDATE \`asterisk\`.\`dialer_call_attempts\`
+            SET active_flag = NULL, status = 'failed', cause_code = ?
+            WHERE attempt_uuid = ? AND active_flag = 1
+        `, [DIALER_AGENT_LEG_CAUSE, attemptUuid]);
+        if (!upd || !upd.affectedRows) return;
+
+        await pool.query(
+            'UPDATE `asterisk`.`dialer_leads` SET status = "pending", attempts = GREATEST(attempts - 1, 0) WHERE id = ? AND status = "dialing"',
+            [att.lead_id]
+        );
+        if (att.agent_extension) {
+            const cooldownUntil = new Date(Date.now() + DIALER_AGENT_COOLDOWN_SEC * 1000);
+            await pool.query(`
+                INSERT INTO \`asterisk\`.\`dialer_agent_states\` (extension, state, wrapup_until)
+                VALUES (?, 'wrapup', ?)
+                ON DUPLICATE KEY UPDATE state = 'wrapup', wrapup_until = VALUES(wrapup_until), current_lead_id = NULL, current_attempt_uuid = NULL
+            `, [att.agent_extension, cooldownUntil]);
+        }
+        console.log(`DIALER ENGINE: Agent leg ${att.agent_extension || '?'} failed (${reasonLabel}, cause ${causeCode}); lead ${att.lead_id} requeued.`);
+        broadcastDialerAttempt(attemptUuid, 'failed');
+    } catch (err) {
+        console.error('releaseDialerAgentLegFailure error:', err.message);
+    }
+}
 
 async function updateAttemptStatus(attemptUuid, status, uniqueid = null, linkedid = null, channel = null, agentExt = null) {
     try {
@@ -26998,26 +27215,39 @@ async function finalizeAttempt(attemptUuid, terminalStatus, causeCode = 0) {
 
         const att = rows[0];
 
-        await pool.query(`
+        const [upd] = await pool.query(`
             UPDATE \`asterisk\`.\`dialer_call_attempts\`
             SET active_flag = NULL, status = ?, cause_code = ?
             WHERE attempt_uuid = ? AND active_flag = 1
         `, [terminalStatus, causeCode, attemptUuid]);
+        // Several events end the same call (dialplan hangup handler, AMI
+        // Hangup, a disposition). Only the first one decides the outcome;
+        // later ones must not rewrite the lead status or the agent wrap-up.
+        if (!upd || !upd.affectedRows) return;
 
-        const [attCountRow] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = ?', [att.lead_id]);
+        const [attCountRow] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = ? AND COALESCE(cause_code, 0) <> ' + DIALER_AGENT_LEG_CAUSE, [att.lead_id]);
         const totalAttempts = attCountRow[0]?.cnt || 1;
         let leadStatus = 'failed';
         if (terminalStatus === 'completed') leadStatus = 'connected';
         else if (terminalStatus === 'machine') leadStatus = 'machine';
         else if (terminalStatus === 'busy') leadStatus = 'busy';
         else if (terminalStatus === 'no_answer') leadStatus = 'no_answer';
-        else if (totalAttempts < 3) leadStatus = 'pending';
+        else if (totalAttempts < DIALER_MAX_ATTEMPTS) leadStatus = 'pending';
 
         await pool.query('UPDATE `asterisk`.`dialer_leads` SET status = ?, attempts = ? WHERE id = ?', [leadStatus, totalAttempts, att.lead_id]);
 
         if (att.agent_extension) {
-            const [cRows] = await pool.query('SELECT wrapup_time_sec FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [att.campaign_id]);
-            const wrapupSec = (terminalStatus === 'completed') ? (cRows[0]?.wrapup_time_sec || 15) : 3;
+            const [cRows] = await pool.query('SELECT wrapup_time_sec, followup_fields FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [att.campaign_id]);
+            let wrapupSec = (terminalStatus === 'completed') ? (cRows[0]?.wrapup_time_sec || 15) : 3;
+            // "Agent must submit before the next dialer call": the desktop app
+            // and Chrome extension show the form after every dialer call, and
+            // POST /api/extension/v1/dialer/followup releases the agent. Hold
+            // them until then, capped so a client without the form (web panel)
+            // cannot lock the agent out for good.
+            const followupConfig = dialerFollowup.normalizeFollowupConfig(cRows[0]?.followup_fields);
+            if (!dialerFollowup.isFollowupConfigEmpty(followupConfig) && followupConfig.settings.require_submit) {
+                wrapupSec = Math.max(wrapupSec, DIALER_FOLLOWUP_HOLD_SEC);
+            }
             const wrapupUntil = new Date(Date.now() + wrapupSec * 1000);
 
             await pool.query(`
@@ -27670,26 +27900,32 @@ app.post('/api/dialer/leads/:id/reset', requireAuth, requireRootForDialer, async
 // POST /api/dialer/disposition
 app.post('/api/dialer/disposition', requireAuth, async (req, res) => {
     try {
-        const { attemptUuid, leadId, disposition, agentExtension } = req.body;
+        const { attemptUuid, leadId, disposition } = req.body;
         if (!leadId || !disposition) {
             return res.status(400).json({ success: false, error: 'Lead ID and Disposition are required' });
         }
         if (!(await ensureAiCampaignAccess(req, res, await attemptCampaignId(attemptUuid) || await leadCampaignId(leadId)))) return;
 
-        await pool.query('UPDATE `asterisk`.`dialer_leads` SET disposition = ?, status = "connected" WHERE id = ?', [disposition, leadId]);
-
+        // The agent extension comes from the attempt, never from the client,
+        // and a non-root user may only disposition calls of their own
+        // extension(s).
+        let agentExtension = '';
         if (attemptUuid) {
-            await finalizeAttempt(attemptUuid, 'completed', 0);
+            const [aRows] = await pool.query('SELECT lead_id, agent_extension FROM `asterisk`.`dialer_call_attempts` WHERE attempt_uuid = ?', [String(attemptUuid)]);
+            if (!aRows || aRows.length === 0) return res.status(404).json({ success: false, error: 'Call attempt not found' });
+            if (Number(aRows[0].lead_id) !== Number(leadId)) return res.status(400).json({ success: false, error: 'Lead does not match the call attempt' });
+            agentExtension = String(aRows[0].agent_extension || '').trim();
+        }
+        if (!hasRootAccess(req)) {
+            const own = new Set((Array.isArray(req.session.extensions) ? req.session.extensions : String(req.session.extension || '').split(','))
+                .map(e => String(e).trim()).filter(Boolean));
+            if (!attemptUuid || !agentExtension || !own.has(agentExtension)) {
+                return res.status(403).json({ success: false, error: 'This call belongs to another extension' });
+            }
         }
 
-        if (agentExtension) {
-            const wrapupUntil = new Date(Date.now() + 15 * 1000);
-            await pool.query(`
-                INSERT INTO \`asterisk\`.\`dialer_agent_states\` (extension, state, wrapup_until)
-                VALUES (?, 'wrapup', ?)
-                ON DUPLICATE KEY UPDATE state = 'wrapup', wrapup_until = VALUES(wrapup_until), current_lead_id = NULL, current_attempt_uuid = NULL
-            `, [agentExtension, wrapupUntil]);
-        }
+        await pool.query('UPDATE `asterisk`.`dialer_leads` SET disposition = ?, status = "connected" WHERE id = ?', [String(disposition).slice(0, 50), leadId]);
+        if (attemptUuid) await finalizeAttempt(String(attemptUuid), 'completed', 0);
 
         res.json({ success: true, message: 'Disposition logged successfully' });
     } catch (err) {
@@ -27762,7 +27998,7 @@ app.get('/api/dialer/followups/:attemptUuid', requireAuth, requireRootForDialer,
 });
 
 // GET /api/dialer/dispositions
-app.get('/api/dialer/dispositions', async (req, res) => {
+app.get('/api/dialer/dispositions', requireAuth, async (req, res) => {
     try {
         const [dispositions] = await pool.query('SELECT * FROM `asterisk`.`dialer_dispositions` ORDER BY name ASC');
         res.json({ success: true, dispositions });

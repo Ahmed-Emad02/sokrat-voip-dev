@@ -476,7 +476,9 @@ test('SMOKE TEST 7: End-to-End Autodialer Call Simulation via Local Channel', as
 
     const testAttemptUuid = 'att_smoke_sim_' + Date.now();
     const testLeadId = 99999;
-    const testAgent = '103';
+    // A dedicated fake extension: the running PBX service also receives these
+    // AMI events and would otherwise leave a real agent stuck in 'in_call'.
+    const testAgent = '998';
 
     // Seed attempt in database
     await pool.query(`
@@ -536,6 +538,9 @@ test('SMOKE TEST 7: End-to-End Autodialer Call Simulation via Local Channel', as
     execSync('asterisk -rx "dialplan remove extension s@mock-autodialer-agent"');
     execSync('asterisk -rx "dialplan remove extension 5555@mock-autodialer-lead"');
     await pool.query('DELETE FROM `asterisk`.`dialer_call_attempts` WHERE attempt_uuid = ?', [testAttemptUuid]);
+    // Let the running service finish handling the hangup events first.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await pool.query('DELETE FROM `asterisk`.`dialer_agent_states` WHERE extension = ?', [testAgent]);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

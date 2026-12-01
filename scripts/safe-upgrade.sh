@@ -1113,6 +1113,14 @@ same => n(done),Return()
 exten => _X.,1,NoOp(=== Progressive Dialer Agent Setup: ${EXTEN} ===)
 same => n,Set(HASH(__SIPHEADERS,Alert-Info)=info=alert-autoanswer)
 same => n,Set(HASH(__SIPHEADERS,Call-Info)=<sip:127.0.0.1>\;answer-after=0)
+same => n,Set(HASH(__SIPHEADERS,X-Sokrat-AutoDialer)=1)
+; An unanswered dialer call must fail back to the dialer (it requeues the lead)
+; instead of reaching the agent's voicemail, which would answer the agent leg
+; and connect the lead to a voicemail box. Same flag FreePBX ring groups use.
+same => n,Set(__BLKVM_CHANNEL=${CHANNEL})
+same => n,Set(SHARED(BLKVM,${CHANNEL})=TRUE)
+; Never ring an agent who is already on a call (call waiting).
+same => n,Set(__CWIGNORE=TRUE)
 same => n,Goto(from-internal,${EXTEN},1)
 
 [from-autodialer-progressive]
@@ -1138,6 +1146,31 @@ same => n,UserEvent(DialerProgressiveHangup,AttemptUUID: ${ATTEMPT_UUID},Campaig
 same => n,Return()
 """
         content = content.rstrip() + "\n\n" + dialer_stub.strip() + "\n"
+
+    # Upgrade an existing [autodialer-agent-setup] in place. Older installs lack
+    # the X-Sokrat-AutoDialer header the desktop app and Chrome extension use
+    # to recognise dialer calls, and let an unanswered agent leg fall into the
+    # agent's voicemail (the lead was then connected to the voicemail box).
+    agent_setup_ctx = """[autodialer-agent-setup]
+exten => _X.,1,NoOp(=== Progressive Dialer Agent Setup: ${EXTEN} ===)
+same => n,Set(HASH(__SIPHEADERS,Alert-Info)=info=alert-autoanswer)
+same => n,Set(HASH(__SIPHEADERS,Call-Info)=<sip:127.0.0.1>\\;answer-after=0)
+same => n,Set(HASH(__SIPHEADERS,X-Sokrat-AutoDialer)=1)
+; An unanswered dialer call must fail back to the dialer (it requeues the lead)
+; instead of reaching the agent's voicemail, which would answer the agent leg
+; and connect the lead to a voicemail box. Same flag FreePBX ring groups use.
+same => n,Set(__BLKVM_CHANNEL=${CHANNEL})
+same => n,Set(SHARED(BLKVM,${CHANNEL})=TRUE)
+; Never ring an agent who is already on a call (call waiting).
+same => n,Set(__CWIGNORE=TRUE)
+same => n,Goto(from-internal,${EXTEN},1)"""
+    if "Set(SHARED(BLKVM,${CHANNEL})=TRUE)" not in content.split("[autodialer-agent-setup]", 1)[-1].split("\n[", 1)[0]:
+        content, upgraded = re.subn(
+            r'\[autodialer-agent-setup\]\n.*?(?=\n\[|\Z)',
+            lambda m: agent_setup_ctx + "\n",
+            content, count=1, flags=re.DOTALL)
+        if upgraded:
+            print("  Upgraded [autodialer-agent-setup] (auto-dialer header, no voicemail, no call waiting)")
 
     # Ensure SIP-hosted AI agent contexts exist if missing.
     if "[ai-agent-connect]" not in content:

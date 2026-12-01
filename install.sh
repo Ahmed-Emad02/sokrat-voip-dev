@@ -2252,6 +2252,13 @@ exten => _X.,1,NoOp(=== Progressive Dialer Agent Setup: ${EXTEN} ===)
 same => n,Set(HASH(__SIPHEADERS,Alert-Info)=info=alert-autoanswer)
 same => n,Set(HASH(__SIPHEADERS,Call-Info)=<sip:127.0.0.1>\;answer-after=0)
 same => n,Set(HASH(__SIPHEADERS,X-Sokrat-AutoDialer)=1)
+; An unanswered dialer call must fail back to the dialer (it requeues the lead)
+; instead of reaching the agent's voicemail, which would answer the agent leg
+; and connect the lead to a voicemail box. Same flag FreePBX ring groups use.
+same => n,Set(__BLKVM_CHANNEL=${CHANNEL})
+same => n,Set(SHARED(BLKVM,${CHANNEL})=TRUE)
+; Never ring an agent who is already on a call (call waiting).
+same => n,Set(__CWIGNORE=TRUE)
 same => n,Goto(from-internal,${EXTEN},1)
 
 [from-autodialer-progressive]
