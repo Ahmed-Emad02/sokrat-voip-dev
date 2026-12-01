@@ -103,9 +103,13 @@ test('Call History applies the duration range filter with unit to both page and 
 });
 
 test('Dashboard applies the duration range filter with unit to its stats query', () => {
-    const dashRoute = serverSrc.slice(serverSrc.indexOf("app.get('/', "), serverSrc.indexOf("app.get('/cdr'"));
-    const applied = dashRoute.match(/const df = buildDurationRangeFilterSql\(durationMin, durationMax, durationUnit\);\s*\n\s*if \(df\.clause\) \{\s*\n\s*query \+= df\.clause;[\s\S]{0,160}?queryParams\.push\(\.\.\.df\.params\);/);
-    assert.ok(applied, 'dashboard stats query must receive the duration range clause with durationUnit and params');
+    // The dashboard builds its WHERE clause in buildCdrFilterClauses, which
+    // both the stats and the detailed report queries use.
+    const helper = serverSrc.slice(serverSrc.indexOf('function buildCdrFilterClauses('), serverSrc.indexOf('function computeDashboardReport('));
+    assert.match(helper, /const df = buildDurationRangeFilterSql\(filters\.durationMin, filters\.durationMax, filters\.durationUnit\);\s*\n\s*if \(df\.clause\) \{\s*\n\s*clause \+= df\.clause;\s*\n\s*params\.push\(\.\.\.df\.params\);/,
+        'dashboard filter clauses must include the duration range with durationUnit and params');
+    assert.ok((serverSrc.match(/const extra = buildCdrFilterClauses\(filters/g) || []).length >= 2,
+        'the dashboard queries use the shared filter clauses');
 });
 
 test('CDR export applies the duration range filter with unit to CSV generation', () => {

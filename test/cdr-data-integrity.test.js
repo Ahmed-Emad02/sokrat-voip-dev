@@ -13,7 +13,7 @@ test('canceled GSM calls are never rendered as FAILED', () => {
     assert.equal(serverJs.includes("REPLACE(c.disposition, 'CONGESTION', 'FAILED')"), false, 'CONGESTION must no longer be relabeled FAILED');
     assert.equal(serverJs.includes("REPLACE(disposition, 'CONGESTION', 'FAILED')"), false, 'Unaliased relabel must be gone too');
     // Heuristic fallback: long-ringing unanswered GSM release => honest NO ANSWER
-    assert.ok(serverJs.includes("WHEN c.disposition IN ('CONGESTION', 'BUSY') AND c.duration >= 5 THEN 'NO ANSWER'"),
+    assert.ok(serverJs.includes("WHEN c.disposition IN ('CONGESTION', 'BUSY', 'FAILED') AND c.duration >= 5 THEN 'NO ANSWER'"),
         'Long-ringing canceled legacy rows must be reported as NO ANSWER');
     // UI keeps a neutral badge for genuine congestion instead of failure red
     assert.ok(cdrEjs.includes("'CONGESTION':"), 'cdr view must style raw CONGESTION distinctly');
@@ -26,7 +26,12 @@ test('persisted hangup cause (userfield) drives authoritative dispositions', () 
     assert.ok(serverJs.includes("SUBSTRING_INDEX(c.userfield, '|', -1)"), 'Cause must be read from the last userfield segment');
     assert.ok(serverJs.includes("= '17' OR ${CDR_CAUSE_SQL} = '21' THEN 'BUSY'"), 'Causes 17/21 must map to BUSY');
     assert.ok(serverJs.includes("IN ('18', '19') THEN 'NO ANSWER'"), 'Causes 18/19 must map to NO ANSWER');
-    assert.ok(serverJs.includes("IN ('34', '38', '41', '42', '44') THEN 'CONGESTION'"), 'Congestion family must map to CONGESTION');
+    assert.ok(serverJs.includes(`CDR_CONGESTION_CAUSES = "('34', '38', '41', '42', '44')"`)
+        && serverJs.includes("IN ${CDR_CONGESTION_CAUSES} THEN 'CONGESTION'"), 'Congestion family must map to CONGESTION');
+    // A cause on the caller's leg never overrides Asterisk's own NO ANSWER, and
+    // unanswered inbound customer calls are missed calls, not failures.
+    assert.ok(serverJs.includes("WHEN c.disposition IN ('NO ANSWER', 'ANSWERED') THEN 'NO ANSWER'"), 'Raw NO ANSWER must win over the cause');
+    assert.ok(serverJs.includes("WHEN ${CDR_INBOUND_EXTERNAL_SQL}"), 'Unanswered inbound calls must resolve as NO ANSWER');
     assert.ok(serverJs.match(/WHEN c\.billsec > 0 THEN c\.disposition/), 'Answered calls keep their raw disposition');
 
     // Dialplan captures causes on all monitored paths and survives reinstalls

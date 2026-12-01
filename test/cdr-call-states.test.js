@@ -67,6 +67,20 @@ const ROWS = [
     { dst: 'SOKRATSUP07d4d89e9d021330fc400083a26ed95b', dcontext: 'from-federation-site30', channel: 'Local/SOKRATSUP07d4d89e9d021330fc400083a26ed95b@from-federation-site30-000001dd', lastapp: 'Wait', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000005.60', linkedid: '1800000005.60', sequence: 35 },
     { dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'Local/SOKRATSUP07d4d89e9d021330fc400083a26ed95b@from-federation-site30-000001dd', lastapp: 'ChanSpy', lastdata: 'Local/agent@sokrat-e2e-000001dc;2,quESv(2)', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000005.61', linkedid: '1800000005.60', sequence: 36 },
 
+    // 6. Unanswered calls: only a call the PBX or network could not carry is
+    //    a failure. An agent cancelling a call (Asterisk NO ANSWER, cause 44 on
+    //    the agent's leg) is NO ANSWER; a customer call that rang an agent 10s
+    //    and was abandoned is a missed call even with cause 34; the network
+    //    refusing an inbound call at once is CONGESTION, as is a GSM rejection
+    //    of an outbound call.
+    { src: '102', dst: '01011719380', channel: 'PJSIP/102-0000002c', lastdata: 'dongle/i:868402004059530/01011719380,300,TRRb', duration: 4, disposition: 'NO ANSWER', userfield: '44', uniqueid: '1800000007.80', linkedid: '1800000007.80', sequence: 60 },
+    { src: '02400', dst: '200', dcontext: 'from-did-direct', channel: 'Dongle/dongle0-010000001c', lastdata: 'PJSIP/200,,trb', duration: 10, disposition: 'CONGESTION', userfield: '34', uniqueid: '1800000007.81', linkedid: '1800000007.81', sequence: 61 },
+    { src: '01119917671', dst: '200', dcontext: 'from-did-direct', channel: 'Dongle/dongle1-0100000000', lastdata: 'PJSIP/200,,trb', duration: 0, disposition: 'CONGESTION', userfield: '34', uniqueid: '1800000007.82', linkedid: '1800000007.82', sequence: 62 },
+    { src: '01018194258', dst: '111', dcontext: 'from-did-direct', channel: 'Dongle/dongle1-0100000005', lastapp: 'Wait', lastdata: '0.2', duration: 3, disposition: 'FAILED', userfield: '31', uniqueid: '1800000007.83', linkedid: '1800000007.83', sequence: 63 },
+    { src: '102', dst: '01026050585', channel: 'PJSIP/102-00000020', lastdata: 'dongle/i:868402004059530/01026050585,300,TRRb', duration: 4, disposition: 'CONGESTION', userfield: '34', uniqueid: '1800000007.84', linkedid: '1800000007.84', sequence: 64 },
+    { src: '', dst: '102', channel: 'Local/102@from-internal-00000010;2', lastapp: 'AppDial2', lastdata: '(Outgoing Line)', duration: 30, disposition: 'FAILED', uniqueid: '1800000007.85', linkedid: '1800000007.85', sequence: 65 },
+    { src: '102', dst: '*43*', channel: 'PJSIP/102-0000003e', lastapp: 'Hangup', duration: 0, disposition: 'FAILED', uniqueid: '1800000007.86', linkedid: '1800000007.86', sequence: 66 },
+
     // 5. Harness traffic stays out.
     { src: '101', dst: '101', dcontext: 'vm-test', channel: 'Local/101@vm-test-00000001;1', lastapp: 'Wait', duration: 3, billsec: 3, disposition: 'ANSWERED', uniqueid: '1800000004.51', linkedid: '1800000004.51', sequence: 41 },
     { src: '5555', dst: '5555', dcontext: 'mock-autodialer-lead', channel: 'Local/5555@mock-autodialer-lead-00000001;2', lastapp: 'Wait', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000004.50', linkedid: '1800000004.50', sequence: 40 }
@@ -171,6 +185,15 @@ test('call history shows one accurate row per call for queues, originates, voice
         assert.equal(Number(vm.is_voicemail), 1, 'and flags it as voicemail');
         assert.equal(queue[0].crm_disposition, 'ANSWERED');
         assert.equal(originated[0].effective_dst, '+201011719380', 'the dialled number of a click-to-call');
+
+        const state = id => (byCall.get(id) || [])[0]?.disposition;
+        assert.equal(state('1800000007.80'), 'NO ANSWER', 'a cause on the agent leg does not override Asterisk NO ANSWER');
+        assert.equal(state('1800000007.81'), 'NO ANSWER', 'an abandoned inbound call is missed, not failed');
+        assert.equal(state('1800000007.82'), 'CONGESTION', 'an inbound call refused at once is a failure');
+        assert.equal(state('1800000007.83'), 'NO ANSWER', 'a caller hanging up in the IVR is a missed call');
+        assert.equal(state('1800000007.84'), 'CONGESTION', 'a GSM rejection of an outbound call stays a failure');
+        assert.equal(state('1800000007.85'), 'NO ANSWER', 'an originate that rang the agent 30s is NO ANSWER');
+        assert.equal(byCall.has('1800000007.86'), false, 'a feature-code dial is not a call');
 
         const federated = withSupervision.filter(row => row.linkedid === '1800000005.60');
         assert.equal(federated.length, 1, 'a federated supervision session is listed once');
