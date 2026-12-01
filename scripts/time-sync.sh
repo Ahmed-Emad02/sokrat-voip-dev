@@ -12,7 +12,13 @@ sokrat_time_sync_configure() {
     local rtc_local=0 synced=0
 
     if ! command -v chronyd >/dev/null 2>&1; then
-        dnf -y install chrony >/dev/null 2>&1 || yum -y install chrony >/dev/null 2>&1 || true
+        # Installers export SOKRAT_BUNDLE_LIB: take chrony from the offline
+        # bundle and only reach a repository when that is allowed.
+        if [ -f "${SOKRAT_BUNDLE_LIB:-}" ] && . "$SOKRAT_BUNDLE_LIB" && declare -F sokrat_pkg_install >/dev/null; then
+            sokrat_pkg_install chrony || true
+        elif [ "${SOKRAT_OFFLINE:-0}" != "1" ]; then
+            dnf -y install chrony >/dev/null 2>&1 || yum -y install chrony >/dev/null 2>&1 || true
+        fi
     fi
     if ! command -v chronyd >/dev/null 2>&1; then
         echo "  WARNING: chrony is not installed and could not be installed; system time is not synchronized" >&2

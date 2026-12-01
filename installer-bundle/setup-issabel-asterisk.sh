@@ -31,29 +31,12 @@ if [[ -f "$SCRIPT_DIR/collect-install-inputs.sh" ]]; then
     collect_install_inputs || true
 fi
 
-# 1. Join split parts and unpack RPMs and Binaries
-if [ ! -d "$SCRIPT_DIR/all-rpms" ] && [ ! -d "$SCRIPT_DIR/rpms" ] && ls "$SCRIPT_DIR"/sokrat-prereqs.tar.gz.part-* 1> /dev/null 2>&1; then
-    echo "--> Reassembling multi-part offline archive and unpacking..."
-    if command -v pigz &>/dev/null; then
-        cat "$SCRIPT_DIR"/sokrat-prereqs.tar.gz.part-* | pigz -dc | tar -x -C "$SCRIPT_DIR/" --exclude="binaries/chan_dongle.so"
-    else
-        cat "$SCRIPT_DIR"/sokrat-prereqs.tar.gz.part-* | tar -xz -C "$SCRIPT_DIR/" --exclude="binaries/chan_dongle.so"
-    fi
-    if [ ! -f "$SCRIPT_DIR/binaries/chan_dongle.so" ]; then
-        git -C "$SCRIPT_DIR" checkout -- binaries/chan_dongle.so 2>/dev/null || git -C "$SCRIPT_DIR/.." checkout -- installer-bundle/binaries/chan_dongle.so 2>/dev/null || true
-    fi
-fi
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/bundle-lib.sh"
+sokrat_resolve_offline
 
-# Detect rpm directory
-RPM_DIR="$SCRIPT_DIR/all-rpms"
-if [ ! -d "$RPM_DIR" ] && [ -d "$SCRIPT_DIR/rpms" ]; then
-    RPM_DIR="$SCRIPT_DIR/rpms"
-fi
-
-# Ensure git and tar are installed for repo management
-if ! command -v git &>/dev/null; then
-    rpm -Uvh --replacepkgs --nodeps --oldpackage "${RPM_DIR}"/git*.rpm "${RPM_DIR}"/perl*.rpm 2>/dev/null || true
-fi
+# 1. Unpack the prerequisite archive (RPMs and binaries) once
+sokrat_extract_prereqs "$SCRIPT_DIR"
 rm -f /etc/yum.repos.d/sokrat-local-bundle.repo 2>/dev/null || true
 
 # 3. Disable SELinux immediately to avoid permission issues
@@ -63,9 +46,13 @@ if [ -f /etc/selinux/config ]; then
     sed -i 's/SELINUX=enforcing/SELINUX=disabled/' /etc/selinux/config 2>/dev/null || true
 fi
 
-# 4. Install EVERYTHING strictly offline from the local bundle
-echo "--> Installing all database, web, Asterisk 18 & Issabel 5 packages offline..."
-rpm -Uvh --replacepkgs --nodeps --nosignature --nodigest --oldpackage --excludepath=/usr/share/doc --excludepath=/usr/share/man "${RPM_DIR}"/*.rpm 2>/dev/null || true
+# 4. Install EVERYTHING the bundle carries, up front and strictly offline.
+# Only packages the host lacks (or has older) are installed: a fresh Rocky
+# already has much of the base set, and reinstalling it - or downgrading an
+# updated host to the bundle's versions - only costs time and risk. Later
+# steps find their packages already installed instead of reaching a repo.
+echo "--> Installing database, web, Asterisk 18 & Issabel 5 packages from the bundle..."
+sokrat_rpm_sync
 
 # Open firewall ports for web, PBX, and softphone
 if command -v firewall-cmd &>/dev/null && systemctl is-active firewalld &>/dev/null; then
@@ -79,7 +66,7 @@ fi
 echo "--> Installing core binaries..."
 if ls "$SCRIPT_DIR"/packages/nodejs-*.rpm 1>/dev/null 2>&1; then
     echo "--> Installing Node.js 22 from local packages..."
-    rpm -Uvh --replacepkgs --nodeps "$SCRIPT_DIR"/packages/nodejs-*.rpm 2>/dev/null || true
+    rpm -q nodejs >/dev/null 2>&1 || rpm -Uvh --nodeps "$SCRIPT_DIR"/packages/nodejs-*.rpm 2>/dev/null || true
 fi
 if [ -f "$SCRIPT_DIR/binaries/node" ]; then
     cp "$SCRIPT_DIR/binaries/node" /usr/local/bin/

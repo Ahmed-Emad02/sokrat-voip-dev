@@ -20,20 +20,24 @@ case "$SOKRAT_TRANSPORT" in
     *) echo "Invalid SOKRAT_TRANSPORT: $SOKRAT_TRANSPORT" >&2; exit 2 ;;
 esac
 
-# Offline bundle first. Online repository fallbacks are allowed only when a
-# bundled component is missing or fails. Set SOKRAT_OFFLINE=1 to forbid them.
-SOKRAT_OFFLINE="${SOKRAT_OFFLINE:-0}"
-case "$SOKRAT_OFFLINE" in
-    1|true|yes|on) SOKRAT_OFFLINE=1 ;;
-    0|false|no|off) SOKRAT_OFFLINE=0 ;;
-    *) echo "Invalid SOKRAT_OFFLINE: $SOKRAT_OFFLINE" >&2; exit 2 ;;
-esac
-export SOKRAT_OFFLINE
-is_offline() { [ "$SOKRAT_OFFLINE" = "1" ]; }
-
 INSTALL_DIR=/opt/sokrat-voip
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 PARENT_DIR="$(cd "$SCRIPT_DIR/.." 2>/dev/null && pwd)"
+
+# Offline bundle first. Online repository fallbacks are used only for a
+# component the bundle lacks, and only when the internet is reachable:
+# SOKRAT_OFFLINE=auto (default) probes once, 1 forbids them, 0 allows them.
+SOKRAT_BUNDLE_DIR="$SCRIPT_DIR"
+if [ ! -f "$SCRIPT_DIR/bundle-lib.sh" ] && [ -f "$INSTALL_DIR/installer-bundle/bundle-lib.sh" ]; then
+    SOKRAT_BUNDLE_DIR="$INSTALL_DIR/installer-bundle"
+fi
+if [ ! -f "$SOKRAT_BUNDLE_DIR/bundle-lib.sh" ]; then
+    echo "ERROR: $SCRIPT_DIR/bundle-lib.sh is missing - the installer cannot read the offline bundle." >&2
+    exit 1
+fi
+# shellcheck disable=SC1091
+source "$SOKRAT_BUNDLE_DIR/bundle-lib.sh"
+is_offline() { [ "$SOKRAT_OFFLINE" = "1" ]; }
 REPO_URL=https://github.com/Ahmed-Emad02/sokrat-voip-dev.git
 REPO_BRANCH=${SOKRAT_PBX_BRANCH:-main}
 SOFTPHONE_DIR=/opt/sokrat-softphone
@@ -81,70 +85,20 @@ done
 
 # Ensure reliable public DNS resolution for GitHub, npm, and system repositories
 grep -q "8.8.8.8" /etc/resolv.conf 2>/dev/null || echo -e "nameserver 8.8.8.8\nnameserver 1.1.1.1" >> /etc/resolv.conf
+sokrat_resolve_offline || exit 2
 # ──────────────────────────────────────────────
 # Step 1 — System Packages + Disable Fail2Ban + Install Sokrat MOTD
 # ──────────────────────────────────────────────
 echo "[1/14] Checking system prerequisites..."
-# Ensure local offline bundle archives are unpacked if running standalone
-if [ ! -d "$SCRIPT_DIR/all-rpms" ] && ls "$SCRIPT_DIR"/sokrat-prereqs.tar.gz.part-* 1>/dev/null 2>&1; then
-    echo "  Reassembling multi-part offline archive and unpacking..."
-    if command -v pigz &>/dev/null; then
-        cat "$SCRIPT_DIR"/sokrat-prereqs.tar.gz.part-* | pigz -dc | tar -x -C "$SCRIPT_DIR/" --exclude="binaries/chan_dongle.so"
-    else
-        cat "$SCRIPT_DIR"/sokrat-prereqs.tar.gz.part-* | tar -xz -C "$SCRIPT_DIR/" --exclude="binaries/chan_dongle.so"
-    fi
-    if [ ! -f "$SCRIPT_DIR/binaries/chan_dongle.so" ]; then
-        git -C "$SCRIPT_DIR" checkout -- binaries/chan_dongle.so 2>/dev/null || git -C "$SCRIPT_DIR/.." checkout -- installer-bundle/binaries/chan_dongle.so 2>/dev/null || true
-    fi
-elif [ ! -d "$INSTALL_DIR/installer-bundle/all-rpms" ] && ls "$INSTALL_DIR/installer-bundle"/sokrat-prereqs.tar.gz.part-* 1>/dev/null 2>&1; then
-    echo "  Reassembling multi-part offline archive and unpacking..."
-    if command -v pigz &>/dev/null; then
-        cat "$INSTALL_DIR/installer-bundle"/sokrat-prereqs.tar.gz.part-* | pigz -dc | tar -x -C "$INSTALL_DIR/installer-bundle/" --exclude="binaries/chan_dongle.so"
-    else
-        cat "$INSTALL_DIR/installer-bundle"/sokrat-prereqs.tar.gz.part-* | tar -xz -C "$INSTALL_DIR/installer-bundle/" --exclude="binaries/chan_dongle.so"
-    fi
-    if [ ! -f "$INSTALL_DIR/installer-bundle/binaries/chan_dongle.so" ]; then
-        git -C "$INSTALL_DIR" checkout -- installer-bundle/binaries/chan_dongle.so 2>/dev/null || true
-    fi
-fi
-
-# Ensure git is installed at the beginning
-if ! command -v git &>/dev/null; then
-    echo "  Installing git..."
-    if [ -d "$SCRIPT_DIR/all-rpms" ] && ls "$SCRIPT_DIR/all-rpms"/git*.rpm 1>/dev/null 2>&1; then
-        rpm -Uvh --replacepkgs --nodeps --oldpackage "$SCRIPT_DIR/all-rpms"/git*.rpm "$SCRIPT_DIR/all-rpms"/perl*.rpm 2>/dev/null || true
-    elif [ -d "$INSTALL_DIR/installer-bundle/all-rpms" ] && ls "$INSTALL_DIR/installer-bundle/all-rpms"/git*.rpm 1>/dev/null 2>&1; then
-        rpm -Uvh --replacepkgs --nodeps --oldpackage "$INSTALL_DIR/installer-bundle/all-rpms"/git*.rpm "$INSTALL_DIR/installer-bundle/all-rpms"/perl*.rpm 2>/dev/null || true
-    elif ! is_offline; then
-        yum install -y git 2>/dev/null || dnf install -y git 2>/dev/null || true
-    else
-        echo "  Warning: git is unavailable from the offline bundle; skipping online install."
-    fi
-fi
-# Packages already provided by installer-bundle (sox, sqlite, picotts, net-tools, nano)
-
-# Federation SSH bootstrap uses sshpass. Prefer an RPM from the offline bundle,
-# then fall back to the configured repositories. A missing helper is non-fatal;
-# only the automated federation bootstrap feature depends on it.
-if ! command -v sshpass >/dev/null 2>&1; then
-    for rpm_dir in "$SCRIPT_DIR/all-rpms" "$INSTALL_DIR/installer-bundle/all-rpms"; do
-        if ls "$rpm_dir"/sshpass*.rpm >/dev/null 2>&1; then
-            echo "  Installing sshpass from offline bundle..."
-            rpm -Uvh --replacepkgs --nodeps --oldpackage "$rpm_dir"/sshpass*.rpm 2>/dev/null || true
-            break
-        fi
-    done
-fi
-if ! command -v sshpass >/dev/null 2>&1; then
-    if ! is_offline; then
-        yum install -y sshpass openssh-clients 2>/dev/null || dnf install -y sshpass openssh-clients 2>/dev/null || true
-    else
-        echo "  Warning: sshpass is not in the offline bundle; federation SSH bootstrap will need it installed manually."
-    fi
-fi
-if ! command -v sshpass >/dev/null 2>&1; then
-    echo "  Warning: sshpass is unavailable; federation SSH bootstrap will need it installed manually."
-fi
+# Unpack the bundle if this script runs standalone, then install everything it
+# carries that the host still lacks - all packages land here, in step 1, so
+# later steps never have to reach a repository for them.
+sokrat_extract_prereqs "$SOKRAT_BUNDLE_DIR"
+sokrat_rpm_sync
+sokrat_pkg_install git || echo "  Warning: git is unavailable; repository updates will not work."
+# Federation SSH bootstrap uses sshpass; only that feature depends on it.
+sokrat_pkg_install sshpass openssh-clients \
+    || echo "  Warning: sshpass is unavailable; federation SSH bootstrap will need it installed manually."
 
 # Announcements in Issabel use picotts.agi, which requires both sox and pico2wave.
 PICO_AGI_SOURCE=/var/www/html/admin/modules/announcement/agi-bin/picotts.agi
@@ -2868,13 +2822,8 @@ echo "[10/14] Setting up GSM dongles & chan_dongle..."
 
 # 10a — Install Build Dependencies
 echo "  [10a] Installing build dependencies..."
-if ! command -v gcc &>/dev/null || ! command -v make &>/dev/null; then
-    if ! is_offline; then
-        yum -y install gcc gcc-c++ make automake autoconf libtool sqlite-devel usbutils usb_modeswitch minicom wget curl tar patch asterisk18-devel 2>/dev/null || true
-    else
-        echo "  Warning: build toolchain missing from the offline bundle; precompiled modules will be used."
-    fi
-fi
+sokrat_pkg_install gcc gcc-c++ make automake autoconf libtool sqlite-devel usbutils usb_modeswitch usb_modeswitch-data patch asterisk18-devel \
+    || echo "  Warning: part of the build toolchain is unavailable; precompiled modules will be used."
 
 # Load shared dongle helpers before optional module validation.
 DONGLE_HELPER="$INSTALL_DIR/scripts/dongle-module.sh"
@@ -2930,7 +2879,7 @@ elif [ ! -f /usr/lib64/librnnoise.so ] || [ ! -f /usr/include/rnnoise.h ]; then
     cd /tmp
     rm -rf rnnoise_build
     mkdir -p rnnoise_build && cd rnnoise_build
-    if git clone --depth 1 https://github.com/xiph/rnnoise.git 2>/dev/null; then
+    if timeout 90 git clone --depth 1 https://github.com/xiph/rnnoise.git 2>/dev/null; then
         cd rnnoise
         chmod +x autogen.sh download_model.sh 2>/dev/null || true
         ./autogen.sh 2>/dev/null || true
@@ -3260,22 +3209,10 @@ install_wireguard_server
 echo "  [10y] Checking NetworkManager..."
 if command -v nmcli >/dev/null 2>&1; then
     echo "  NetworkManager already installed"
-elif is_offline; then
-    echo "  WARNING: NetworkManager is not in the offline bundle; network manager features will be limited"
-elif command -v dnf >/dev/null 2>&1; then
-    if dnf install -y NetworkManager >/dev/null 2>&1; then
-        echo "  NetworkManager installed"
-    else
-        echo "  WARNING: could not install NetworkManager (continuing)"
-    fi
-elif command -v yum >/dev/null 2>&1; then
-    if yum install -y NetworkManager >/dev/null 2>&1; then
-        echo "  NetworkManager installed"
-    else
-        echo "  WARNING: could not install NetworkManager (continuing)"
-    fi
+elif sokrat_pkg_install NetworkManager; then
+    echo "  NetworkManager installed"
 else
-    echo "  WARNING: no dnf/yum available - the network manager will be limited"
+    echo "  WARNING: could not install NetworkManager - the network manager will be limited"
 fi
 if systemctl list-unit-files NetworkManager.service >/dev/null 2>&1; then
     systemctl enable NetworkManager >/dev/null 2>&1 || true
@@ -3358,21 +3295,7 @@ echo "  AstDB Noise and Audio defaults initialized"
 # Step 11 — Configure Apache Reverse Proxy
 # ──────────────────────────────────────────────
 echo "[11/14] Configuring Apache reverse proxy..."
-if ! rpm -q mod_ssl &>/dev/null; then
-    MOD_SSL_INSTALLED=0
-    for cand_rpm in "$SCRIPT_DIR/all-rpms" "$INSTALL_DIR/installer-bundle/all-rpms"; do
-        if [ -d "$cand_rpm" ] && ls "$cand_rpm"/mod_ssl-*.rpm 1>/dev/null 2>&1; then
-            echo "  Installing mod_ssl from offline bundle..."
-            rpm -Uvh --replacepkgs --nodeps "$cand_rpm"/mod_ssl-*.rpm 2>/dev/null && MOD_SSL_INSTALLED=1 || true
-            break
-        fi
-    done
-    if [ "$MOD_SSL_INSTALLED" -eq 0 ] && ! is_offline; then
-        yum install -y mod_ssl 2>/dev/null || true
-    elif [ "$MOD_SSL_INSTALLED" -eq 0 ]; then
-        echo "  Warning: mod_ssl is missing from the offline bundle; HTTPS may not start."
-    fi
-fi
+sokrat_pkg_install mod_ssl || echo "  Warning: mod_ssl is unavailable; HTTPS may not start."
 
 # Restore Listen 80 in httpd.conf if it was replaced, and ensure Listen 3000 is present
 if ! grep -q '^Listen 80' /etc/httpd/conf/httpd.conf; then

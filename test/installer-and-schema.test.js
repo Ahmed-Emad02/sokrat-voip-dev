@@ -150,12 +150,12 @@ test('installer-bundle/install-sokrat.sh prevents duplicate cloning and passes b
     assert.match(script, /elif \[ -f "\$PARENT_DIR\/server\.js" \]/, 'install-sokrat.sh must detect existing parent source to prevent duplicate cloning');
     assert.match(script, /elif \[ -f "\$SCRIPT_DIR\/binaries\/node" \]/, 'install-sokrat.sh must look for node binary in SCRIPT_DIR');
     assert.match(script, /if \[ -f "\$SCRIPT_DIR\/binaries\/chan_dongle\.so" \]/, 'install-sokrat.sh must look for chan_dongle.so in SCRIPT_DIR');
-    assert.match(script, /command -v git/, 'install-sokrat.sh must check and install git at the beginning');
+    assert.match(script, /sokrat_pkg_install git\b/, 'install-sokrat.sh must ensure git from the bundle at the beginning');
     assert.match(script, /packages\/nodejs-\*\.rpm/, 'install-sokrat.sh must check for offline nodejs RPM');
     assert.match(script, /librnnoise\.so/, 'install-sokrat.sh must check for offline rnnoise library');
     assert.match(script, /binaries\/ffmpeg/, 'install-sokrat.sh must check for offline ffmpeg binary');
     assert.match(script, /cand_pico.*binaries/, 'install-sokrat.sh must check for offline pico2wave binary');
-    assert.match(script, /mod_ssl-\*\.rpm/, 'install-sokrat.sh must check for offline mod_ssl package');
+    assert.match(script, /sokrat_pkg_install mod_ssl\b/, 'install-sokrat.sh must take mod_ssl from the offline bundle first');
     assert.match(script, /\/boot\/efi\/EFI\/rocky\/grub\.cfg/, 'install-sokrat.sh must support Rocky Linux UEFI grub path');
 
     // Call transfer protection & dongle dialplan sanitization
@@ -202,9 +202,10 @@ test('installer-bundle/setup-issabel-asterisk.sh passes syntax validation and do
 
     const script = fs.readFileSync(setupScriptPath, 'utf8');
 
-    // Verify rpm installation command is not duplicated
-    const rpmAllMatches = script.match(/rpm -Uvh --replacepkgs --nodeps(?:\s+--[a-zA-Z0-9\/=_-]+)*\s+"?\$\{RPM_DIR\}"?\/(\*\.rpm|\*)/g);
-    assert.strictEqual(rpmAllMatches ? rpmAllMatches.length : 0, 1, 'setup-issabel-asterisk.sh must not repeat the full RPM directory install');
+    // The whole bundle is synced exactly once, and never by force-reinstalling
+    // (--replacepkgs) or downgrading (--oldpackage) the host's packages.
+    assert.strictEqual((script.match(/^sokrat_rpm_sync\s*$/gm) || []).length, 1, 'setup-issabel-asterisk.sh must sync the bundle exactly once');
+    assert.doesNotMatch(script, /rpm -Uvh[^\n]*--oldpackage[^\n]*(RPM_DIR|all-rpms)[^\n]*\/\*\.rpm/, 'setup-issabel-asterisk.sh must not downgrade the host to the bundle');
 
     // Verify chan_dongle installation goes through the shared guarded helper.
     assert.match(script, /dongle_module_install_bundle "\$SCRIPT_DIR\/binaries\/chan_dongle\.so"/, 'setup-issabel-asterisk.sh must install chan_dongle through the shared helper');
@@ -213,7 +214,8 @@ test('installer-bundle/setup-issabel-asterisk.sh passes syntax validation and do
     assert.match(script, /packages\/nodejs-\*\.rpm/, 'setup-issabel-asterisk.sh must check for offline nodejs RPM');
     assert.match(script, /librnnoise\.so/, 'setup-issabel-asterisk.sh must install rnnoise libraries');
     assert.match(script, /func_rnnoise\.so/, 'setup-issabel-asterisk.sh must install func_rnnoise.so module');
-    assert.match(script, /--exclude="binaries\/chan_dongle\.so"/, 'setup-issabel-asterisk.sh must protect patched chan_dongle.so from tar overwrite');
+    assert.match(script, /sokrat_extract_prereqs "\$SCRIPT_DIR"/, 'setup-issabel-asterisk.sh must unpack through the shared helper');
+    assert.match(fs.readFileSync(path.join(rootDir, 'installer-bundle', 'bundle-lib.sh'), 'utf8'), /--exclude="binaries\/chan_dongle\.so"/, 'the unpack helper must protect patched chan_dongle.so from tar overwrite');
     assert.match(script, /load => chan_sip\.so/, 'setup-issabel-asterisk.sh must use valid Asterisk load => directive syntax');
     assert.doesNotMatch(script, /if \[ -f "\$SCRIPT_DIR\/binaries\/node" \]; then[\s\S]*if \[ -f "\$SCRIPT_DIR\/binaries\/node" \]; then/, 'setup-issabel-asterisk.sh must not nest binary installations inside duplicate node checks');
 });

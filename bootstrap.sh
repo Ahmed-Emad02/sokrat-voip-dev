@@ -238,7 +238,7 @@ fi
 
 if [ "$VALID_CLONE" = "1" ]; then
     echo "  Updating existing clone in $INSTALL_DIR..."
-    git -C "$INSTALL_DIR" fetch origin "+refs/heads/$REPO_BRANCH:refs/remotes/origin/$REPO_BRANCH" || exit 1
+    git -C "$INSTALL_DIR" fetch --depth 1 origin "+refs/heads/$REPO_BRANCH:refs/remotes/origin/$REPO_BRANCH" || exit 1
     git -C "$INSTALL_DIR" checkout -B "$REPO_BRANCH" "origin/$REPO_BRANCH" || exit 1
 else
     if [ -e "$INSTALL_DIR" ]; then
@@ -247,7 +247,9 @@ else
         mv "$INSTALL_DIR" "$FAILED_DIR" || exit 1
     fi
     mkdir -p "$(dirname "$INSTALL_DIR")"
-    git clone --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR" || exit 1
+    # Only the current tree: the history holds old copies of the offline
+    # bundle archives and would roughly double the download.
+    git clone --depth 1 --single-branch --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR" || exit 1
 fi
 
 if [ ! -f "$INSTALL_DIR/installer-bundle/install-sokrat.sh" ]; then
@@ -259,8 +261,9 @@ fi
 # Step 3: Run Master Appliance Installer & Sokrat Setup
 # ──────────────────────────────────────────────────────────────────────────────
 # Prefer the local bundle; allow repository fallback only if a bundled
-# component is missing. Set SOKRAT_OFFLINE=1 to forbid fallback entirely.
-export SOKRAT_OFFLINE="${SOKRAT_OFFLINE:-0}"
+# component is missing and the internet answers (auto). Set SOKRAT_OFFLINE=1 to
+# forbid fallback entirely, or 0 to always allow it.
+export SOKRAT_OFFLINE="${SOKRAT_OFFLINE:-auto}"
 cd "$INSTALL_DIR/installer-bundle"
 
 echo "--> Launching Master Issabel 5 & Asterisk 18 Setup..."

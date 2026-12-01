@@ -23,7 +23,7 @@ test('the installation questions live in one shared file', () => {
 test('the offline setup asks the questions before the long package work', () => {
     const content = read('installer-bundle/setup-issabel-asterisk.sh');
     const collectAt = content.indexOf('collect_install_inputs');
-    const installAt = content.indexOf('Installing all database, web, Asterisk 18 & Issabel 5 packages offline');
+    const installAt = content.indexOf('sokrat_rpm_sync');
     assert.ok(collectAt > 0, 'the questions are asked');
     assert.ok(installAt > 0, 'the package work is there');
     assert.ok(collectAt < installAt, 'the questions come before the package installation');

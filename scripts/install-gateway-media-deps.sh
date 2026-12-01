@@ -1,7 +1,16 @@
 #!/bin/bash
 # Additive packages only; no routes, firewall reset, Asterisk restart or config.
 set -euo pipefail
-if ! command -v openvpn >/dev/null 2>&1 || ! command -v iptables >/dev/null 2>&1 || ! python3 -c 'import cryptography' >/dev/null 2>&1; then
+media_deps_ok() {
+    command -v openvpn >/dev/null 2>&1 && command -v iptables >/dev/null 2>&1 && python3 -c 'import cryptography' >/dev/null 2>&1
+}
+# Installers export SOKRAT_BUNDLE_LIB: the offline bundle is tried first.
+if ! media_deps_ok && [ -f "${SOKRAT_BUNDLE_LIB:-}" ]; then
+    # shellcheck disable=SC1090
+    . "$SOKRAT_BUNDLE_LIB"
+    sokrat_pkg_install openvpn iptables python3-cryptography || true
+fi
+if ! media_deps_ok; then
     if [ "${SOKRAT_OFFLINE:-0}" = "1" ]; then
         echo 'Offline bundle is missing OpenVPN >= 2.4, iptables, or Python cryptography; install them manually before reverse TLS pairing' >&2
         exit 1

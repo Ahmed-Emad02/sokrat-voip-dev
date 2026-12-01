@@ -66,8 +66,18 @@ download_livekit() {
     local url="https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz"
     local temp_dir
     temp_dir=$(mktemp -d)
-    echo "  Downloading LiveKit ${LIVEKIT_VERSION} (${arch})..."
-    if ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 240 "$url" -o "$temp_dir/livekit.tar.gz"; then
+    local bundled="${LIVEKIT_BUNDLE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/installer-bundle/packages}/livekit_${LIVEKIT_VERSION}_linux_${arch}.tar.gz"
+    if [[ -f "$bundled" ]]; then
+        echo "  Installing LiveKit ${LIVEKIT_VERSION} (${arch}) from the offline bundle..."
+        cp "$bundled" "$temp_dir/livekit.tar.gz"
+    elif [[ "${SOKRAT_OFFLINE:-0}" == "1" ]]; then
+        rm -rf "$temp_dir"
+        echo "  LiveKit is not in the offline bundle and the server is offline. Video conference rooms will stay disabled."
+        return 1
+    else
+        echo "  ONLINE: downloading LiveKit ${LIVEKIT_VERSION} (${arch}) - not in the offline bundle..."
+    fi
+    if [[ ! -f "$temp_dir/livekit.tar.gz" ]] && ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 240 "$url" -o "$temp_dir/livekit.tar.gz"; then
         rm -rf "$temp_dir"
         echo "  Could not download LiveKit. Video conference rooms will stay disabled until it is installed."
         return 1
