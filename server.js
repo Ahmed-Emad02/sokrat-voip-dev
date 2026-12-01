@@ -3426,7 +3426,7 @@ app.get('/api/extension/v1/call-state', requireExtensionSignature(pool), async (
         let viaDongle = null;
         try {
             const [policyRows] = await pool.query(
-                'SELECT COALESCE(show_dongle_number, 0) AS show_dongle_number FROM `asterisk`.`extension_policies` WHERE extension = ?',
+                'SELECT COALESCE(show_dongle_number, 0) AS show_dongle_number, sms_dongles FROM `asterisk`.`extension_policies` WHERE extension = ?',
                 [extension]
             );
             if (policyRows && policyRows.length > 0 && Number(policyRows[0].show_dongle_number) === 1) {
@@ -17084,6 +17084,190 @@ app.post('/api/gsm-dongles/clear-sms', requireAuth, requireActionPermission('gsm
 });
 
 // Endpoint to send SMS via Dongle ID OR SIM phone number
+/**
+ * Dongles whose SMS one extension may see and send from.
+ *  - null  => no restriction (no row, or "all")
+ *  - array => only those dongle names
+ */
+async function getExtensionSmsDongles(extension) {
+    const ext = String(extension || '').trim();
+    if (!ext) return [];
+    try {
+        const [rows] = await asteriskPool.query('SELECT sms_dongles FROM `asterisk`.`extension_policies` WHERE extension = ? LIMIT 1', [ext]);
+        const raw = rows && rows[0] ? rows[0].sms_dongles : null;
+        if (raw == null || String(raw).trim() === '') return null;
+        let parsed = null;
+        try { parsed = JSON.parse(raw); } catch (_) { parsed = String(raw).split(','); }
+        if (!Array.isArray(parsed)) return null;
+        const names = parsed.map((name) => String(name || '').trim().toLowerCase()).filter(Boolean);
+        if (names.includes('all') || names.includes('*')) return null;
+        return names;
+    } catch (err) {
+        console.error('[sms] policy lookup:', err.message);
+        return [];
+    }
+}
+
+/**
+ * Send one SMS through a dongle. Shared by the dashboard route and the
+ * extension-signed route used by the desktop app, so both apply the same
+ * permission checks.
+ */
+async function deliverSms({ dongleId, simNumber, to, message, allowedDongles = null }) {
+    const cleanTo = String(to || '').replace(/[\s\-\(\)]/g, '').trim();
+    if (!cleanTo || !/^\+?[0-9]{3,25}$/.test(cleanTo)) {
+        return { status: 400, body: { success: false, error: 'Recipient number is invalid (e.g. +201012345678 or 01012345678)' } };
+    }
+    const cleanMessage = String(message || '').trim();
+    if (!cleanMessage) {
+        return { status: 400, body: { success: false, error: 'SMS message body cannot be empty' } };
+    }
+
+    let targetDongle = null;
+    if (dongleId && /^dongle[0-9]+$/i.test(String(dongleId).trim())) {
+        targetDongle = String(dongleId).toLowerCase().trim();
+    } else if (simNumber) {
+        const rawSim = String(simNumber).replace(/[\s\-\(\)\+]/g, '').trim();
+        const [rows] = await asteriskPool.query('SELECT dongle_name, phone_number FROM `asterisk`.`gsm_dongles` WHERE phone_number IS NOT NULL AND phone_number != ""');
+        const match = rows.find((row) => {
+            const dbNum = String(row.phone_number || '').replace(/[\s\-\(\)\+]/g, '').trim();
+            return dbNum === rawSim || dbNum.endsWith(rawSim) || rawSim.endsWith(dbNum);
+        });
+        if (match) targetDongle = String(match.dongle_name).toLowerCase().trim();
+    }
+
+    if (!targetDongle && !dongleId && !simNumber) {
+        const [onlineRows] = await asteriskPool.query(
+            allowedDongles === null
+                ? 'SELECT dongle_name FROM `asterisk`.`gsm_dongles` LIMIT 1'
+                : (allowedDongles.length
+                    ? 'SELECT dongle_name FROM `asterisk`.`gsm_dongles` WHERE LOWER(dongle_name) IN (?) LIMIT 1'
+                    : 'SELECT dongle_name FROM `asterisk`.`gsm_dongles` WHERE 1 = 0'),
+            allowedDongles !== null && allowedDongles.length ? [allowedDongles] : []
+        );
+        if (onlineRows.length > 0) targetDongle = String(onlineRows[0].dongle_name).toLowerCase().trim();
+    }
+
+    if (!targetDongle) {
+        return {
+            status: 400,
+            body: {
+                success: false,
+                error: simNumber
+                    ? 'Could not find an active dongle with SIM number: ' + simNumber
+                    : 'Valid dongle ID (e.g. dongle0) or SIM number is required'
+            }
+        };
+    }
+
+    if (allowedDongles !== null && !allowedDongles.includes(targetDongle)) {
+        return { status: 403, body: { success: false, error: 'Forbidden: You do not have permission to send from ' + targetDongle } };
+    }
+
+    const output = await new Promise((resolve) => {
+        execFile(ASTERISK_BIN, ['-rx', 'dongle sms ' + targetDongle + ' ' + cleanTo + ' ' + cleanMessage], (error, stdout) => {
+            if (error) {
+                console.error('GSM SEND SMS ERROR (' + targetDongle + '):', error.message);
+                resolve({ error: error.message });
+                return;
+            }
+            resolve({ stdout: (stdout || '').trim() });
+        });
+    });
+
+    if (output.error) {
+        return { status: 500, body: { success: false, error: output.error } };
+    }
+
+    const sentSms = {
+        id: 'out-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        dongleId: targetDongle,
+        sender: 'me',
+        recipient: cleanTo,
+        endpoint: cleanTo,
+        direction: 'outgoing',
+        content: cleanMessage,
+        timestamp: Date.now(),
+        status: 'sent'
+    };
+    try {
+        const inbox = readSmsInbox();
+        inbox.unshift(sentSms);
+        if (inbox.length > 500) inbox.pop();
+        saveSmsInbox(inbox);
+        io.emit('newSms', sentSms);
+    } catch (saveErr) {
+        console.error('Failed to save sent SMS to inbox:', saveErr.message);
+    }
+
+    return {
+        status: 200,
+        body: {
+            success: true,
+            message: 'SMS sent successfully via ' + targetDongle,
+            dongle: targetDongle,
+            to: cleanTo,
+            sms: sentSms,
+            output: output.stdout
+        }
+    };
+}
+
+// --- extension-signed SMS for the desktop app ---
+// The extension's own policy decides which dongles it may read and send from.
+app.get('/api/extension/v1/sms', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const extension = req.sokratExtension;
+        const allowed = await getExtensionSmsDongles(extension);
+        let messages = readSmsInbox();
+        if (allowed !== null) {
+            messages = messages.filter((msg) => allowed.includes(String(msg.dongleId || '').toLowerCase().trim()));
+        }
+        const [dongleRows] = await asteriskPool.query(
+            'SELECT dongle_name, phone_number FROM `asterisk`.`gsm_dongles` ORDER BY dongle_name ASC'
+        );
+        const dongles = (dongleRows || [])
+            .filter((row) => allowed === null || allowed.includes(String(row.dongle_name).toLowerCase()))
+            .map((row) => ({
+                id: String(row.dongle_name).toLowerCase(),
+                name: String(row.dongle_name),
+                sim_number: row.phone_number || null
+            }));
+        return res.json({
+            success: true,
+            extension,
+            messages,
+            dongles,
+            restricted: allowed !== null,
+            generated_at: new Date().toISOString()
+        });
+    } catch (error) {
+        console.error('[extension-sms] inbox:', error.message);
+        return res.status(500).json({ success: false, error: 'SMS inbox unavailable' });
+    }
+});
+
+app.post('/api/extension/v1/sms', requireExtensionSignature(pool), async (req, res) => {
+    try {
+        const allowed = await getExtensionSmsDongles(req.sokratExtension);
+        if (allowed !== null && allowed.length === 0) {
+            return res.status(403).json({ success: false, error: 'SMS is not enabled for this extension.' });
+        }
+        const result = await deliverSms({
+            dongleId: req.body && req.body.dongleId,
+            simNumber: req.body && req.body.simNumber,
+            to: req.body && req.body.to,
+            message: req.body && req.body.message,
+            allowedDongles: allowed
+        });
+        return res.status(result.status).json(result.body);
+    } catch (error) {
+        console.error('[extension-sms] send:', error.message);
+        return res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 app.post('/api/gsm-dongles/send-sms', requireAuth, requireActionPermission('gsm-sms-send'), async (req, res) => {
     try {
         const { dongleId, simNumber, to, message } = req.body;
@@ -18416,6 +18600,7 @@ app.get('/api/extension-policies', requireAuth, async (req, res) => {
                    COALESCE(ep.dnd, 'user_choice') AS dnd,
                    COALESCE(ep.disable_outbound_ringing_cancel, 0) AS disable_outbound_ringing_cancel,
                    COALESCE(ep.show_dongle_number, 0) AS show_dongle_number,
+                   ep.sms_dongles,
                    ep.updated_at
             FROM \`asterisk\`.\`users\` u
             LEFT JOIN \`asterisk\`.\`devices\` d ON d.id = u.extension
@@ -18425,7 +18610,16 @@ app.get('/api/extension-policies', requireAuth, async (req, res) => {
             WHERE d.tech IN ('pjsip', 'webrtc') OR s.data = 'yes' OR s_tr.data LIKE '%ws%' OR d.tech LIKE '%webrtc%'
             ORDER BY CAST(u.extension AS UNSIGNED) ASC
         `);
-        res.json({ success: true, policies: rows });
+        const [dongleRows] = await pool.query('SELECT dongle_name, phone_number FROM `asterisk`.`gsm_dongles` ORDER BY dongle_name ASC');
+        const policies = rows.map((row) => {
+            let smsDongles = null;
+            if (row.sms_dongles) {
+                try { const parsed = JSON.parse(row.sms_dongles); if (Array.isArray(parsed)) smsDongles = parsed; }
+                catch (_) { smsDongles = String(row.sms_dongles).split(',').map(v => v.trim()).filter(Boolean); }
+            }
+            return { ...row, sms_dongles: smsDongles };
+        });
+        res.json({ success: true, policies, dongles: dongleRows || [] });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
@@ -18435,13 +18629,13 @@ app.get('/api/extension-policies', requireAuth, async (req, res) => {
 app.get('/api/extension-policy/:extension', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const ext = String(req.params.extension || '').trim();
-    if (!ext) return res.json({ success: true, policy: { extension: '', auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0 } });
+    if (!ext) return res.json({ success: true, policy: { extension: '', auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0, sms_dongles: null } });
     try {
         const [rows] = await pool.query('SELECT extension, auto_answer, dnd, COALESCE(disable_outbound_ringing_cancel, 0) AS disable_outbound_ringing_cancel, COALESCE(show_dongle_number, 0) AS show_dongle_number FROM `asterisk`.`extension_policies` WHERE extension = ?', [ext]);
         if (rows.length > 0) {
             return res.json({ success: true, policy: rows[0] });
         }
-        res.json({ success: true, policy: { extension: ext, auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0 } });
+        res.json({ success: true, policy: { extension: ext, auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0, sms_dongles: null } });
     } catch (_) {
         res.json({ success: true, policy: { extension: ext, auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0 } });
     }
@@ -18459,11 +18653,20 @@ app.post('/api/extension-policies/:extension', requireAuth, async (req, res) => 
         const disable_cancel = (req.body.disable_outbound_ringing_cancel === 1 || req.body.disable_outbound_ringing_cancel === '1' || req.body.disable_outbound_ringing_cancel === true) ? 1 : 0;
         const show_dongle_number = (req.body.show_dongle_number === 1 || req.body.show_dongle_number === '1' || req.body.show_dongle_number === true) ? 1 : 0;
 
+        // SMS visibility: null = all dongles (unchanged behaviour), [] = none,
+        // otherwise the listed dongle names only.
+        let smsDongles = null;
+        if (Array.isArray(req.body.sms_dongles)) {
+            smsDongles = JSON.stringify(req.body.sms_dongles.map((name) => String(name || '').trim().toLowerCase()).filter(Boolean));
+        } else if (typeof req.body.sms_dongles === 'string') {
+            smsDongles = req.body.sms_dongles.trim() ? req.body.sms_dongles : null;
+        }
+
         await pool.query(`
-            INSERT INTO \`asterisk\`.\`extension_policies\` (extension, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number)
-            VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE auto_answer = VALUES(auto_answer), dnd = VALUES(dnd), disable_outbound_ringing_cancel = VALUES(disable_outbound_ringing_cancel), show_dongle_number = VALUES(show_dongle_number)
-        `, [extension, auto_answer, dnd, disable_cancel, show_dongle_number]);
+            INSERT INTO \`asterisk\`.\`extension_policies\` (extension, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number, sms_dongles)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE auto_answer = VALUES(auto_answer), dnd = VALUES(dnd), disable_outbound_ringing_cancel = VALUES(disable_outbound_ringing_cancel), show_dongle_number = VALUES(show_dongle_number), sms_dongles = VALUES(sms_dongles)
+        `, [extension, auto_answer, dnd, disable_cancel, show_dongle_number, smsDongles]);
 
         io.emit('extensionPolicyUpdate', { extension, auto_answer, dnd, disable_outbound_ringing_cancel: disable_cancel, show_dongle_number });
 
