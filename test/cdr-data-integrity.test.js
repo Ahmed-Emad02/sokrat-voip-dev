@@ -3,7 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const serverJs = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+// Call-state and history-filter SQL lives in lib/cdr-history-sql.js, shared
+// by server.js and the CRM API; check both sources together.
+const serverJs = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(__dirname, '../lib/cdr-history-sql.js'), 'utf8');
 const cdrEjs = fs.readFileSync(path.join(__dirname, '../views/cdr.ejs'), 'utf8');
 
 test('canceled GSM calls are never rendered as FAILED', () => {

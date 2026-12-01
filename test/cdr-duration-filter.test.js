@@ -7,7 +7,7 @@ const serverSrc = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
 
 function loadHelpers() {
     const start = serverSrc.indexOf('function convertDurationToSeconds(');
-    const end = serverSrc.indexOf('// Call History hygiene:');
+    const end = serverSrc.indexOf('// Call History hygiene');
     assert.ok(start > 0 && end > start, 'duration helpers must exist in server.js');
     const block = serverSrc.slice(start, end);
     const factory = new Function(block + '\nreturn { convertDurationToSeconds, buildDurationRangeFilterSql, buildDurationFilterSql };');

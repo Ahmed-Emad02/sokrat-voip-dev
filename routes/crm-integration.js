@@ -28,6 +28,11 @@ const agentStatusService = require('../lib/agent-status');
 const { getPhoneVariants, cleanPhoneString } = require('../lib/phone-normalization');
 const callLifecycle = require('../lib/call-events');
 const { buildWebrtcLineBlock, reconcileWebrtcDevices } = require('../lib/webrtc-dial');
+const {
+    CDR_COMPAT_DISPOSITION_SQL,
+    CDR_VOICEMAIL_SQL,
+    createCdrHistoryFiltersBuilder
+} = require('../lib/cdr-history-sql');
 
 // Rate limiting map for pairing attempts (IP -> timestamps array)
 const pairingRateLimitMap = new Map();
@@ -42,16 +47,9 @@ const pairingRateLimitTimer = setInterval(() => {
 }, 5 * 60 * 1000);
 if (pairingRateLimitTimer.unref) pairingRateLimitTimer.unref();
 
-const CDR_DISPOSITION_SQL = `
-    CASE
-        WHEN c.billsec > 0 THEN c.disposition
-        WHEN c.userfield = '17' OR c.userfield = '21' THEN 'BUSY'
-        WHEN c.userfield IN ('18', '19') THEN 'NO ANSWER'
-        WHEN c.userfield IN ('34', '38', '41', '42', '44') THEN 'CONGESTION'
-        WHEN c.disposition IN ('CONGESTION', 'BUSY') AND c.duration >= 5 THEN 'NO ANSWER'
-        ELSE c.disposition
-    END
-`;
+// Call states come from the same rules as Call History (lib/cdr-history-sql.js),
+// with voicemail reported as NO ANSWER + `voicemail: true` for compatibility.
+const CDR_DISPOSITION_SQL = CDR_COMPAT_DISPOSITION_SQL;
 
 const CDR_EXTERNAL_DST_SQL = `(c.dst REGEXP '^[0-9+]+$' AND CHAR_LENGTH(c.dst) >= 7)`;
 
@@ -88,18 +86,13 @@ const CDR_CALL_SCOPE_CASE = `
     END
 `;
 
-const CDR_HISTORY_FILTERS_SQL = `
-    AND c.dst NOT IN ('ussd','sms','report','s','*87','*88','*89','hangup')
-    AND c.channel NOT LIKE 'Local/%'
-    AND c.dcontext NOT LIKE 'test-%'
-    AND c.dcontext NOT LIKE '%benchmark%'
-    AND c.dcontext <> 'play_audio'
-    AND NOT EXISTS (
-        SELECT 1 FROM \`asteriskcdrdb\`.\`cdr\` cx
-        WHERE cx.uniqueid = c.uniqueid
-          AND (cx.duration > c.duration OR (cx.duration = c.duration AND cx.sequence > c.sequence))
-    )
-`;
+// One row per call, PBX-originated calls included, supervision sessions and
+// harness traffic excluded: identical to Call History for a viewer without
+// the supervision permission.
+const CDR_HISTORY_FILTERS_SQL = createCdrHistoryFiltersBuilder({
+    cdrTable: '`asteriskcdrdb`.`cdr`',
+    tableName: (db, table) => `\`${db}\`.\`${table}\``
+})('`asteriskcdrdb`.`cdr`');
 
 function parseVoicemailMeta(filePath) {
     try {
@@ -152,8 +145,9 @@ async function getGeneralCdr(pool, queryParams) {
         if (matchStatuses.includes('FAILED') && !matchStatuses.includes('CONGESTION')) {
             matchStatuses.push('CONGESTION');
         }
-        whereClauses.push(`((${CDR_DISPOSITION_SQL}) IN (?) OR ('FAILED' IN (?) AND (${CDR_DISPOSITION_SQL}) = 'CONGESTION'))`);
-        params.push(matchStatuses, statuses);
+        // `status=VOICEMAIL` narrows to voicemail calls; they also stay in NO ANSWER.
+        whereClauses.push(`((${CDR_DISPOSITION_SQL}) IN (?) OR ('FAILED' IN (?) AND (${CDR_DISPOSITION_SQL}) = 'CONGESTION') OR ('VOICEMAIL' IN (?) AND ${CDR_VOICEMAIL_SQL}))`);
+        params.push(matchStatuses, statuses, statuses);
     }
 
     const dirFilter = queryParams.direction || queryParams.directionFilter;
@@ -191,6 +185,7 @@ async function getGeneralCdr(pool, queryParams) {
         SELECT 
             c.calldate, c.src, c.dst, c.duration, c.billsec,
             ${CDR_DISPOSITION_SQL} as disposition,
+            ${CDR_VOICEMAIL_SQL} as is_voicemail,
             c.uniqueid, c.recordingfile, c.did,
             COALESCE(u.name, NULLIF(TRIM(c.cnam), ''), 'No Name') as src_name,
             ${CDR_DIRECTION_CASE} as direction,
@@ -215,6 +210,7 @@ async function getGeneralCdr(pool, queryParams) {
         duration: Number(r.duration) || 0,
         billsec: Number(r.billsec) || 0,
         disposition: r.disposition,
+        voicemail: Boolean(Number(r.is_voicemail)),
         direction: r.direction,
         call_scope: r.call_scope,
         did: r.did || '',

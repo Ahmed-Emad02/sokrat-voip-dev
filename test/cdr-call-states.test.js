@@ -1,27 +1,21 @@
 'use strict';
 
-// Runs the real Call History filter + disposition SQL from server.js against a
-// scratch copy of the CDR table, with rows shaped like the ones Asterisk 18
-// writes for queues, click-to-call originates, voicemail and supervision.
+// Runs the shared Call History SQL (lib/cdr-history-sql.js) against a scratch
+// copy of the CDR table, with rows shaped like the ones Asterisk 18 writes for
+// queues, click-to-call originates, voicemail and supervision.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const cdrSql = require('../lib/cdr-history-sql');
 
 const serverJs = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
 const FIXTURE = '`asteriskcdrdb`.`__sokrat_test_cdr_states`';
-
-function loadBuilders() {
-    const a = serverJs.indexOf('const CDR_CAUSE_SQL');
-    const b = serverJs.indexOf('// Call-duration range filtering');
-    const c = serverJs.indexOf('// Call History hygiene:');
-    const d = serverJs.indexOf('const CDR_HISTORY_FILTERS_SQL =');
-    assert.ok(a > 0 && b > a && c > b && d > c, 'CDR SQL builders must exist in server.js');
-    const factory = new Function('tables', 'tableName', 'ASTERISK_DB', 'CDR_DB',
-        `${serverJs.slice(a, b)}\n${serverJs.slice(c, d)}\nreturn { CDR_DISPOSITION_SQL, buildCdrHistoryFiltersSql };`);
-    return factory({ cdr: FIXTURE }, (db, t) => `\`${db}\`.\`${t}\``, 'asterisk', 'asteriskcdrdb');
-}
+const buildCdrHistoryFiltersSql = cdrSql.createCdrHistoryFiltersBuilder({
+    cdrTable: FIXTURE,
+    tableName: (db, t) => `\`${db}\`.\`${t}\``
+});
 
 const BASE = {
     calldate: '2026-11-25 14:00:00', clid: '', src: '', dst: '', dcontext: 'from-internal', channel: '',
@@ -50,6 +44,13 @@ const ROWS = [
     // 4. A plain call and a supervisor listening to it.
     { src: '151', dst: '103', channel: 'SIP/151-0000000d', dstchannel: 'SIP/103-0000000e', duration: 121, billsec: 118, disposition: 'ANSWERED', uniqueid: '1800000003.40', linkedid: '1800000003.40', sequence: 30 },
     { src: 'supervisor', dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'PJSIP/sv62acb5a7-00000034', lastapp: 'ChanSpy', duration: 6, billsec: 6, disposition: 'ANSWERED', uniqueid: '1800000003.41', linkedid: '1800000003.41', sequence: 31 },
+
+    // 4a. Other supervision kinds.
+    { src: '102', dst: '223101', channel: 'PJSIP/102-00000040', lastapp: 'ChanSpy', lastdata: 'PJSIP/101,qwv(2)', duration: 9, billsec: 9, disposition: 'ANSWERED', uniqueid: '1800000003.42', linkedid: '1800000003.42', sequence: 32 },
+    { src: '102', dst: '224101', channel: 'PJSIP/102-00000041', lastapp: 'ChanSpy', lastdata: 'PJSIP/101,qBv(2)', duration: 9, billsec: 9, disposition: 'ANSWERED', uniqueid: '1800000003.43', linkedid: '1800000003.43', sequence: 33 },
+    { src: 'supervisor', dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'PJSIP/sv62acb5a7-00000036', dstchannel: 'SIP/103-0000000e', lastapp: 'BridgeAdd', lastdata: 'SIP/151-0000000d', duration: 6, billsec: 6, disposition: 'ANSWERED', uniqueid: '1800000003.44', linkedid: '1800000003.44', sequence: 34 },
+    { src: '150', dst: '225103', channel: 'PJSIP/150-00000006', lastapp: 'Bridge', lastdata: 'SIP/105-00000034,p', duration: 11, billsec: 11, disposition: 'ANSWERED', uniqueid: '1800000003.45', linkedid: '1800000003.45', sequence: 34 },
+    { src: 'supervisor', dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'PJSIP/sv62acb5a7-00000037', lastapp: 'Hangup', lastdata: '21', duration: 0, disposition: 'NO ANSWER', uniqueid: '1800000003.46', linkedid: '1800000003.46', sequence: 34 },
 
     // 4b. A supervisor on a federated peer monitoring a call here: both
     //     halves of the inbound leg carry the SOKRATSUP<key> one-time exten.
@@ -90,9 +91,13 @@ async function withFixture(fn) {
 }
 
 async function history(conn, options = {}) {
-    const { CDR_DISPOSITION_SQL, buildCdrHistoryFiltersSql } = loadBuilders();
     const [rows] = await conn.query(`
-        SELECT c.uniqueid, c.linkedid, c.channel, c.dstchannel, c.billsec, ${CDR_DISPOSITION_SQL} AS disposition
+        SELECT c.uniqueid, c.linkedid, c.channel, c.dstchannel, c.billsec,
+               ${cdrSql.CDR_DISPOSITION_SQL} AS disposition,
+               ${cdrSql.CDR_SUPERVISION_MODE_SQL} AS supervision_mode,
+               ${cdrSql.CDR_COMPAT_DISPOSITION_SQL} AS crm_disposition,
+               ${cdrSql.CDR_VOICEMAIL_SQL} AS is_voicemail,
+               ${cdrSql.CDR_EFFECTIVE_DST_SQL} AS effective_dst
         FROM ${FIXTURE} c
         WHERE 1 = 1 ${buildCdrHistoryFiltersSql(FIXTURE, options)}
         ORDER BY c.sequence`);
@@ -133,6 +138,23 @@ test('call history shows one accurate row per call for queues, originates, voice
         const session = withSupervision.filter(row => row.linkedid === '1800000003.41');
         assert.equal(session.length, 1, 'supervision is listed for permitted viewers');
         assert.equal(session[0].disposition, 'SUPERVISION');
+        const modes = Object.fromEntries(withSupervision
+            .filter(row => row.disposition === 'SUPERVISION')
+            .map(row => [row.linkedid, row.supervision_mode]));
+        assert.equal(modes['1800000003.41'], 'LISTEN', 'ChanSpy without w/B is listen');
+        assert.equal(modes['1800000003.42'], 'WHISPER', 'ChanSpy w is whisper');
+        assert.equal(modes['1800000003.43'], 'BARGE', 'ChanSpy B is barge');
+        assert.equal(modes['1800000003.44'], 'BARGE', 'BridgeAdd is barge');
+        assert.equal(modes['1800000003.45'], 'HIJACK', 'the hijack AGI ends in Bridge');
+        assert.equal(modes['1800000003.46'], 'DENIED', 'a refused session ends in Hangup(21)');
+        assert.ok(rows.every(row => row.supervision_mode === null), 'calls carry no supervision kind');
+
+        const vm = rows.find(row => row.linkedid === '1800000002.30');
+        assert.equal(vm.crm_disposition, 'NO ANSWER', 'the CRM keeps reporting voicemail as NO ANSWER');
+        assert.equal(Number(vm.is_voicemail), 1, 'and flags it as voicemail');
+        assert.equal(queue[0].crm_disposition, 'ANSWERED');
+        assert.equal(originated[0].effective_dst, '+201011719380', 'the dialled number of a click-to-call');
+
         const federated = withSupervision.filter(row => row.linkedid === '1800000005.60');
         assert.equal(federated.length, 1, 'a federated supervision session is listed once');
         assert.equal(federated[0].disposition, 'SUPERVISION');

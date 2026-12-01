@@ -426,7 +426,9 @@ test('Federation CDR: union view exposes the shared id and leg marker', () => {
 });
 
 test('Federation CDR: fleet-wide history drops the mirrored leg when the origin leg exists', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    // The history filters live in lib/cdr-history-sql.js; server.js wires them.
+    const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8')
+        + fs.readFileSync(path.join(__dirname, '..', 'lib', 'cdr-history-sql.js'), 'utf8');
     assert.ok(src.includes('dedupFederationLegs'), 'Union source must enable leg dedup');
     assert.ok(src.includes('c.fed_leg = 1'), 'Dedup must target the mirrored leg');
     assert.ok(src.includes('v.global_call_id = c.global_call_id'), 'Dedup must match on the shared call id');
