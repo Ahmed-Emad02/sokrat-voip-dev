@@ -1,0 +1,92 @@
+chan_dongle event tolerance (second review round)
+
+The monitor treats any -1 from at_response() as a fatal session error: it
+tears the session down and teardown sends AT+CHUP, which ends every call on
+the port. Several handlers returned -1 for conditions that are not session
+failures:
+
+- A garbled ^ORIG or ^CONN line (serial noise). Now logged; ^ORIG keeps the
+  dial bound for ^CONN's fallback and both reconcile through CLCC.
+- A +CMTI/+CDSI notification that cannot be queued (index outside the inbox
+  map, allocation failure). The SMS stays in modem storage for the next poll.
+
+Also documents that the CLCC dead-cpvt/zombie pass is unreachable (as
+upstream) and why it must not simply be enabled: it would release an
+outgoing call still in INIT on the CLCC sent right after ATD.
+
+
+--- a/at_response.c
++++ b/at_response.c
+@@ -908,8 +908,14 @@ static int at_response_orig (struct pvt* pvt, const char* str)
+ 
+ 	if (sscanf (str, "^ORIG:%d,%d", &call_index, &call_type) != 2)
+ 	{
+-		ast_log (LOG_ERROR, "[%s] Error parsing ORIG event '%s'\n", PVT_ID(pvt), str);
+-		return -1;
++		/* An unsolicited line garbled on the serial link is not a broken
++		 * session. Returning -1 tore the session down and sent AT+CHUP,
++		 * killing every call on the port. Keep the dial bound for ^CONN's
++		 * fallback and let CLCC reconcile the real call state. */
++		ast_log (LOG_ERROR, "[%s] Error parsing ORIG event '%s'; reconciling with CLCC\n", PVT_ID(pvt), str);
++		pvt->last_dialed_cpvt = cpvt;
++		request_clcc(pvt);
++		return 0;
+ 	}
+ 
+ 	ast_debug (1, "[%s] ORIG Received call_index: %d call_type %d\n", PVT_ID(pvt), call_index, call_type);
+@@ -1085,8 +1091,10 @@ static int at_response_conn (struct pvt* pvt, const char* str)
+ 	 */
+ 	if (sscanf (str, "^CONN:%d,%d", &call_index, &call_type) != 2)
+ 	{
+-		ast_log (LOG_ERROR, "[%s] Error parsing CONN event '%s'\n", PVT_ID(pvt), str);
+-		return -1;
++		/* See ^ORIG: a garbled event must not end every call on the port.
++		 * CLCC (requested above) reconciles the call state. */
++		ast_log (LOG_ERROR, "[%s] Error parsing CONN event '%s'; reconciling with CLCC\n", PVT_ID(pvt), str);
++		return 0;
+ 	}
+ 
+ 	ast_debug (1, "[%s] CONN Received call_index %d call_type %d\n", PVT_ID(pvt), call_index, call_type);
+@@ -1373,6 +1381,14 @@ static int at_response_clcc (struct pvt* pvt, char* str)
+ 				}
+ 			}
+ 			/* or -1 ? */
++			/* NOTE: this is the only exit of the loop, so everything below
++			 * it is unreachable, as it is upstream; an empty call list is
++			 * a bare OK and never reaches this handler either. Do not just
++			 * turn this into `break`: the dead-cpvt pass below would release
++			 * an outgoing call still in INIT the first time a CLCC sent right
++			 * after ATD does not list it yet, and the hold flip would fire
++			 * when no listed call is voice. Calls are released by ^CEND,
++			 * BUSY/NO CARRIER, CHUP completion and dial recovery instead. */
+ 			return 0;
+ 		}
+ 		/* unhold first held call */
+@@ -1563,8 +1579,11 @@ static int at_response_cmti (struct pvt* pvt, const char* str)
+ 
+ 		if (at_enqueue_retrieve_sms(&pvt->sys_chan, index, SUPPRESS_ERROR_DISABLED))
+ 		{
+-			ast_log (LOG_ERROR, "[%s] Error sending CMGR to retrieve SMS message\n", PVT_ID(pvt));
+-			return -1;
++			/* An SMS that cannot be queued (index outside the inbox map,
++			 * allocation failure) stays in modem storage for the next
++			 * poll. Tearing the session down here ended live calls. */
++			ast_log (LOG_ERROR, "[%s] Error sending CMGR to retrieve SMS message %d; left in modem storage\n", PVT_ID(pvt), index);
++			return 0;
+ 		}
+ 	}
+ 	else
+@@ -1604,8 +1623,11 @@ static int at_response_cdsi (struct pvt* pvt, const char* str)
+ 
+ 		if (at_enqueue_retrieve_sms(&pvt->sys_chan, index, SUPPRESS_ERROR_DISABLED))
+ 		{
+-			ast_log (LOG_ERROR, "[%s] Error sending CMGR to retrieve SMS message\n", PVT_ID(pvt));
+-			return -1;
++			/* An SMS that cannot be queued (index outside the inbox map,
++			 * allocation failure) stays in modem storage for the next
++			 * poll. Tearing the session down here ended live calls. */
++			ast_log (LOG_ERROR, "[%s] Error sending CMGR to retrieve SMS message %d; left in modem storage\n", PVT_ID(pvt), index);
++			return 0;
+ 		}
+ 	}
+ 	else

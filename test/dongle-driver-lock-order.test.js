@@ -100,8 +100,45 @@ test('an incoming call whose PBX fails to start is released on the radio', t => 
 test('lock-order patch is mandatory and shipped in the bundle', () => {
   const series = fs.readFileSync(path.join(root, 'asterisk', 'chan_dongle-series'), 'utf8')
     .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-  assert.equal(series[series.length - 1], 'chan_dongle-call-lock-order.patch');
+  assert.ok(series.indexOf('chan_dongle-call-lock-order.patch') > series.indexOf('chan_dongle-forensic-logging.patch'));
   const binary = fs.readFileSync(path.join(root, 'installer-bundle', 'binaries', 'chan_dongle.so'));
   assert.ok(binary.includes(Buffer.from('call already released by the device during hangup')));
   assert.ok(binary.includes(Buffer.from('Unowned incoming call idx')));
+});
+
+test('a garbled call event or unqueueable SMS notification never tears the session down', t => {
+  const read = patchedSource(t);
+  if (!read) return t.skip('set DONGLE_SOURCE_REPO to a local chan_dongle checkout');
+  const source = read('at_response.c');
+  for (const name of ['at_response_orig', 'at_response_conn']) {
+    const fn = body(source, name);
+    const parse = fn.slice(fn.indexOf('sscanf'));
+    const failure = parse.slice(0, parse.indexOf('}') + 1);
+    assert.doesNotMatch(failure, /return\s+-1/, `${name} parse failure must not end the session`);
+    assert.match(failure, /return\s+0/);
+  }
+  assert.match(body(source, 'at_response_orig').slice(body(source, 'at_response_orig').indexOf('sscanf')), /request_clcc\s*\(\s*pvt\s*\)/);
+  for (const name of ['at_response_cmti', 'at_response_cdsi']) {
+    const fn = body(source, name);
+    const failure = fn.slice(fn.indexOf('at_enqueue_retrieve_sms'));
+    assert.doesNotMatch(failure.slice(0, failure.indexOf('}') + 1), /return\s+-1/, `${name} must leave the SMS in storage`);
+  }
+});
+
+test('the unreachable CLCC dead-call pass stays unreachable', t => {
+  const read = patchedSource(t);
+  if (!read) return t.skip('set DONGLE_SOURCE_REPO to a local chan_dongle checkout');
+  const fn = body(read('at_response.c'), 'at_response_clcc');
+  const beforePass = fn.slice(0, fn.indexOf('if(all == held)'));
+  assert.match(beforePass, /return\s+0\s*;\s*\}\s*$/,
+    'the CLCC loop must keep exiting with return: the dead-cpvt pass would release INIT dials on the post-ATD CLCC');
+});
+
+test('event tolerance patch is mandatory and shipped in the bundle', () => {
+  const series = fs.readFileSync(path.join(root, 'asterisk', 'chan_dongle-series'), 'utf8')
+    .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  assert.equal(series[series.length - 1], 'chan_dongle-event-tolerance.patch');
+  const binary = fs.readFileSync(path.join(root, 'installer-bundle', 'binaries', 'chan_dongle.so'));
+  assert.ok(binary.includes(Buffer.from('reconciling with CLCC')));
+  assert.ok(binary.includes(Buffer.from('left in modem storage')));
 });

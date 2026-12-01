@@ -103,6 +103,21 @@ boundary is unchanged.
 - An incoming call whose dialplan cannot start is released on the radio when it
   is the only call; otherwise the network releases it.
 
+## Event tolerance (`chan_dongle-event-tolerance.patch`)
+
+- A response handler returning -1 ends the session, and teardown's `AT+CHUP`
+  ends every call on the port. A garbled `^ORIG`/`^CONN` line or an SMS
+  notification that cannot be queued is not a session failure: it is logged,
+  calls are reconciled through CLCC, and the SMS stays in modem storage.
+- The CLCC dead-call pass is unreachable, as upstream (the parse loop exits by
+  `return`; an empty list is a bare `OK`). It must not simply be enabled: it
+  would release an outgoing call still in INIT on the CLCC sent right after
+  `ATD`. Production logs (350 `^CEND`, all matched to a release) show no stale
+  calls needing it.
+- `channel_fixup` still blocks on the device lock: masquerade holds both
+  channel locks and cannot back off. Transfers/pickups of dongle channels are
+  the remaining lock-order exposure.
+
 ## Verification and activation
 
 Use the actual pinned source, complete `asterisk/chan_dongle-series`, shared build
