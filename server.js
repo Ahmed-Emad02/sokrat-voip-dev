@@ -12646,6 +12646,7 @@ app.post('/api/gsm-dongles/save-number', async (req, res) => {
 
         let imei = '';
         let foundImsi = dImsi;
+        let liveDongleId = '';
         try {
             const devicesOutput = await execFileAsync(ASTERISK_BIN, ['-rx', 'dongle show devices']);
             if (devicesOutput) {
@@ -12654,6 +12655,7 @@ app.post('/api/gsm-dongles/save-number', async (req, res) => {
                 if (dev) {
                     imei = normalizeDongleIdentity(dev.IMEI);
                     foundImsi = normalizeDongleIdentity(dev.IMSI) || foundImsi;
+                    liveDongleId = normalizeDongleMappingKey(dev.ID) || '';
                 }
             }
         } catch (_) {}
@@ -12678,14 +12680,18 @@ app.post('/api/gsm-dongles/save-number', async (req, res) => {
             await detectDonglesAndSetTrunkCID();
         } catch (_) {}
 
-        // Exact command sequence with verbatim raw number and 3s sleep between commands
-        const targetDongle = dId || 'dongle0';
-        const cmdSteps = [
+        // Write the number into the SIM's own-number phonebook, then restart
+        // only that dongle so chan_dongle re-reads it (AT+CNUM) at init.
+        // `restart gracefully` waits until the line is idle. This used to
+        // unload and reload chan_dongle, taking every dongle offline (or
+        // failing outright during calls), and fell back to dongle0 when only
+        // an IMSI was given, writing the number onto the wrong SIM.
+        const targetDongle = dId || liveDongleId;
+        const cmdSteps = targetDongle ? [
             `dongle cmd ${targetDongle} AT+CPBS=\\"ON\\"`,
             `dongle cmd ${targetDongle} AT+CPBW=1,\\"${rawNum}\\",145`,
-            `module unload chan_dongle.so`,
-            `module load chan_dongle.so`
-        ];
+            `dongle restart gracefully ${targetDongle}`
+        ] : [];
 
         const results = [];
         let allSuccess = true;
