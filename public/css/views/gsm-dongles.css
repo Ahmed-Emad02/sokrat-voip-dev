@@ -1367,6 +1367,11 @@
         .light-theme .text-white {
             color: #000000 !important;
         }
+        /* Outgoing SMS bubbles are always white-on-red, including light theme. */
+        .light-theme .sms-bubble-out,
+        .light-theme .sms-bubble-out .sms-message-text {
+            color: #ffffff !important;
+        }
         .light-theme [class*="border-[#27272a]"] {
             border-color: #cbd5e1 !important;
         }
