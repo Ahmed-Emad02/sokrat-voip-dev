@@ -51,7 +51,13 @@ const ROWS = [
     { src: '151', dst: '103', channel: 'SIP/151-0000000d', dstchannel: 'SIP/103-0000000e', duration: 121, billsec: 118, disposition: 'ANSWERED', uniqueid: '1800000003.40', linkedid: '1800000003.40', sequence: 30 },
     { src: 'supervisor', dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'PJSIP/sv62acb5a7-00000034', lastapp: 'ChanSpy', duration: 6, billsec: 6, disposition: 'ANSWERED', uniqueid: '1800000003.41', linkedid: '1800000003.41', sequence: 31 },
 
+    // 4b. A supervisor on a federated peer monitoring a call here: both
+    //     halves of the inbound leg carry the SOKRATSUP<key> one-time exten.
+    { dst: 'SOKRATSUP07d4d89e9d021330fc400083a26ed95b', dcontext: 'from-federation-site30', channel: 'Local/SOKRATSUP07d4d89e9d021330fc400083a26ed95b@from-federation-site30-000001dd', lastapp: 'Wait', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000005.60', linkedid: '1800000005.60', sequence: 35 },
+    { dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'Local/SOKRATSUP07d4d89e9d021330fc400083a26ed95b@from-federation-site30-000001dd', lastapp: 'ChanSpy', lastdata: 'Local/agent@sokrat-e2e-000001dc;2,quESv(2)', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000005.61', linkedid: '1800000005.60', sequence: 36 },
+
     // 5. Harness traffic stays out.
+    { src: '101', dst: '101', dcontext: 'vm-test', channel: 'Local/101@vm-test-00000001;1', lastapp: 'Wait', duration: 3, billsec: 3, disposition: 'ANSWERED', uniqueid: '1800000004.51', linkedid: '1800000004.51', sequence: 41 },
     { src: '5555', dst: '5555', dcontext: 'mock-autodialer-lead', channel: 'Local/5555@mock-autodialer-lead-00000001;2', lastapp: 'Wait', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000004.50', linkedid: '1800000004.50', sequence: 40 }
 ];
 
@@ -120,11 +126,16 @@ test('call history shows one accurate row per call for queues, originates, voice
         assert.equal((byCall.get('1800000003.40') || []).length, 1, 'the supervised call itself stays');
         assert.equal(byCall.has('1800000003.41'), false, 'supervision is hidden without the permission');
         assert.equal(byCall.has('1800000004.50'), false, 'mock harness contexts are hidden');
+        assert.equal(byCall.has('1800000004.51'), false, 'test harness contexts are hidden');
+        assert.equal(byCall.has('1800000005.60'), false, 'a federated supervision session is not a call');
 
         const withSupervision = await history(conn, { includeSupervision: true });
         const session = withSupervision.filter(row => row.linkedid === '1800000003.41');
         assert.equal(session.length, 1, 'supervision is listed for permitted viewers');
         assert.equal(session[0].disposition, 'SUPERVISION');
+        const federated = withSupervision.filter(row => row.linkedid === '1800000005.60');
+        assert.equal(federated.length, 1, 'a federated supervision session is listed once');
+        assert.equal(federated[0].disposition, 'SUPERVISION');
     });
     if (result.skipped) t.skip(result.skipped);
 });

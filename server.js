@@ -437,10 +437,12 @@ const CDR_CAUSE_SQL = "SUBSTRING_INDEX(c.userfield, '|', -1)";
 // legacy feature-code spy (222/223/224 + ext, configurable) runs ChanSpy, the
 // legacy hijack (225 + ext) ends in the hijack AGI's Bridge() with no dial
 // target, and an agent leg handed to the supervisor dials a pooled
-// `sv<8 hex>` endpoint (lib/supervisor-lines.js). They get their own
+// `sv<8 hex>` endpoint (lib/supervisor-lines.js). A supervisor on another
+// PBX reaches this one over the federation trunk dialling SOKRATSUP<key>;
+// every leg of that session carries the key as its dst. They get their own
 // SUPERVISION state and are hidden unless the viewer holds the
 // `cdr-supervision-view` permission.
-const CDR_SUPERVISION_SQL = `(c.dcontext LIKE 'from-sokrat-supervise%' OR c.lastapp IN ('ChanSpy', 'ExtenSpy') OR (c.lastapp = 'Bridge' AND c.dstchannel = '') OR c.dstchannel REGEXP '^PJSIP/sv[0-9a-f]{8}-')`;
+const CDR_SUPERVISION_SQL = `(c.dcontext LIKE 'from-sokrat-supervise%' OR c.dst LIKE 'SOKRATSUP%' OR c.lastapp IN ('ChanSpy', 'ExtenSpy') OR (c.lastapp = 'Bridge' AND c.dstchannel = '') OR c.dstchannel REGEXP '^PJSIP/sv[0-9a-f]{8}-')`;
 // A call that ended in a voicemail box (the VoiceMail app answered it).
 const CDR_VOICEMAIL_SQL = "(c.lastapp = 'VoiceMail' AND c.billsec > 0)";
 const CDR_DISPOSITION_SQL = `
@@ -527,11 +529,18 @@ function buildDurationFilterSql(value, column = 'c.billsec') {
 //  - supervision sessions are hidden unless `includeSupervision` is set.
 const CDR_HISTORY_EXCLUDED_DST = "('ussd','sms','report','s','*87','*88','*89','hangup')";
 
+// Development and diagnostics harness contexts (vm-test, ptest-a, wtest-caller,
+// sokrat-e2e, sokrat-bridgeadd-proof, dongle-audio-test, …). Their calls are
+// often Local-only originates, which Call History would otherwise list as
+// PBX-originated calls.
+const CDR_HARNESS_CONTEXT_RE = '(^|[-_])[a-z]*test[0-9]*([-_]|$)|e2e|-proof$|^sokrat-deep-';
+
 function cdrHygieneSql(alias) {
     return `${alias}.dst NOT IN ${CDR_HISTORY_EXCLUDED_DST}
           AND ${alias}.dcontext NOT LIKE 'test-%'
           AND ${alias}.dcontext NOT LIKE '%benchmark%'
           AND ${alias}.dcontext NOT LIKE 'mock-%'
+          AND COALESCE(${alias}.dcontext, '') NOT REGEXP '${CDR_HARNESS_CONTEXT_RE}'
           AND ${alias}.dcontext <> 'play_audio'`;
 }
 
@@ -542,7 +551,9 @@ function cdrSegmentKeys(alias) {
     // every comparison unknown.
     const col = (name, fallback) => `COALESCE(${alias}.${name}, ${fallback})`;
     return [
-        `(${col('disposition', "''")} = 'ANSWERED' AND ${col('billsec', 0)} > 0 AND (${col('dstchannel', "''")} <> '' OR ${col('lastapp', "''")} = 'VoiceMail'))`,
+        // Peers sync the already-resolved state, so a remote voicemail or
+        // supervision segment arrives as VOICEMAIL / SUPERVISION, not ANSWERED.
+        `(${col('disposition', "''")} IN ('ANSWERED', 'VOICEMAIL', 'SUPERVISION') AND ${col('billsec', 0)} > 0 AND (${col('dstchannel', "''")} <> '' OR ${col('lastapp', "''")} = 'VoiceMail'))`,
         `(${col('dstchannel', "''")} <> '')`,
         col('duration', 0),
         col('sequence', 0)
