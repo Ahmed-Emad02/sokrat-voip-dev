@@ -38,14 +38,27 @@ module.exports = function createExtensionContactsRouter(pool, options = {}) {
 
     router.use(requireExtensionSignature(pool));
 
+    const contactFields = options.contactFields || null;
+
+    /** Custom values and their labels, so the app can render them on a call. */
+    async function withCustomFields(contacts) {
+        if (!contactFields) return { contacts, field_definitions: [] };
+        const [withFields, definitions] = await Promise.all([
+            contactFields.attachFields(contacts),
+            contactFields.listAppDefinitions()
+        ]);
+        return { contacts: withFields, field_definitions: definitions };
+    }
+
     router.get('/contacts', async (req, res) => {
         try {
             const contacts = await contactsStore.listContacts({
                 search: req.query.search || req.query.q || '',
                 limit: req.query.limit || req.query.per_page || 2000
             });
+            const enriched = await withCustomFields(contacts);
             res.set('Cache-Control', 'no-store');
-            return res.json({ success: true, contacts, generated_at: new Date().toISOString() });
+            return res.json({ success: true, ...enriched, generated_at: new Date().toISOString() });
         } catch (err) {
             return sendContactError(res, err, 'Failed to retrieve contacts');
         }
@@ -53,7 +66,11 @@ module.exports = function createExtensionContactsRouter(pool, options = {}) {
 
     router.post('/contacts', async (req, res) => {
         try {
-            const contact = await contactsStore.createContact(req.body || {});
+            const body = req.body || {};
+            const contact = await contactsStore.createContact(body);
+            if (contactFields && contact && contact.id && body.fields && typeof body.fields === 'object') {
+                await contactFields.setContactValues(contact.id, body.fields);
+            }
             return res.status(201).json({ success: true, contact });
         } catch (err) {
             return sendContactError(res, err, 'Failed to create the contact');
@@ -62,6 +79,10 @@ module.exports = function createExtensionContactsRouter(pool, options = {}) {
 
     router.put('/contacts/:id', async (req, res) => {
         try {
+            const body = req.body || {};
+            if (contactFields && req.params.id && body.fields && typeof body.fields === 'object') {
+                await contactFields.setContactValues(req.params.id, body.fields);
+            }
             const contact = await contactsStore.updateContact(req.params.id, req.body || {});
             return res.json({ success: true, contact });
         } catch (err) {

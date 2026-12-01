@@ -52,6 +52,7 @@ const createCrmRouter = require('./routes/crm-integration');
 const { createDongleSlotsRouter } = require('./routes/dongle-slots');
 const dongleGroupsConfig = require('./lib/dongle-groups');
 const createExtensionContactsRouter = require('./routes/extension-contacts');
+const { ContactFieldService } = require('./lib/contact-fields');
 const { requireExtensionSignature } = require('./lib/extension-auth');
 const { parseCallStateLines, getEndpointExtensionFromChannel, readEndpointCallSnapshot } = require('./lib/call-state');
 const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle } = require('./lib/call-deflect');
@@ -3442,8 +3443,12 @@ app.get('/api/extension/v1/call-state', requireExtensionSignature(pool), async (
     }
 });
 
+const contactFieldService = new ContactFieldService({ db: asteriskPool });
+void contactFieldService.ensureSchema().catch((error) => console.error('[contact-fields] schema:', error.message));
+
 app.use('/api/extension/v1', createExtensionContactsRouter(pool, {
-    finalizeDialerAttempt: (attemptUuid, status, cause) => finalizeAttempt(attemptUuid, status, cause)
+    finalizeDialerAttempt: (attemptUuid, status, cause) => finalizeAttempt(attemptUuid, status, cause),
+    contactFields: contactFieldService
 }));
 
 // Internal extension-to-extension chat (HMAC, server-side transcript).
@@ -17272,8 +17277,20 @@ app.get('/contacts', requireAuth, async (req, res) => {
         const currentLang = res.locals.currentLang || 'en';
         const perms = req.session.userPermissions || [];
         const isSuper = isSuperAdmin(req);
+        // Custom fields: values for every contact, labels for the columns, and
+        // the configuration panel for the root user only.
+        let contactsWithFields = contacts;
+        let fieldDefs = [];
+        try {
+            contactsWithFields = await contactFieldService.attachFields(contacts);
+            fieldDefs = await contactFieldService.listDefinitions();
+        } catch (fieldErr) {
+            console.error('[contact-fields] attach:', fieldErr.message);
+        }
         res.render('contacts', {
-            contacts,
+            contacts: contactsWithFields,
+            contactFieldDefs: fieldDefs,
+            isRootUser: hasRootAccess(req),
             currentPage: '/contacts',
             currentLang,
             isSuperAdmin: isSuper,
@@ -17358,19 +17375,60 @@ app.get('/api/contacts', requireAuth, requireTabPermission('contacts'), async (r
         const contacts = [...localContacts, ...remoteContacts].sort((a, b) =>
             `${a.name} ${a.last_name}`.localeCompare(`${b.name} ${b.last_name}`, undefined, { sensitivity: 'base' })
         );
-        res.json({ success: true, contacts });
+        const withFields = await contactFieldService.attachFields(contacts);
+        res.json({ success: true, contacts: withFields, field_definitions: await contactFieldService.listDefinitions() });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
+// --- CONTACT FIELD CONFIGURATION (root only) ---
+// The root user decides which extra fields exist, their labels and order, and
+// whether each is a dashboard column and/or appears in the desktop app on an
+// incoming call. Everyone else only sees the resulting columns.
+function requireRootUser(req, res, next) {
+    if (!hasRootAccess(req)) {
+        return res.status(403).json({ success: false, error: 'Only the root user can change contact fields.' });
+    }
+    return next();
+}
+
+app.get('/api/contacts/field-definitions', requireAuth, async (req, res) => {
+    try {
+        res.json({ success: true, fields: await contactFieldService.listDefinitions() });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.post('/api/contacts/field-definitions', requireAuth, requireRootUser, async (req, res) => {
+    try {
+        const field = await contactFieldService.saveDefinition(req.body || {});
+        res.json({ success: true, field, fields: await contactFieldService.listDefinitions() });
+    } catch (err) {
+        res.status(err.statusCode || 400).json({ success: false, error: err.message, code: err.code || 'contact_field_error' });
+    }
+});
+
+app.delete('/api/contacts/field-definitions/:key', requireAuth, requireRootUser, async (req, res) => {
+    try {
+        await contactFieldService.deleteDefinition(req.params.key);
+        res.json({ success: true, fields: await contactFieldService.listDefinitions() });
+    } catch (err) {
+        res.status(err.statusCode || 400).json({ success: false, error: err.message });
+    }
+});
+
 app.post('/api/contacts/add', requireAuth, async (req, res) => {
     const perms = req.session.userPermissions || [];
     if (!isSuperAdmin(req) && !perms.includes('contacts-create') && !perms.includes('contacts')) {
         return res.status(403).json({ success: false, error: 'Unauthorized: Missing contacts-create permission' });
     }
     try {
-        const { firstName, lastName, phone } = req.body;
+        const { firstName, lastName, phone, fields } = req.body;
         const contact = await createContact({ firstName, lastName, phone });
+        if (contact && contact.id && fields && typeof fields === 'object') {
+            await contactFieldService.setContactValues(contact.id, fields);
+        }
         res.json({ success: true, message: 'Contact saved successfully.', contact });
     } catch (err) {
         const statusCode = err.statusCode || 400;
@@ -17384,8 +17442,11 @@ app.post('/api/contacts/edit', requireAuth, async (req, res) => {
         return res.status(403).json({ success: false, error: 'Unauthorized: Missing contacts-edit permission' });
     }
     try {
-        const { id, firstName, lastName, phone } = req.body;
+        const { id, firstName, lastName, phone, fields } = req.body;
         const contact = await updateContact(id, { firstName, lastName, phone });
+        if (id && fields && typeof fields === 'object') {
+            await contactFieldService.setContactValues(id, fields);
+        }
         res.json({ success: true, message: 'Contact updated successfully.', contact });
     } catch (err) {
         const statusCode = err.statusCode || 400;

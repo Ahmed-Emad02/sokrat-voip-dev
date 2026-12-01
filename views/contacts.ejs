@@ -43,7 +43,13 @@ const canImportContacts = typeof canImport !== 'undefined' ? canImport : (isSupe
 const canExportContacts = typeof canExport !== 'undefined' ? canExport : (isSuperAdmin || contactPerms.includes('contacts'));
 const showSelection = canDeleteContact || canExportContacts;
 const showActions = canEditContact || canDeleteContact;
-const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
+// Root-only custom fields: labels/order/visibility are configured by the root
+// user; every user sees the resulting columns.
+const allFieldDefs = (typeof contactFieldDefs !== 'undefined' && Array.isArray(contactFieldDefs)) ? contactFieldDefs : [];
+const columnFieldDefs = allFieldDefs.filter(def => def.show_column);
+const fieldLabel = (def) => (isRtl ? (def.label_ar || def.label_en) : (def.label_en || def.label_ar)) || def.key;
+const rootCanConfigureFields = typeof isRootUser !== 'undefined' ? Boolean(isRootUser) : isSuperAdmin;
+const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
 %>
 <!DOCTYPE html>
 <html lang="<%= currentLang %>" dir="<%= isRtl ? 'rtl' : 'ltr' %>">
@@ -98,6 +104,13 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                 <% } %>
                 <% if (isSuperAdmin || canImportContacts || canCreateContact) { %>
                 <div class="flex items-center gap-3 h-10 shrink-0">
+                    <% if (rootCanConfigureFields) { %>
+                    <button onclick="openFieldConfigModal()" class="icon-tool-btn" title="<%= isRtl ? 'أعمدة وحقول جهات الاتصال' : 'Contact columns & fields' %>" aria-label="<%= isRtl ? 'أعمدة وحقول جهات الاتصال' : 'Contact columns & fields' %>">
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+                        </svg>
+                    </button>
+                    <% } %>
                     <% if (isSuperAdmin) { %>
                     <button onclick="openBlacklistModal()" class="icon-tool-btn" title="<%= isRtl ? 'القائمة السوداء (الحظر الوارد)' : 'Inbound Blacklist' %>" aria-label="<%= isRtl ? 'القائمة السوداء (الحظر الوارد)' : 'Inbound Blacklist' %>">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -160,6 +173,9 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                             <th class="px-4 py-[14px] tracking-wider text-start"><%= t.nameCol %></th>
                             <th class="px-4 py-[14px] tracking-wider text-start"><%= t.lastNameCol %></th>
                             <th class="px-4 py-[14px] tracking-wider text-start"><%= t.phoneCol %></th>
+                            <% columnFieldDefs.forEach(def => { %>
+                            <th class="px-4 py-[14px] tracking-wider text-start" data-field-column="<%= def.key %>"><%= fieldLabel(def) %></th>
+                            <% }); %>
                             <% if (showActions) { %>
                             <th class="px-4 py-[14px] tracking-wider text-end w-40"><%= t.actionsCol %></th>
                             <% } %>
@@ -170,7 +186,7 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                             <tr id="noContactsRow"><td colspan="<%= tableColSpan %>" class="p-8 text-center text-zinc-500 font-mono"><%= t.noData %></td></tr>
                         <% } else { %>
                             <% contacts.forEach(contact => { %>
-                                <tr class="contact-row hover:bg-zinc-900/60 transition" data-contact-id="<%= contact.id %>" data-remote="<%= contact.is_remote ? '1' : '0' %>" data-name="<%= String(contact.name || '').toLowerCase() %>" data-lastname="<%= String(contact.last_name || '').toLowerCase() %>" data-phone="<%= contact.telefono || '' %>">
+                                <tr class="contact-row hover:bg-zinc-900/60 transition" data-contact-id="<%= contact.id %>" data-remote="<%= contact.is_remote ? '1' : '0' %>" data-name="<%= String(contact.name || '').toLowerCase() %>" data-lastname="<%= String(contact.last_name || '').toLowerCase() %>" data-phone="<%= contact.telefono || '' %>" data-fields="<%= JSON.stringify(contact.fields || {}) %>">
                                     <% if (showSelection) { %>
                                     <td class="p-4 text-center select-none">
                                         <% if (contact.is_remote) { %>
@@ -190,6 +206,9 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                                     </td>
                                     <td class="p-4 text-zinc-300 font-lastname"><%= contact.last_name || '' %></td>
                                     <td class="p-4 text-zinc-400 font-mono font-phone"><%= contact.telefono || '' %></td>
+                                    <% columnFieldDefs.forEach(def => { %>
+                                    <td class="p-4 text-zinc-300" data-field-column="<%= def.key %>"><%= (contact.fields && contact.fields[def.key]) || '' %></td>
+                                    <% }); %>
                                     <% if (showActions) { %>
                                     <td class="p-4 text-end select-none">
                                         <% if (contact.is_remote) { %>
@@ -251,6 +270,12 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                         <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="editContactPhone"><%= isRtl ? 'رقم الهاتف' : 'Phone Number' %></label>
                         <input type="text" id="editContactPhone" required class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
                     </div>
+                    <% allFieldDefs.forEach(def => { %>
+                    <div>
+                        <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="editField-<%= def.key %>"><%= fieldLabel(def) %></label>
+                        <input type="text" id="editField-<%= def.key %>" data-field-input="<%= def.key %>" class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                    </div>
+                    <% }); %>
                 </div>
                 <button type="submit" class="btn-primary w-full py-2.5 text-xs uppercase tracking-wider mt-6">
                     <%= t.saveChanges %>
@@ -286,12 +311,54 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                         <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="contactPhone"><%= isRtl ? 'رقم الهاتف' : 'Phone Number' %></label>
                         <input type="text" id="contactPhone" required placeholder="e.g. 010..." class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
                     </div>
+                    <% allFieldDefs.forEach(def => { %>
+                    <div>
+                        <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="addField-<%= def.key %>"><%= fieldLabel(def) %></label>
+                        <input type="text" id="addField-<%= def.key %>" data-field-input="<%= def.key %>" class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                    </div>
+                    <% }); %>
                 </div>
                 <button type="submit" class="btn-primary w-full py-2.5 text-xs uppercase tracking-wider mt-6">
                     <%= isRtl ? 'حفظ جهة الاتصال' : 'Save Contact' %>
                 </button>
             </form>
             <p id="addContactModalMsg" class="text-xs text-center mt-3.5 hidden"></p>
+        </div>
+    </div>
+
+    <!-- Contact Columns & Fields (root user) -->
+    <div id="fieldConfigModal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300">
+        <div id="fieldConfigModalContainer" class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-2xl w-full max-w-2xl p-6 scale-95 transition-all duration-300 transform max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider"><%= isRtl ? 'أعمدة وحقول جهات الاتصال' : 'Contact columns & fields' %></h3>
+                    <p class="text-[11px] text-[var(--text-muted)] mt-1"><%= isRtl ? 'خصص الأعمدة وأضف حقولاً تظهر في التطبيق عند وصول مكالمة. للمستخدم الجذري فقط.' : 'Configure columns and add fields that appear in the desktop app on an incoming call. Root user only.' %></p>
+                </div>
+                <button onclick="closeFieldConfigModal()" class="text-zinc-500 hover:text-white transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+
+            <div id="fieldConfigList" class="space-y-2"></div>
+
+            <div class="mt-5 pt-4 border-t border-[var(--border-primary)]">
+                <p class="text-[10px] font-black uppercase text-zinc-400 mb-2 tracking-wider"><%= isRtl ? 'إضافة حقل' : 'Add a field' %></p>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <input type="text" id="newFieldKey" placeholder="<%= isRtl ? 'المفتاح (english)' : 'key (english)' %>" class="bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                    <input type="text" id="newFieldLabelEn" placeholder="<%= isRtl ? 'الاسم بالإنجليزية' : 'Label (EN)' %>" class="bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                    <input type="text" id="newFieldLabelAr" placeholder="<%= isRtl ? 'الاسم بالعربية' : 'Label (AR)' %>" class="bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                    <button type="button" onclick="saveContactField({})" class="btn-primary py-2 text-[11px] font-bold uppercase rounded-lg cursor-pointer"><%= isRtl ? 'إضافة' : 'Add' %></button>
+                </div>
+                <label class="inline-flex items-center gap-2 mt-2 text-[11px] text-[var(--text-secondary)] cursor-pointer">
+                    <input type="checkbox" id="newFieldShowColumn" checked class="h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer">
+                    <%= isRtl ? 'عمود في الجدول' : 'Show as a column' %>
+                </label>
+                <label class="inline-flex items-center gap-2 mt-2 ms-4 text-[11px] text-[var(--text-secondary)] cursor-pointer">
+                    <input type="checkbox" id="newFieldShowInApp" checked class="h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer">
+                    <%= isRtl ? 'يظهر في التطبيق عند المكالمة' : 'Show in the desktop app on a call' %>
+                </label>
+            </div>
+            <p id="fieldConfigMsg" class="text-xs text-center mt-3 hidden"></p>
         </div>
     </div>
 
@@ -709,7 +776,7 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                 const resp = await fetch('/api/contacts/add', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ firstName, lastName, phone })
+                    body: JSON.stringify({ firstName, lastName, phone, fields: collectContactFields('manualContactForm') })
                 });
                 const data = await resp.json();
                 if (data.success) {
@@ -728,11 +795,152 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
             }
         }
 
+        function collectContactFields(formId) {
+            const fields = {};
+            document.querySelectorAll('#' + formId + ' [data-field-input]').forEach(input => {
+                fields[input.getAttribute('data-field-input')] = input.value.trim();
+            });
+            return fields;
+        }
+
+        const CONTACT_FIELD_DEFS = <%- JSON.stringify(allFieldDefs) %>;
+        const CONTACT_FIELD_RTL = <%= isRtl ? 'true' : 'false' %>;
+
+        function contactFieldLabel(def) {
+            return (CONTACT_FIELD_RTL ? (def.label_ar || def.label_en) : (def.label_en || def.label_ar)) || def.key;
+        }
+
+        function fieldConfigMessage(text, ok) {
+            const el = document.getElementById('fieldConfigMsg');
+            if (!el) return;
+            el.classList.remove('hidden', 'text-green-400', 'text-red-400');
+            el.classList.add(ok ? 'text-green-400' : 'text-red-400');
+            el.textContent = text;
+        }
+
+        function renderFieldConfig() {
+            const list = document.getElementById('fieldConfigList');
+            if (!list) return;
+            list.innerHTML = '';
+            if (!CONTACT_FIELD_DEFS.length) {
+                list.innerHTML = '<p class="text-xs text-[var(--text-muted)]">' + (CONTACT_FIELD_RTL ? 'لا توجد حقول مخصصة بعد.' : 'No custom fields yet.') + '</p>';
+                return;
+            }
+            CONTACT_FIELD_DEFS.forEach((def, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex flex-wrap items-center gap-2 bg-[#09090b] border border-[#27272a] rounded-lg p-2';
+                row.innerHTML =
+                    '<input type="text" value="" data-role="label-en" class="bg-transparent border border-[#27272a] rounded px-2 py-1 text-xs text-white w-36">' +
+                    '<input type="text" value="" data-role="label-ar" class="bg-transparent border border-[#27272a] rounded px-2 py-1 text-xs text-white w-36">' +
+                    '<span class="text-[10px] font-mono text-[var(--text-muted)]" data-role="key"></span>' +
+                    '<label class="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer"><input type="checkbox" data-role="column" class="h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer">' + (CONTACT_FIELD_RTL ? 'عمود' : 'Column') + '</label>' +
+                    '<label class="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer"><input type="checkbox" data-role="app" class="h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer">' + (CONTACT_FIELD_RTL ? 'التطبيق' : 'App') + '</label>' +
+                    '<div class="ms-auto flex items-center gap-1">' +
+                    '<button type="button" data-role="up" class="px-2 py-1 text-[11px] rounded border border-[#27272a] text-[var(--text-secondary)] hover:text-white cursor-pointer">↑</button>' +
+                    '<button type="button" data-role="down" class="px-2 py-1 text-[11px] rounded border border-[#27272a] text-[var(--text-secondary)] hover:text-white cursor-pointer">↓</button>' +
+                    '<button type="button" data-role="save" class="px-2 py-1 text-[11px] font-bold rounded bg-[var(--accent-color)] text-white cursor-pointer">' + (CONTACT_FIELD_RTL ? 'حفظ' : 'Save') + '</button>' +
+                    '<button type="button" data-role="delete" class="px-2 py-1 text-[11px] font-bold rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 cursor-pointer">' + (CONTACT_FIELD_RTL ? 'حذف' : 'Delete') + '</button>' +
+                    '</div>';
+                row.querySelector('[data-role="label-en"]').value = def.label_en || '';
+                row.querySelector('[data-role="label-ar"]').value = def.label_ar || '';
+                row.querySelector('[data-role="key"]').textContent = def.key;
+                row.querySelector('[data-role="column"]').checked = Boolean(def.show_column);
+                row.querySelector('[data-role="app"]').checked = Boolean(def.show_in_app);
+                row.querySelector('[data-role="save"]').addEventListener('click', () => saveContactField({
+                    key: def.key,
+                    label_en: row.querySelector('[data-role="label-en"]').value,
+                    label_ar: row.querySelector('[data-role="label-ar"]').value,
+                    show_column: row.querySelector('[data-role="column"]').checked,
+                    show_in_app: row.querySelector('[data-role="app"]').checked,
+                    sort_order: def.sort_order
+                }));
+                row.querySelector('[data-role="delete"]').addEventListener('click', () => deleteContactField(def));
+                const move = async (delta) => {
+                    const target = CONTACT_FIELD_DEFS[index + delta];
+                    if (!target) return;
+                    await saveContactField({ key: def.key, label_en: def.label_en, label_ar: def.label_ar, show_column: def.show_column, show_in_app: def.show_in_app, sort_order: target.sort_order }, true);
+                    await saveContactField({ key: target.key, label_en: target.label_en, label_ar: target.label_ar, show_column: target.show_column, show_in_app: target.show_in_app, sort_order: def.sort_order }, true);
+                    window.location.reload();
+                };
+                row.querySelector('[data-role="up"]').addEventListener('click', () => move(-1));
+                row.querySelector('[data-role="down"]').addEventListener('click', () => move(1));
+                list.appendChild(row);
+            });
+        }
+
+        async function saveContactField(payload, silent) {
+            const body = { ...payload };
+            if (!body.key && document.getElementById('newFieldKey')) {
+                body.key = document.getElementById('newFieldKey').value.trim().toLowerCase();
+                body.label_en = document.getElementById('newFieldLabelEn').value.trim() || body.key;
+                body.label_ar = document.getElementById('newFieldLabelAr').value.trim() || body.label_en;
+                body.show_column = document.getElementById('newFieldShowColumn').checked;
+                body.show_in_app = document.getElementById('newFieldShowInApp').checked;
+            }
+            if (!body.key) { fieldConfigMessage(CONTACT_FIELD_RTL ? 'المفتاح مطلوب.' : 'A key is required.', false); return; }
+            try {
+                const res = await fetch('/api/contacts/field-definitions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!data.success) { fieldConfigMessage(data.error || 'Failed', false); return; }
+                if (silent) return;
+                fieldConfigMessage(CONTACT_FIELD_RTL ? 'تم الحفظ.' : 'Saved.', true);
+                window.location.reload();
+            } catch (err) {
+                fieldConfigMessage(err.message, false);
+            }
+        }
+
+        async function deleteContactField(def) {
+            const ok = confirm(CONTACT_FIELD_RTL
+                ? 'حذف الحقل "' + contactFieldLabel(def) + '" وكل قيمه؟'
+                : 'Delete the field "' + contactFieldLabel(def) + '" and all of its values?');
+            if (!ok) return;
+            try {
+                const res = await fetch('/api/contacts/field-definitions/' + encodeURIComponent(def.key), { method: 'DELETE' });
+                const data = await res.json();
+                if (!data.success) { fieldConfigMessage(data.error || 'Failed', false); return; }
+                window.location.reload();
+            } catch (err) {
+                fieldConfigMessage(err.message, false);
+            }
+        }
+
+        function openFieldConfigModal() {
+            renderFieldConfig();
+            const modal = document.getElementById('fieldConfigModal');
+            const container = document.getElementById('fieldConfigModalContainer');
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.classList.add('opacity-100', 'pointer-events-auto');
+            container.classList.remove('scale-95');
+            container.classList.add('scale-100');
+        }
+
+        function closeFieldConfigModal() {
+            const modal = document.getElementById('fieldConfigModal');
+            const container = document.getElementById('fieldConfigModalContainer');
+            modal.classList.remove('opacity-100', 'pointer-events-auto');
+            modal.classList.add('opacity-0', 'pointer-events-none');
+            container.classList.remove('scale-100');
+            container.classList.add('scale-95');
+        }
+
         function openEditContactModal(id, name, lastName, phone) {
             document.getElementById('editContactId').value = id;
             document.getElementById('editContactFirstName').value = name;
             document.getElementById('editContactLastName').value = lastName;
             document.getElementById('editContactPhone').value = phone;
+
+            // Custom fields come from the row, so the dialog never needs another request.
+            const row = document.querySelector('tr[data-contact-id="' + String(id).replace(/"/g, '') + '"]');
+            let saved = {};
+            try { saved = JSON.parse(row?.getAttribute('data-fields') || '{}') || {}; } catch (_) { saved = {}; }
+            document.querySelectorAll('#editContactForm [data-field-input]').forEach(input => {
+                input.value = saved[input.getAttribute('data-field-input')] || '';
+            });
 
             const modal = document.getElementById('editContactModal');
             const container = document.getElementById('editContactModalContainer');
@@ -771,7 +979,7 @@ const tableColSpan = 3 + (showSelection ? 1 : 0) + (showActions ? 1 : 0);
                 const resp = await fetch('/api/contacts/edit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id, firstName, lastName, phone })
+                    body: JSON.stringify({ id, firstName, lastName, phone, fields: collectContactFields('editContactForm') })
                 });
                 const data = await resp.json();
                 if (data.success) {
