@@ -18607,7 +18607,6 @@ app.get('/api/extension-policies', requireAuth, async (req, res) => {
             LEFT JOIN \`asterisk\`.\`sip\` s ON s.id = u.extension AND s.keyword = 'webrtc'
             LEFT JOIN \`asterisk\`.\`sip\` s_tr ON s_tr.id = u.extension AND s_tr.keyword = 'transport'
             LEFT JOIN \`asterisk\`.\`extension_policies\` ep ON ep.extension = u.extension
-            WHERE d.tech IN ('pjsip', 'webrtc') OR s.data = 'yes' OR s_tr.data LIKE '%ws%' OR d.tech LIKE '%webrtc%'
             ORDER BY CAST(u.extension AS UNSIGNED) ASC
         `);
         const [dongleRows] = await pool.query('SELECT dongle_name, phone_number FROM `asterisk`.`gsm_dongles` ORDER BY dongle_name ASC');

@@ -180,7 +180,7 @@
                         { value: '12000', label: 'Enabled (12000 boosted)' }
                     ] }
                 ] },
-                { title: 'WebRTC policies', fields: [
+                { title: 'Extension policies', fields: [
                     { name: 'auto_answer', label: 'Auto answer', type: 'select', options: [
                         { value: 'user_choice', label: 'User choice' }, { value: 'force_on', label: 'Force on' }, { value: 'force_off', label: 'Force off' }
                     ] },

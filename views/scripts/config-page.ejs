@@ -2200,7 +2200,7 @@
                 const res = await fetch('/api/extension-policies');
                 const data = await res.json();
                 if (!data.success || !data.policies || data.policies.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-zinc-500">No WebRTC extensions found.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-zinc-500">No extensions found.</td></tr>';
                     return;
                 }
                 tbody.innerHTML = '';
