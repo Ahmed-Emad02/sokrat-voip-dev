@@ -477,7 +477,7 @@ test('chan_dongle forensic logging is packaged and active in the release bundle'
 
     const series = fs.readFileSync(path.join(rootDir, 'asterisk', 'chan_dongle-series'), 'utf8')
         .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-    assert.equal(series[series.length - 1], 'chan_dongle-forensic-logging.patch',
+    assert.ok(series.indexOf('chan_dongle-forensic-logging.patch') > series.indexOf('chan_dongle-sim-quarantine.patch'),
         'forensic logging applies on top of the SIM quarantine series');
 
     const binary = fs.readFileSync(path.join(rootDir, 'installer-bundle', 'binaries', 'chan_dongle.so'));

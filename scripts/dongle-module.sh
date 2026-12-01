@@ -16,7 +16,7 @@ SOKRAT_CHAN_DONGLE_COMMIT="${SOKRAT_CHAN_DONGLE_COMMIT:-7db8e75bc2b7c81b173e1bb4
 # Release-pinned module shipped in installer-bundle/binaries/chan_dongle.so.
 # This digest is mandatory for bundle installs only: compiler output from a
 # source build is not byte-identical and is never compared with it.
-SOKRAT_CHAN_DONGLE_BUNDLE_SHA256="3b14b96e941a8b76ed3fd6b4f7f46a4f63fb143e4cd8d47532f3bd5724612250"
+SOKRAT_CHAN_DONGLE_BUNDLE_SHA256="bfd99d3e142f91e06b07c58749c5a6bfe6c725d6fe1e774b3e63f3aab5f26622"
 
 # Strip URL userinfo (user:password@) from any line passed on stdin. Used for
 # every origin string that reaches installer output, including git's own

@@ -1,0 +1,238 @@
+chan_dongle call lock order and stale-input recovery
+
+Review of call startup and session teardown for paths that freeze a device.
+
+- Lock-order deadlock: Asterisk 18 calls tech->hangup/answer/digit_begin/call
+  with the channel locked, and these blocked on pvt->lock. The monitor holds
+  pvt->lock while ast_queue_hangup()/ast_queue_control() block on the channel
+  lock (^CEND racing a local hangup, a caller hanging up during answer, DTMF
+  during release). Both threads waited forever: no AT reads, the line stuck
+  "in call" until Asterisk restarted. These callbacks now use the trylock +
+  CHANNEL_DEADLOCK_AVOIDANCE loop that read/write/func already use, and
+  re-check that the call is still theirs (the monitor clears tech_pvt under
+  pvt->lock before it frees a cpvt).
+- AST_CONTROL_HOLD wrote an audio frame without pvt->lock and without checking
+  the call or port, racing mixbuffer reset and teardown. It now only keeps the
+  20ms timer running, under the lock.
+- channel_call slept up to 250ms holding pvt->lock, stalling the monitor; the
+  settle wait now runs unlocked.
+- An Asterisk restart/crash during an SMS send can leave the modem waiting for
+  PDU text, swallowing every AT until it is unplugged. Each connect now sends
+  ESC CR (cancel input, end any partial line) on the non-blocking port before
+  the monitor drains input and initializes.
+- A failed ast_pbx_start() for an incoming call freed it without releasing the
+  radio call; it now sends the hangup when no other call is tracked.
+
+
+--- a/at_response.c
++++ b/at_response.c
+@@ -1189,6 +1189,16 @@ static int start_pbx(struct pvt* pvt, const char * number, int call_idx, call_st
+ 
+ 		ast_hangup (channel);
+ 		ast_log (LOG_ERROR, "[%s] Unable to start pbx on incoming call\n", PVT_ID(pvt));
++		/* The radio call has no owner now: release it like the allocation
++		 * failure above instead of leaving the modem ringing. AT+CHUP ends
++		 * every call on the port, so only when no other call is tracked. */
++		if (PVT_NO_CHANS(pvt))
++		{
++			if (at_enqueue_hangup(&pvt->sys_chan, call_idx))
++				ast_log (LOG_ERROR, "[%s] Error sending AT+CHUP command\n", PVT_ID(pvt));
++		}
++		else
++			ast_log (LOG_WARNING, "[%s] Unowned incoming call idx %d left for the network to release: another call is active\n", PVT_ID(pvt), call_idx);
+ 		// TODO: count fails and reset incoming when count reach limit ?
+ 		return -1;
+ 	}
+
+--- a/chan_dongle.c
++++ b/chan_dongle.c
+@@ -896,20 +896,36 @@ static void pvt_start(struct pvt * pvt)
+ 	ast_log(LOG_NOTICE, "[%s] audio tty open: '%s' fd=%d\n",
+ 		PVT_ID(pvt), PVT_STATE(pvt, audio_tty), pvt->audio_fd);
+ 
+-	if (!start_monitor(pvt)) {
+-		goto cleanup_audiofd;
+-	}
+-
+ 	/* Set data_fd and audio_fd to non-blocking. This appears to fix
+ 	 * incidental deadlocks occurring with Asterisk 12+ or with
+ 	 * jitterbuffer enabled. Apparently Asterisk can call the
+ 	 * (audio) read function for sockets that don't have data to
+-	 * read(). */
++	 * read(). Done before any write so nothing below can block on a
++	 * modem holding CTS low. */
+ 	flags = fcntl(pvt->data_fd, F_GETFL);
+ 	fcntl(pvt->data_fd, F_SETFL, flags | O_NONBLOCK);
+ 	flags = fcntl(pvt->audio_fd, F_GETFL);
+ 	fcntl(pvt->audio_fd, F_SETFL, flags | O_NONBLOCK);
+ 
++	/* A previous owner (an Asterisk restart or crash during an SMS send)
++	 * can leave the modem waiting for PDU text. Every AT is then swallowed
++	 * as message body and the line looks frozen until it is unplugged; the
++	 * teardown ESC only covers sessions this process closed itself. ESC
++	 * cancels SMS input and CR terminates any partial command line. Their
++	 * replies are drained by the monitor's clean_read_data() before
++	 * initialization, so nothing can be mistaken for the reply to AT. */
++	{
++		static const char cancel_input[] = "\x1b\r";
++		if (write_all_ex(pvt->data_fd, cancel_input, STRLEN(cancel_input), 100, NULL) == STRLEN(cancel_input))
++			usleep(150000);
++		else
++			ast_debug(1, "[%s] could not send stale-input cancel before initialization\n", PVT_ID(pvt));
++	}
++
++	if (!start_monitor(pvt)) {
++		goto cleanup_audiofd;
++	}
++
+ 	pvt->connected = 1;
+ 	pvt->current_state = DEV_STATE_STARTED;
+ 	manager_event_device_status(PVT_ID(pvt), "Connect");
+
+--- a/channel.c
++++ b/channel.c
+@@ -255,23 +255,42 @@ static int channel_call(struct ast_channel* channel, char* dest, attribute_unuse
+ 		return -1;
+ 	}
+ 
+-	ast_mutex_lock (&pvt->lock);
+-
+-// FIXME: check if bridged on same device with CALL_FLAG_HOLD_OTHER
+-	if (!ready4voice_call(pvt, cpvt, opts))
++	/* Called with the channel locked: see channel_hangup(). */
++	while (ast_mutex_trylock (&pvt->lock))
+ 	{
+-		ast_mutex_unlock (&pvt->lock);
+-		ast_log (LOG_ERROR, "[%s] Error device already in use or uninitialized\n", PVT_ID(pvt));
+-		return -1;
++		CHANNEL_DEADLOCK_AVOIDANCE (channel);
+ 	}
+ 
+-	/* Enforce minimum 250ms hardware settling time after previous call teardown */
++	/* Enforce minimum 250ms hardware settling time after previous call
++	 * teardown, without holding the device lock: sleeping under it stalled
++	 * the monitor thread (no AT reads, no ^CEND) for the whole wait. */
+ 	{
+ 		int64_t diff = ast_tvdiff_ms(ast_tvnow(), pvt->last_hangup_time);
+ 		if (diff >= 0 && diff < 250) {
++			ast_mutex_unlock (&pvt->lock);
+ 			usleep((250 - diff) * 1000);
++			while (ast_mutex_trylock (&pvt->lock))
++			{
++				CHANNEL_DEADLOCK_AVOIDANCE (channel);
++			}
+ 		}
+ 	}
++
++	if (ast_channel_tech_pvt(channel) != cpvt || cpvt->channel != channel)
++	{
++		ast_mutex_unlock (&pvt->lock);
++		ast_log (LOG_WARNING, "[%s] call on %s released before dialing\n", PVT_ID(pvt), ast_channel_name(channel));
++		return -1;
++	}
++
++// FIXME: check if bridged on same device with CALL_FLAG_HOLD_OTHER
++	if (!ready4voice_call(pvt, cpvt, opts))
++	{
++		ast_mutex_unlock (&pvt->lock);
++		ast_log (LOG_ERROR, "[%s] Error device already in use or uninitialized\n", PVT_ID(pvt));
++		return -1;
++	}
++
+ 	CPVT_SET_FLAGS(cpvt, opts);
+ 
+ 	ast_debug (1, "[%s] Calling %s on %s\n", PVT_ID(pvt), dest, ast_channel_name(channel));
+@@ -444,7 +463,24 @@ static int channel_hangup (struct ast_channel* channel)
+ 	{
+ 		pvt = cpvt->pvt;
+ 
+-		ast_mutex_lock (&pvt->lock);
++		/* ast_hangup() calls us with the channel locked, while the monitor
++		 * can hold pvt->lock and wait for this channel's lock in
++		 * ast_queue_hangup()/ast_queue_control() (^CEND racing a local
++		 * hangup). Blocking here deadlocked both threads and froze the
++		 * device. Back off the channel lock instead, as read/write do. */
++		while (ast_mutex_trylock (&pvt->lock))
++		{
++			CHANNEL_DEADLOCK_AVOIDANCE (channel);
++		}
++
++		/* While we backed off, the monitor may have released this call:
++		 * it clears tech_pvt under pvt->lock before freeing cpvt. */
++		if (ast_channel_tech_pvt(channel) != cpvt || cpvt->channel != channel)
++		{
++			ast_debug (1, "[%s] call already released by the device during hangup\n", PVT_ID(pvt));
++			ast_mutex_unlock (&pvt->lock);
++			goto drop_reference;
++		}
+ 
+ 		ast_debug (1, "[%s] Hanging up call idx %d need hangup %d\n", PVT_ID(pvt), cpvt->call_idx, CPVT_TEST_FLAG(cpvt, CALL_FLAG_NEED_HANGUP) ? 1 : 0);
+ 
+@@ -479,6 +515,7 @@ static int channel_hangup (struct ast_channel* channel)
+ 		ast_mutex_unlock (&pvt->lock);
+ 	}
+ 
++drop_reference:
+ 	/* drop channel -> cpvt reference */
+ 	ast_channel_tech_pvt_set(channel, NULL);
+ 
+@@ -502,7 +539,16 @@ static int channel_answer (struct ast_channel* channel)
+ 	}
+ 	pvt = cpvt->pvt;
+ 
+-	ast_mutex_lock (&pvt->lock);
++	/* Called with the channel locked: see channel_hangup(). */
++	while (ast_mutex_trylock (&pvt->lock))
++	{
++		CHANNEL_DEADLOCK_AVOIDANCE (channel);
++	}
++	if (ast_channel_tech_pvt(channel) != cpvt || cpvt->channel != channel)
++	{
++		ast_mutex_unlock (&pvt->lock);
++		return -1;
++	}
+ 
+ 	if (cpvt->dir == CALL_DIR_INCOMING)
+ 	{
+@@ -532,7 +578,16 @@ static int channel_digit_begin (struct ast_channel* channel, char digit)
+ 	}
+ 	pvt = cpvt->pvt;
+ 
+-	ast_mutex_lock (&pvt->lock);
++	/* Called with the channel locked: see channel_hangup(). */
++	while (ast_mutex_trylock (&pvt->lock))
++	{
++		CHANNEL_DEADLOCK_AVOIDANCE (channel);
++	}
++	if (ast_channel_tech_pvt(channel) != cpvt || cpvt->channel != channel)
++	{
++		ast_mutex_unlock (&pvt->lock);
++		return 0;
++	}
+ 
+ 	/* DTMF tones can ONLY be transmitted over GSM radio when call is answered / active */
+ 	if (cpvt->state != CALL_STATE_ACTIVE)
+@@ -1237,9 +1292,20 @@ static int channel_indicate (struct ast_channel* channel, int condition, const v
+ 
+ 		case AST_CONTROL_HOLD:
+ 			ast_moh_start (channel, data, NULL);
+-			if (pvt && pvt->a_timer) {
+-				ast_timer_set_rate(pvt->a_timer, 50);
+-				timing_write(pvt);
++			/* Keep the 20ms TX clock running for music on hold. This used
++			 * to write a frame here without pvt->lock and without checking
++			 * the call or the port, racing the monitor's mixbuffer reset and
++			 * session teardown. The timer tick writes under the lock. */
++			if (pvt)
++			{
++				while (ast_mutex_trylock (&pvt->lock))
++				{
++					CHANNEL_DEADLOCK_AVOIDANCE (channel);
++				}
++				if (ast_channel_tech_pvt(channel) == cpvt && cpvt->channel == channel &&
++				    CPVT_IS_MASTER(cpvt) && pvt->a_timer && pvt->audio_fd >= 0)
++					ast_timer_set_rate(pvt->a_timer, 50);
++				ast_mutex_unlock (&pvt->lock);
+ 			}
+ 			break;
+ 

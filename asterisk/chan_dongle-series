@@ -17,3 +17,4 @@ chan_dongle-lifecycle-hardening.patch
 chan_dongle-dial-timeout.patch
 chan_dongle-sim-quarantine.patch
 chan_dongle-forensic-logging.patch
+chan_dongle-call-lock-order.patch

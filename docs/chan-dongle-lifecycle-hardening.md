@@ -87,6 +87,22 @@ boundary is unchanged.
   prevent a stop/restate notification being lost before the discovery wait.
   Thread lifetime is preserved with a complete join.
 
+## Call lock order (`chan_dongle-call-lock-order.patch`)
+
+- Asterisk calls a driver's hangup, answer, DTMF and call callbacks with the
+  channel locked; the monitor queues frames (`ast_queue_hangup/control`) while
+  holding the device lock. Those callbacks therefore never block on the device
+  lock: they back off the channel lock (`CHANNEL_DEADLOCK_AVOIDANCE`) like
+  read/write, and re-check the call is still theirs before touching it.
+- Music on hold only keeps the 20ms timer running; frames are written by the
+  timer tick under the device lock.
+- The post-hangup settle wait in `channel_call` runs without the device lock.
+- Every connect sends ESC CR on the non-blocking data port before the monitor
+  drains input, so a modem left in SMS text mode by a previous Asterisk process
+  answers `AT` again instead of looking frozen.
+- An incoming call whose dialplan cannot start is released on the radio when it
+  is the only call; otherwise the network releases it.
+
 ## Verification and activation
 
 Use the actual pinned source, complete `asterisk/chan_dongle-series`, shared build
