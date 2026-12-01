@@ -52,15 +52,15 @@ test('buildDurationRangeFilterSql handles empty / undefined bounds gracefully', 
 test('buildDurationRangeFilterSql builds min-only and max-only clauses with bound parameters', () => {
     assert.deepEqual(
         buildDurationRangeFilterSql('30', ''),
-        { clause: ' AND (c.duration >= ?)', params: [30] }
+        { clause: ' AND (c.billsec >= ?)', params: [30] }
     );
     assert.deepEqual(
         buildDurationRangeFilterSql('', '120'),
-        { clause: ' AND (c.duration <= ?)', params: [120] }
+        { clause: ' AND (c.billsec <= ?)', params: [120] }
     );
     assert.deepEqual(
         buildDurationRangeFilterSql('  45  ', null),
-        { clause: ' AND (c.duration >= ?)', params: [45] }
+        { clause: ' AND (c.billsec >= ?)', params: [45] }
     );
 });
 
@@ -68,19 +68,19 @@ test('buildDurationRangeFilterSql supports seconds, minutes, and hours units', (
     // Minutes: 1 to 5 min -> 60 to 300 seconds
     assert.deepEqual(
         buildDurationRangeFilterSql('1', '5', 'm'),
-        { clause: ' AND (c.duration >= ? AND c.duration <= ?)', params: [60, 300] }
+        { clause: ' AND (c.billsec >= ? AND c.billsec <= ?)', params: [60, 300] }
     );
 
     // Hours: 0.5 to 2 hours -> 1800 to 7200 seconds
     assert.deepEqual(
         buildDurationRangeFilterSql('0.5', '2', 'h'),
-        { clause: ' AND (c.duration >= ? AND c.duration <= ?)', params: [1800, 7200] }
+        { clause: ' AND (c.billsec >= ? AND c.billsec <= ?)', params: [1800, 7200] }
     );
 
     // Inverted bounds in minutes: 10 to 2 min -> auto-normalized to [120, 600]
     assert.deepEqual(
         buildDurationRangeFilterSql('10', '2', 'm'),
-        { clause: ' AND (c.duration >= ? AND c.duration <= ?)', params: [120, 600] }
+        { clause: ' AND (c.billsec >= ? AND c.billsec <= ?)', params: [120, 600] }
     );
 
     // Overridable column name with unit

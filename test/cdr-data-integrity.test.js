@@ -46,14 +46,13 @@ test('call history and dashboard collapse multi-segment rows and hide harness no
 
     // One entry per call: keep the primary segment per shared uniqueid
     assert.ok(serverJs.includes('cx.uniqueid = c.uniqueid'), 'Dedupe must key on the shared uniqueid');
-    assert.ok(serverJs.includes('cx.sequence > c.sequence'), 'Ties must keep the latest segment');
-    assert.ok((serverJs.match(/NOT EXISTS \(\s*\n?\s*SELECT 1 FROM \$\{(?:tables\.cdr|table)\} cx/g) || []).length >= 1,
-        'NOT EXISTS dedupe clause must be present');
+    assert.ok(serverJs.includes('function cdrSegmentKeys(alias)'), 'Segments must be ranked by shared keys');
+    assert.ok(serverJs.includes("col('sequence', 0)"), 'Ties must keep the latest segment');
 
     // Synthetic calls and internal pseudo-channels stay out of history
-    assert.ok(serverJs.includes("AND c.channel NOT LIKE 'Local/%'"), 'Local channel pseudo-legs filtered');
+    assert.ok(serverJs.includes("AND (c.channel NOT LIKE 'Local/%' OR ${originatedLeg})"), 'Local legs only stand in for calls with no other leg');
     assert.ok(serverJs.includes("'hangup'"), 'Hangup destination filtered');
-    assert.ok(serverJs.includes("AND c.dcontext NOT LIKE 'test-%'"), 'test-* contexts filtered');
+    assert.ok(serverJs.includes("${alias}.dcontext NOT LIKE 'test-%'"), 'test-* contexts filtered');
     assert.ok(serverJs.includes("'*87','*88','*89'"), 'Echo-test feature codes filtered');
 });
 

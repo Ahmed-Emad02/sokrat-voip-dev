@@ -432,8 +432,21 @@ const CDR_CALL_SCOPE_CASE = `
 // Federation calls keep their shared call id in `userfield` and append the
 // Q.850 cause after a '|', so the cause is the last segment.
 const CDR_CAUSE_SQL = "SUBSTRING_INDEX(c.userfield, '|', -1)";
+// Supervision sessions (listen / whisper / barge / hijack) are not customer
+// calls. The supervisor softphone runs in from-sokrat-supervise[-fed], the
+// legacy feature-code spy (222/223/224 + ext, configurable) runs ChanSpy, the
+// legacy hijack (225 + ext) ends in the hijack AGI's Bridge() with no dial
+// target, and an agent leg handed to the supervisor dials a pooled
+// `sv<8 hex>` endpoint (lib/supervisor-lines.js). They get their own
+// SUPERVISION state and are hidden unless the viewer holds the
+// `cdr-supervision-view` permission.
+const CDR_SUPERVISION_SQL = `(c.dcontext LIKE 'from-sokrat-supervise%' OR c.lastapp IN ('ChanSpy', 'ExtenSpy') OR (c.lastapp = 'Bridge' AND c.dstchannel = '') OR c.dstchannel REGEXP '^PJSIP/sv[0-9a-f]{8}-')`;
+// A call that ended in a voicemail box (the VoiceMail app answered it).
+const CDR_VOICEMAIL_SQL = "(c.lastapp = 'VoiceMail' AND c.billsec > 0)";
 const CDR_DISPOSITION_SQL = `
     CASE
+        WHEN ${CDR_SUPERVISION_SQL} THEN 'SUPERVISION'
+        WHEN ${CDR_VOICEMAIL_SQL} THEN 'VOICEMAIL'
         WHEN c.billsec > 0 THEN c.disposition
         WHEN ${CDR_CAUSE_SQL} = '17' OR ${CDR_CAUSE_SQL} = '21' THEN 'BUSY'
         WHEN ${CDR_CAUSE_SQL} IN ('18', '19') THEN 'NO ANSWER'
@@ -463,11 +476,13 @@ function convertDurationToSeconds(val, unit = 's') {
     return Math.round(num);
 }
 
-function buildDurationRangeFilterSql(minVal, maxVal, unit = 's', column = 'c.duration') {
+// The table's duration column shows talk time (billsec), so the filter must
+// measure the same thing; `duration` also counts ringing.
+function buildDurationRangeFilterSql(minVal, maxVal, unit = 's', column = 'c.billsec') {
     // If unit is passed as column string (backwards compatibility with 3-arg call (min, max, column))
     let actualUnit = unit;
     let actualCol = column;
-    if (typeof unit === 'string' && (unit.includes('.') || unit === 'duration')) {
+    if (typeof unit === 'string' && (unit.includes('.') || unit === 'duration' || unit === 'billsec')) {
         actualCol = unit;
         actualUnit = 's';
     }
@@ -490,7 +505,7 @@ function buildDurationRangeFilterSql(minVal, maxVal, unit = 's', column = 'c.dur
 }
 
 // Backwards-compatible alias for any callers passing presets or duration object
-function buildDurationFilterSql(value, column = 'c.duration') {
+function buildDurationFilterSql(value, column = 'c.billsec') {
     if (value && typeof value === 'object') {
         return buildDurationRangeFilterSql(value.min, value.max, column);
     }
@@ -499,36 +514,99 @@ function buildDurationFilterSql(value, column = 'c.duration') {
 
 // Call History hygiene:
 //  - hide synthetic harness calls (test contexts, echo tests)
-//  - one entry per call: Asterisk writes multiple channel segments sharing a
-//    uniqueid (the post-fail "Congestion()" continuation used to surface as a
-//    phantom FAILED row seconds after the real attempt) — keep the primary
-//    segment (longest duration, latest sequence as tiebreaker).
+//  - one entry per call: Asterisk writes several segments for one channel
+//    sharing a uniqueid (a queue writes one per member it tries, a failed
+//    Dial is followed by a Congestion()/VoiceMail() continuation). Keep the
+//    segment that was answered and bridged to someone, then the one that
+//    reached a destination channel, then the longest, then the latest.
+//    Picking the longest alone let a 15s unanswered queue ring hide the
+//    member who answered for 7s, so the call showed as NO ANSWER.
+//  - calls the PBX places itself (click-to-call, callbacks, AI agent) only
+//    have `Local/` legs. Local legs are hidden as plumbing, except when the
+//    call has no other leg at all; then one Local leg represents it.
+//  - supervision sessions are hidden unless `includeSupervision` is set.
+const CDR_HISTORY_EXCLUDED_DST = "('ussd','sms','report','s','*87','*88','*89','hangup')";
+
+function cdrHygieneSql(alias) {
+    return `${alias}.dst NOT IN ${CDR_HISTORY_EXCLUDED_DST}
+          AND ${alias}.dcontext NOT LIKE 'test-%'
+          AND ${alias}.dcontext NOT LIKE '%benchmark%'
+          AND ${alias}.dcontext NOT LIKE 'mock-%'
+          AND ${alias}.dcontext <> 'play_audio'`;
+}
+
+// Segment preference keys, best first. Every key is numeric so rows compare
+// lexicographically.
+function cdrSegmentKeys(alias) {
+    // COALESCE: federated peer rows allow NULLs, and a NULL key would make
+    // every comparison unknown.
+    const col = (name, fallback) => `COALESCE(${alias}.${name}, ${fallback})`;
+    return [
+        `(${col('disposition', "''")} = 'ANSWERED' AND ${col('billsec', 0)} > 0 AND (${col('dstchannel', "''")} <> '' OR ${col('lastapp', "''")} = 'VoiceMail'))`,
+        `(${col('dstchannel', "''")} <> '')`,
+        col('duration', 0),
+        col('sequence', 0)
+    ];
+}
+
+// SQL that is true when row `better` sorts strictly ahead of row `worse` on
+// the given key lists.
+function cdrLexGreaterSql(betterKeys, worseKeys) {
+    let sql = '';
+    for (let i = betterKeys.length - 1; i >= 0; i -= 1) {
+        const gt = `${betterKeys[i]} > ${worseKeys[i]}`;
+        sql = sql ? `(${gt} OR (${betterKeys[i]} = ${worseKeys[i]} AND ${sql}))` : `(${gt})`;
+    }
+    return sql;
+}
+
+// Picks the one leg that represents a Local-only call: answered, reached a
+// channel, the `;1` half (it runs the originate target, e.g. the Dial to the
+// customer), then the outermost channel (lowest channel counter in the
+// uniqueid, so a queue's member leg loses to the queue leg). The added keys
+// are constant inside one uniqueid, so this agrees with cdrSegmentKeys there
+// and the winning leg always survives the segment dedup too.
+function cdrOriginatedKeys(alias) {
+    const [answered, hasDst, ...rest] = cdrSegmentKeys(alias);
+    return [
+        answered,
+        hasDst,
+        `(COALESCE(${alias}.channel, '') LIKE '%;1')`,
+        `(0 - CAST(SUBSTRING_INDEX(COALESCE(${alias}.uniqueid, ''), '.', -1) AS SIGNED))`,
+        ...rest
+    ];
+}
+
 function buildCdrHistoryFiltersSql(sourceTable, options = {}) {
     const table = sourceTable || tables.cdr;
-    const newerSegment = '(cx.duration > c.duration OR (cx.duration = c.duration AND cx.sequence > c.sequence))';
-    // In the federated union the same uniqueid can exist on two PBXs, so the
-    // duplicate-segment probe must stay inside one node. Probe the two base
-    // tables directly: a correlated probe against the UNION view materialises
-    // every CDR row on each request, while the base tables answer from their
-    // uniqueid indexes. EXISTS over a UNION ALL equals EXISTS in either branch.
-    const segmentDedup = options.isUnion ? `
-    AND NOT EXISTS (
-        SELECT 1 FROM ${tables.cdr} cx
-        JOIN ${tableName(ASTERISK_DB, 'sokrat_federation_settings')} sx ON sx.id = 1
-        WHERE cx.uniqueid = c.uniqueid AND sx.local_site_code = c.node_site_code
-          AND ${newerSegment}
-    )
-    AND NOT EXISTS (
-        SELECT 1 FROM ${tableName(CDR_DB, 'sokrat_federation_remote_cdr')} cx
-        JOIN ${tableName(ASTERISK_DB, 'sokrat_federation_peers')} px ON px.id = cx.peer_id
-        WHERE cx.uniqueid = c.uniqueid AND px.site_code = c.node_site_code
-          AND ${newerSegment}
-    )` : `
-    AND NOT EXISTS (
-        SELECT 1 FROM ${table} cx
-        WHERE cx.uniqueid = c.uniqueid
-          AND ${newerSegment}
+    const newerSegment = cdrLexGreaterSql(cdrSegmentKeys('cx'), cdrSegmentKeys('c'));
+    // In the federated union the same uniqueid can exist on two PBXs, so a
+    // probe must stay inside one node. Probe the two base tables directly: a
+    // correlated probe against the UNION view materialises every CDR row on
+    // each request, while the base tables answer from their indexes. EXISTS
+    // over a UNION ALL equals EXISTS in either branch.
+    const existsInNode = (whereSql) => options.isUnion ? `(
+        EXISTS (
+            SELECT 1 FROM ${tables.cdr} cx
+            JOIN ${tableName(ASTERISK_DB, 'sokrat_federation_settings')} sx ON sx.id = 1
+            WHERE sx.local_site_code = c.node_site_code AND ${whereSql}
+        )
+        OR EXISTS (
+            SELECT 1 FROM ${tableName(CDR_DB, 'sokrat_federation_remote_cdr')} cx
+            JOIN ${tableName(ASTERISK_DB, 'sokrat_federation_peers')} px ON px.id = cx.peer_id
+            WHERE px.site_code = c.node_site_code AND ${whereSql}
+        ))` : `EXISTS (SELECT 1 FROM ${table} cx WHERE ${whereSql})`;
+
+    const segmentDedup = `
+    AND NOT ${existsInNode(`cx.uniqueid = c.uniqueid AND ${newerSegment}`)}`;
+
+    const originatedLeg = `(
+        c.linkedid <> ''
+        AND NOT ${existsInNode(`cx.linkedid = c.linkedid AND cx.channel NOT LIKE 'Local/%' AND ${cdrHygieneSql('cx')}`)}
+        AND NOT ${existsInNode(`cx.linkedid = c.linkedid AND cx.channel LIKE 'Local/%' AND ${cdrHygieneSql('cx')}
+              AND ${cdrLexGreaterSql(cdrOriginatedKeys('cx'), cdrOriginatedKeys('c'))}`)}
     )`;
+
     // A call that crosses the federation is written once per PBX. Both rows now
     // carry the shared call id (SOKRAT_FED:<id>); the receiving node marks its
     // copy as a mirrored leg. Drop the mirrored copy only when the originating
@@ -544,16 +622,22 @@ function buildCdrHistoryFiltersSql(sourceTable, options = {}) {
               AND v.fed_leg = 0
         )
     )` : '';
+    const supervision = options.includeSupervision ? '' : `
+    AND NOT ${CDR_SUPERVISION_SQL}`;
     return `
-    AND c.dst NOT IN ('ussd','sms','report','s','*87','*88','*89','hangup')
-    AND c.channel NOT LIKE 'Local/%'
-    AND c.dcontext NOT LIKE 'test-%'
-    AND c.dcontext NOT LIKE '%benchmark%'
-    AND c.dcontext <> 'play_audio'${segmentDedup}${legDedup}
+    AND ${cdrHygieneSql('c')}
+    AND (c.channel NOT LIKE 'Local/%' OR ${originatedLeg})${supervision}${segmentDedup}${legDedup}
 `;
 }
 
 const CDR_HISTORY_FILTERS_SQL = buildCdrHistoryFiltersSql(tables.cdr);
+const CDR_HISTORY_FILTERS_WITH_SUPERVISION_SQL = buildCdrHistoryFiltersSql(tables.cdr, { includeSupervision: true });
+
+function canViewSupervisionSessions(req) {
+    if (isSuperAdmin(req)) return true;
+    const perms = (req && req.session && req.session.userPermissions) || [];
+    return perms.includes('cdr-supervision-view');
+}
 const FEDERATION_CDR_VIEW = tableName(CDR_DB, 'sokrat_cdr_all');
 // Flipped on after initFederationDb confirms the union view exists. Until then
 // reports keep the local path instead of failing on a missing relation.
@@ -572,14 +656,15 @@ function federationScopeIncludesLocal(scope) {
     return scope.sites.map(String).includes(String(scope.localSiteCode || '10'));
 }
 
-function buildCdrSource(scope) {
+function buildCdrSource(scope, options = {}) {
+    const includeSupervision = Boolean(options.includeSupervision);
     const localSiteCode = String((scope && scope.localSiteCode) || '10');
     const includeRemote = Boolean(scope && scope.includeRemote) && federationCdrViewReady;
     if (!includeRemote) {
         return {
             table: tables.cdr,
             isUnion: false,
-            filtersSql: CDR_HISTORY_FILTERS_SQL,
+            filtersSql: includeSupervision ? CDR_HISTORY_FILTERS_WITH_SUPERVISION_SQL : CDR_HISTORY_FILTERS_SQL,
             nodeFilterSql: '',
             nodeFilterParams: [],
             sites: [localSiteCode]
@@ -596,7 +681,7 @@ function buildCdrSource(scope) {
     return {
         table: FEDERATION_CDR_VIEW,
         isUnion: true,
-        filtersSql: buildCdrHistoryFiltersSql(FEDERATION_CDR_VIEW, { isUnion: true, dedupFederationLegs: !restrict }),
+        filtersSql: buildCdrHistoryFiltersSql(FEDERATION_CDR_VIEW, { isUnion: true, dedupFederationLegs: !restrict, includeSupervision }),
         nodeFilterSql: restrict ? ' AND c.node_site_code IN (?)' : '',
         nodeFilterParams: restrict ? [selected] : [],
         sites: selected
@@ -868,6 +953,7 @@ const PERMISSION_CATEGORIES = [
             { key: 'cdr-audio-listen', label: 'Listen to Call Recordings', labelAr: 'الاستماع لتسجيلات المكالمات' },
             { key: 'cdr-audio-download', label: 'Download Recording Audio', labelAr: 'تحميل ملفات الصوت' },
             { key: 'cdr-delete', label: 'Delete Call Records', labelAr: 'حذف سجلات المكالمات' },
+            { key: 'cdr-supervision-view', label: 'View Supervision Sessions', labelAr: 'عرض جلسات المراقبة في السجل' },
             { key: 'chat-logs', label: 'View Internal Chat Logs', labelAr: 'عرض سجل الدردشة الداخلية' },
             { key: 'chat-logs-export', label: 'Export Chat Logs', labelAr: 'تصدير سجل الدردشة الداخلية' }
         ]
@@ -7472,6 +7558,7 @@ function computeDashboardReport(rows, effectiveRoster = []) {
         noAnswerCalls: 0,
         busyCalls: 0,
         failedCalls: 0,
+        voicemailCalls: 0,
         totalTalkSec: 0
     };
     const employeeMetrics = {};
@@ -7510,6 +7597,8 @@ function computeDashboardReport(rows, effectiveRoster = []) {
             stats.busyCalls++;
         } else if (disp === 'FAILED' || disp === 'CONGESTION') {
             stats.failedCalls++;
+        } else if (disp === 'VOICEMAIL') {
+            stats.voicemailCalls++;
         }
 
         const extsInvolved = new Set();
@@ -7813,7 +7902,7 @@ app.get('/', async (req, res) => {
             durationData: JSON.stringify(durationData),
             scopeData: JSON.stringify(scopeData),
             statusPalette: STATUS_PALETTE,
-            statusOrder: STATUS_ORDER,
+            statusOrder: STATUS_ORDER.filter(st => st !== 'SUPERVISION'),
             statusTextClass,
             statusChipClass
         });
@@ -8093,6 +8182,24 @@ function formatDestination(row, ringGroupSet = new Set(), forExport = false, ext
     }
 
     let dst = String(row.dst || '').trim();
+    // A supervision session's dst is the softphone's fixed "supervise" exten or
+    // a 222/223/224/225+ext feature code; show the extension being monitored,
+    // which ChanSpy / BridgeAdd / Bridge carry as their channel argument.
+    if (row.disposition === 'SUPERVISION') {
+        const watched = String(row.lastdata || '').match(/^(?:PJSIP|SIP|IAX2|Local)\/([^-,@\/;]+)/i);
+        if (watched) {
+            const ext = watched[1];
+            const name = resolvePhoneName(ext, extMap, contactMap);
+            return name ? `${ext} (${name})` : ext;
+        }
+    }
+    // A PBX-originated call (click-to-call, callback) only has Local legs and
+    // their dst is the agent's extension; the number actually dialled is the
+    // Dial() target, e.g. "Dongle/dongle1/+201011719380,30".
+    if (String(row.channel || '').startsWith('Local/')) {
+        const dialled = String(row.lastdata || '').match(/^(?:dongle|sip|pjsip|iax2|dahdi)\/[^\/,]+\/([^,\/]+)/i);
+        if (dialled && !/^sip:/i.test(dialled[1])) dst = dialled[1].trim();
+    }
     if (dst === 's' || dst.toLowerCase() === 'ussd') {
         if (row.did && row.did.trim()) {
             return row.did.trim();
@@ -8228,7 +8335,7 @@ app.get('/cdr', async (req, res) => {
         const offset = (page - 1) * perPage;
         const directionCase = CDR_DIRECTION_CASE;
         const callScopeCase = CDR_CALL_SCOPE_CASE;
-        const cdrSource = buildCdrSource(res.locals.federationScope);
+        const cdrSource = buildCdrSource(res.locals.federationScope, { includeSupervision: canViewSupervisionSessions(req) });
         const nodeColumns = cdrSource.isUnion ? ', c.node_site_code, c.node_name, c.is_local' : '';
 
         const searchTranscript = req.query.searchTranscript ? String(req.query.searchTranscript).trim() : '';
@@ -8426,7 +8533,7 @@ app.get('/cdr', async (req, res) => {
             filters: { startDate, endDate, targetExtension: targetExtensionFilter, statusFilter: statusFilterList, searchSrc, searchDst, searchDid, searchUniqueId, searchTranscript, directionFilter, callScopeFilter, durationMin, durationMax, durationUnit, trunkFilter: trunkFilterList, page, perPage },
             pagination: { total, totalPages, page, perPage },
             statusPalette: STATUS_PALETTE,
-            statusOrder: STATUS_ORDER,
+            statusOrder: canViewSupervisionSessions(req) ? STATUS_ORDER : STATUS_ORDER.filter(st => st !== 'SUPERVISION'),
             statusTextClass,
             statusChipClass,
             moment
@@ -8489,7 +8596,7 @@ app.get('/cdr/export', requireAuth, requireActionPermission('cdr-export'), async
         const { trunks: expTrunksList, dongles: expDonglesList } = await getAvailableTrunksAndDongles();
         const directionCase = CDR_DIRECTION_CASE;
         const callScopeCase = CDR_CALL_SCOPE_CASE;
-        const cdrSource = buildCdrSource(res.locals.federationScope);
+        const cdrSource = buildCdrSource(res.locals.federationScope, { includeSupervision: canViewSupervisionSessions(req) });
         const nodeColumns = cdrSource.isUnion ? ', c.node_site_code, c.node_name, c.is_local' : '';
         const tenantAccountcode = getTenantAccountcode(req);
         const tenantClause = tenantAccountcode ? ' AND c.accountcode = ?' : '';
@@ -8796,7 +8903,7 @@ async function handleCdrSingleRecord(req, res) {
             return res.status(400).json({ success: false, error: 'uniqueid parameter is required' });
         }
 
-        const detailSource = buildCdrSource(res.locals.federationScope);
+        const detailSource = buildCdrSource(res.locals.federationScope, { includeSupervision: canViewSupervisionSessions(req) });
         const detailNodeColumns = detailSource.isUnion ? ', c.node_site_code, c.node_name, c.is_local' : '';
         const tenantAccountcode = getTenantAccountcode(req);
         const tenantClause = tenantAccountcode ? ' AND c.accountcode = ?' : '';
@@ -23356,13 +23463,7 @@ app.get('/api/config/modem/reports', async (req, res) => {
             FROM ${tables.cdr} c
             WHERE c.calldate BETWEEN ? AND ?
               AND (c.channel LIKE 'Dongle/%' OR c.dstchannel LIKE 'Dongle/%' OR c.lastdata LIKE 'Dongle/%')
-              AND c.dst NOT IN ('ussd','sms','report','s','*87','*88','*89','hangup')
-              AND c.channel NOT LIKE 'Local/%'
-              AND NOT EXISTS (
-                  SELECT 1 FROM ${tables.cdr} cx
-                  WHERE cx.uniqueid = c.uniqueid
-                    AND (cx.duration > c.duration OR (cx.duration = c.duration AND cx.sequence > c.sequence))
-              )
+              ${CDR_HISTORY_FILTERS_SQL}
         `, [startStr, endStr]);
 
         const initCdrStat = () => ({
