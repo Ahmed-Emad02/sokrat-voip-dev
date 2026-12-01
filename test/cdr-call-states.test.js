@@ -52,6 +52,16 @@ const ROWS = [
     { src: '150', dst: '225103', channel: 'PJSIP/150-00000006', lastapp: 'Bridge', lastdata: 'SIP/105-00000034,p', duration: 11, billsec: 11, disposition: 'ANSWERED', uniqueid: '1800000003.45', linkedid: '1800000003.45', sequence: 34 },
     { src: 'supervisor', dst: 'supervise', dcontext: 'from-sokrat-supervise', channel: 'PJSIP/sv62acb5a7-00000037', lastapp: 'Hangup', lastdata: '21', duration: 0, disposition: 'NO ANSWER', uniqueid: '1800000003.46', linkedid: '1800000003.46', sequence: 34 },
 
+    // 4c. Sessions since the dialplan labels itself: SUP<user id>, caller
+    //     name "Supervision <mode>", dst = monitored extension. A remote
+    //     session is a Dial to the peer, known only by its caller name.
+    { src: 'SUP1', clid: '"Supervision whisper" <SUP1>', dst: '101', dcontext: 'from-sokrat-supervise-session', channel: 'PJSIP/sv62acb5a7-00000040', lastapp: 'ChanSpy', lastdata: 'PJSIP/101-00000077,quwESv(2)', duration: 20, billsec: 20, disposition: 'ANSWERED', uniqueid: '1800000006.70', linkedid: '1800000006.70', sequence: 50 },
+    { src: 'SUP1', clid: '"Supervision barge" <SUP1>', dst: '151', dcontext: 'from-sokrat-supervise-session', channel: 'PJSIP/sv62acb5a7-00000041', dstchannel: 'IAX2/fed_out_site30-00000003', lastapp: 'Dial', lastdata: 'IAX2/fed_out_site30/SOKRATSUPaaaa,30', duration: 30, billsec: 28, disposition: 'ANSWERED', uniqueid: '1800000006.71', linkedid: '1800000006.71', sequence: 51 },
+    //     A harness session on a Local channel: the non-supervision half
+    //     must not surface as a call.
+    { src: '', dst: '1', dcontext: 'sokrat-harness', channel: 'Local/1@sokrat-harness-00000001;1', lastapp: 'Wait', lastdata: '3', duration: 3, billsec: 3, disposition: 'ANSWERED', uniqueid: '1800000006.72', linkedid: '1800000006.72', sequence: 52 },
+    { src: 'SUP1', clid: '"Supervision listen" <SUP1>', dst: '101', dcontext: 'from-sokrat-supervise-session', channel: 'Local/1@sokrat-harness-00000001;2', lastapp: 'ChanSpy', lastdata: 'PJSIP/101,quESv(2)', duration: 3, disposition: 'ANSWERED', uniqueid: '1800000006.73', linkedid: '1800000006.72', sequence: 53 },
+
     // 4b. A supervisor on a federated peer monitoring a call here: both
     //     halves of the inbound leg carry the SOKRATSUP<key> one-time exten.
     { dst: 'SOKRATSUP07d4d89e9d021330fc400083a26ed95b', dcontext: 'from-federation-site30', channel: 'Local/SOKRATSUP07d4d89e9d021330fc400083a26ed95b@from-federation-site30-000001dd', lastapp: 'Wait', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000005.60', linkedid: '1800000005.60', sequence: 35 },
@@ -148,6 +158,13 @@ test('call history shows one accurate row per call for queues, originates, voice
         assert.equal(modes['1800000003.45'], 'HIJACK', 'the hijack AGI ends in Bridge');
         assert.equal(modes['1800000003.46'], 'DENIED', 'a refused session ends in Hangup(21)');
         assert.ok(rows.every(row => row.supervision_mode === null), 'calls carry no supervision kind');
+        assert.equal(modes['1800000006.70'], 'WHISPER');
+        assert.equal(modes['1800000006.71'], 'BARGE', 'a remote session takes its kind from the caller name');
+        assert.equal(byCall.has('1800000006.72'), false, 'a Local-channel supervision session is not a call');
+        const harness = withSupervision.filter(row => row.linkedid === '1800000006.72');
+        assert.equal(harness.length, 1, 'it is listed once, as supervision');
+        assert.equal(harness[0].uniqueid, '1800000006.73');
+        assert.equal(harness[0].supervision_mode, 'LISTEN');
 
         const vm = rows.find(row => row.linkedid === '1800000002.30');
         assert.equal(vm.crm_disposition, 'NO ANSWER', 'the CRM keeps reporting voicemail as NO ANSWER');

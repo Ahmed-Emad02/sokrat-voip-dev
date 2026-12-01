@@ -224,6 +224,24 @@ test('supervisor dialplan renders one-time key read, expiry check, mode blocks a
     assert.match(dialplan, /exten => _\.,1,Hangup\(21\)/);
 });
 
+test('supervision sessions label their own CDR: supervisor, kind and monitored agent', () => {
+    const dialplan = renderSupervisorDialplan();
+    const local = dialplan.split('[from-sokrat-supervise-session]')[0];
+    assert.ok(local.includes('Set(SOKRAT_SUP_UID=${FILTER(0-9,${CUT(SOKRAT_SUP_RAW,|,9)})})'), 'reads the supervisor id from field 9');
+    assert.ok(local.includes('Set(CALLERID(num)=SUP${SOKRAT_SUP_UID})'), 'caller ID names the supervisor');
+    assert.ok(local.includes('Set(CALLERID(name)=Supervision ${SOKRAT_SUP_MODE})'), 'caller name carries the kind');
+    assert.ok(local.indexOf('CALLERID(name)') > local.indexOf('n(checks)'), 'the federated path labels its kind too');
+    assert.ok(local.includes('Goto(from-sokrat-supervise-session,${SOKRAT_SUP_EXT},${SOKRAT_SUP_MODE})'),
+        'the session runs under the monitored extension so the CDR dst is the agent');
+    const session = dialplan.split('[from-sokrat-supervise-session]')[1].split('[from-sokrat-supervise-fed]')[0];
+    assert.match(session, /^exten => _X\.,1,Hangup\(21\)/m, 'entering the session context directly is refused');
+    for (const label of ['listen', 'whisper', 'barge', 'hijack', 'remote']) {
+        assert.ok(session.includes(`same => n(${label}),`), `${label} label lives in the session context`);
+    }
+    const fed = dialplan.split('[from-sokrat-supervise-fed]')[1];
+    assert.ok(fed.includes('Set(CALLERID(num)=SITE${FILTER(0-9A-Za-z_-,${SOKRAT_SUP_FROM_SITE})})'), 'a hub supervisor is labelled by site');
+});
+
 // ---------------------------------------------------------------------------
 // Service behaviour against the fake db
 // ---------------------------------------------------------------------------
@@ -251,7 +269,7 @@ test('lease provisions a line, writes a one-time AstDB key and returns credentia
     assert.equal(lease.allow_mode_switch, false);
     assert.match(lease.call_token, /^[a-f0-9]{32}$/);
     assert.ok(commands.some(c => /^database put SOKRAT_SUPERVISE svaaaaaaaa listen\|101\|\d+\|0\|/.test(c)
-        && c.endsWith(`${lease.call_token}|PJSIP/101-0000000a`)));
+        && c.endsWith(`${lease.call_token}|PJSIP/101-0000000a|||7`)), 'local key: empty remote pair, supervisor user id last');
 });
 
 test('leasing again for the same user re-points the same line instead of leasing a second', async () => {
@@ -339,7 +357,7 @@ test('a federated lease dials the peer grant over IAX2 instead of spying locally
     const key = 'c'.repeat(32);
     const lease = await service.lease({ user: 'u:7', mode: 'whisper', target: '151', targetChannel: 'PJSIP/151-0000001f', remote: { peer: 'fed_out_site30', key } });
     assert.ok(commands.some(c => c.startsWith('database put SOKRAT_SUPERVISE svaaaaaaaa whisper|151|')
-        && c.endsWith(`${lease.call_token}|PJSIP/151-0000001f|fed_out_site30|${key}`)));
+        && c.endsWith(`${lease.call_token}|PJSIP/151-0000001f|fed_out_site30|${key}|7`)));
 
     await assert.rejects(
         service.lease({ user: 'u:8', mode: 'listen', target: '151', remote: { peer: 'fed out;Dial', key } }),

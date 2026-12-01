@@ -8040,7 +8040,74 @@ function resolvePhoneName(phone, extMap = new Map(), contactMap = new Map(), fal
     return '';
 }
 
+// Names for supervision rows: the session's caller ID is SUP<dashboard user
+// id> or SITE<federation site code> (lib/supervisor-lines.js). Refreshed
+// before Call History, export and call detail render; the formatters below
+// stay synchronous.
+const SUPERVISION_LABEL_TTL_MS = 60 * 1000;
+const supervisionLabels = { loadedAt: 0, supervisors: new Map(), sites: new Map() };
+
+async function refreshSupervisionLabels() {
+    if (Date.now() - supervisionLabels.loadedAt < SUPERVISION_LABEL_TTL_MS) return;
+    const supervisors = new Map();
+    const sites = new Map();
+    try {
+        const [rows] = await pool.query(`SELECT id, username FROM ${tableName(ASTERISK_DB, 'dashboard_users')}`);
+        rows.forEach(row => supervisors.set(String(row.id), String(row.username || '').trim()));
+    } catch (_) {}
+    try {
+        const [rows] = await pool.query(`SELECT site_code, node_name FROM ${tableName(ASTERISK_DB, 'sokrat_federation_peers')}`);
+        rows.forEach(row => sites.set(String(row.site_code), String(row.node_name || '').trim()));
+    } catch (_) {}
+    supervisionLabels.supervisors = supervisors;
+    supervisionLabels.sites = sites;
+    supervisionLabels.loadedAt = Date.now();
+}
+
+function supervisionSiteLabel(code) {
+    const name = supervisionLabels.sites.get(String(code));
+    return name ? `Supervisor at ${name}` : `Supervisor at site ${code}`;
+}
+
+function formatSupervisionSource(row, extMap, contactMap) {
+    const src = String(row.src || '').trim();
+    const user = /^SUP(\d+)$/i.exec(src);
+    if (user) {
+        const name = supervisionLabels.supervisors.get(user[1]);
+        return name ? `${name} (Supervisor)` : 'Supervisor';
+    }
+    const site = /^SITE([A-Za-z0-9_-]+)$/i.exec(src);
+    if (site) return supervisionSiteLabel(site[1]);
+    // Older federated sessions carried no caller ID; the inbound context
+    // still names the hub's site.
+    const fedContext = /^from-federation-site([A-Za-z0-9_-]+)$/.exec(String(row.dcontext || ''));
+    if (!src && fedContext) return supervisionSiteLabel(fedContext[1]);
+    if (!src || src.toLowerCase() === 'supervisor') return 'Supervisor';
+    // Legacy feature-code spy runs on the supervisor's own phone, whose caller
+    // ID may have been set to the spy code ("Call Spy" <222103>); the channel
+    // name still carries the supervisor's extension.
+    const chanExt = /^(?:PJSIP|SIP|IAX2)\/(\d+)-/i.exec(String(row.channel || ''));
+    const who = chanExt ? chanExt[1] : src;
+    const name = resolvePhoneName(who, extMap, contactMap, chanExt ? '' : row.src_name);
+    return name ? `${who} (${name})` : who;
+}
+
+// The extension a supervision row monitored, or '' when the record does not say.
+function supervisionTarget(row) {
+    const dst = String(row.dst || '').trim();
+    // Sessions run in from-sokrat-supervise-session under the agent's extension.
+    if (/^from-sokrat-supervise-session/.test(String(row.dcontext || '')) && /^\d+$/.test(dst)) return dst;
+    const lastdata = String(row.lastdata || '');
+    const watched = /^(?:PJSIP|SIP|Local)\/(\d+)(?:[-,@\/;]|$)/i.exec(lastdata);
+    if (watched) return watched[1];
+    // A session cut short before ChanSpy: SOKRAT_SUP_RAW=<mode>|<target>|…
+    const raw = /^SOKRAT_SUP_RAW=[a-z]+\|(\d+)\|/i.exec(lastdata);
+    if (raw) return raw[1];
+    return '';
+}
+
 function formatSource(row, extMap = new Map(), contactMap = new Map()) {
+    if (row.disposition === 'SUPERVISION') return formatSupervisionSource(row, extMap, contactMap);
     const src = String(row.src || '').trim();
     if (!src) return '';
     const name = resolvePhoneName(src, extMap, contactMap, row.src_name);
@@ -8058,18 +8125,14 @@ function formatDestination(row, ringGroupSet = new Set(), forExport = false, ext
     }
 
     let dst = String(row.dst || '').trim();
-    // A supervision session's dst is the softphone's fixed "supervise" exten or
-    // a 222/223/224/225+ext feature code; show the extension being monitored,
-    // which ChanSpy / BridgeAdd / Bridge carry as their channel argument.
+    // Supervision: show the agent being monitored. The agent leg a hijack
+    // moves onto the supervisor's line dials the supervisor instead.
     if (row.disposition === 'SUPERVISION') {
-        // A federated supervisor dials a spent one-time key; don't print it.
-        if (/^SOKRATSUP/i.test(dst)) return 'Remote supervision';
-        const watched = String(row.lastdata || '').match(/^(?:PJSIP|SIP|IAX2|Local)\/([^-,@\/;]+)/i);
-        if (watched) {
-            const ext = watched[1];
-            const name = resolvePhoneName(ext, extMap, contactMap);
-            return name ? `${ext} (${name})` : ext;
-        }
+        if (/^PJSIP\/sv[0-9a-f]{8}-/.test(String(row.dstchannel || ''))) return 'Supervisor';
+        const target = supervisionTarget(row);
+        if (!target) return 'Unknown agent';
+        const name = resolvePhoneName(target, extMap, contactMap);
+        return name ? `${target} (${name})` : target;
     }
     // A PBX-originated call (click-to-call, callback) only has Local legs and
     // their dst is the agent's extension; the number actually dialled is the
@@ -8370,6 +8433,7 @@ app.get('/cdr', async (req, res) => {
 
         const contactMap = await getContactPhoneMap();
 
+        await refreshSupervisionLabels();
         const formattedRows = rows.map(row => {
             return {
                 ...row,
@@ -8555,6 +8619,7 @@ app.get('/cdr/export', requireAuth, requireActionPermission('cdr-export'), async
         query += " ORDER BY c.calldate DESC";
 
         const [rows] = await pool.query(query, queryParams);
+        await refreshSupervisionLabels();
 
         let ringGroupSet = new Set();
         try {
@@ -8873,6 +8938,7 @@ async function handleCdrSingleRecord(req, res) {
             rgRows.forEach(r => ringGroupSet.add(String(r.grpnum)));
         } catch (_) {}
 
+        await refreshSupervisionLabels();
         const formattedDst = formatDestination(targetRow, ringGroupSet);
 
         const legs = rows.map(r => ({
