@@ -38,6 +38,7 @@ const {
 } = require('./lib/dongle-provisioning');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('./lib/dongle-recovery');
 const { slotsReturningOn, createHotplugKicker } = require('./lib/dongle-hotplug-kick');
+const { annotateUsbLinkWarnings } = require('./lib/dongle-usb-link');
 const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
 const { findVacantSlots: findVacantSlotsShared } = require('./lib/dongle-vacancy');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
@@ -12847,6 +12848,16 @@ async function annotateE173VoiceWarnings(devices) {
     return devices;
 }
 
+/** Root-only warnings: voice/AT conditions from the log, plus a modem whose
+ *  USB link fell back below high speed (choppy audio, slow AT replies). */
+async function annotateDongleWarnings(devices) {
+    const annotated = await annotateE173VoiceWarnings(devices);
+    try {
+        annotateUsbLinkWarnings(annotated, readDongleSections(DONGLE_CONF_PATH));
+    } catch (_) {}
+    return annotated;
+}
+
 function stripDongleWarnings(devices) {
     if (!Array.isArray(devices)) return devices;
     return devices.map(device => {
@@ -12854,6 +12865,7 @@ function stripDongleWarnings(devices) {
         const copy = { ...device };
         delete copy.voiceEnableWarning;
         delete copy.nonFatalWarning;
+        delete copy.usbLinkWarning;
         return copy;
     });
 }
@@ -12887,10 +12899,10 @@ function getEnrichedDevices() {
                     devices = parseDevicesOutput(stdout, false, astDbMappings);
                 }
                 enrichDongleRouting(devices).then(async enriched => {
-                    cachedEnrichedDevices = await annotateE173VoiceWarnings(withConfiguredEmptySlots(enriched));
+                    cachedEnrichedDevices = await annotateDongleWarnings(withConfiguredEmptySlots(enriched));
                     lastEnrichedDevicesTime = Date.now();
                     resolve(cachedEnrichedDevices);
-                }).catch(async () => resolve(await annotateE173VoiceWarnings(withConfiguredEmptySlots(devices))));
+                }).catch(async () => resolve(await annotateDongleWarnings(withConfiguredEmptySlots(devices))));
             });
         });
     });

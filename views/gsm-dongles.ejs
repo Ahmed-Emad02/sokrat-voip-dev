@@ -3068,6 +3068,14 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             : ''
                     });
                 }
+                if (dev && dev.usbLinkWarning) {
+                    const uw = dev.usbLinkWarning;
+                    items.push({
+                        label: 'USB',
+                        message: isRtl ? (uw.messageAr || uw.messageEn) : (uw.messageEn || uw.messageAr),
+                        action: ''
+                    });
+                }
                 if (dev && dev.nonFatalWarning) {
                     const nw = dev.nonFatalWarning;
                     items.push({
