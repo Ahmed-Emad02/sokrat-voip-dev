@@ -1941,6 +1941,15 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 name.textContent = policy.extension + (policy.name ? ' · ' + policy.name : '');
                 row.appendChild(name);
 
+                const allLabel = document.createElement('label');
+                allLabel.className = 'inline-flex items-center gap-1 text-[10px] font-bold text-[var(--text-muted)] cursor-pointer';
+                const allBox = document.createElement('input');
+                allBox.type = 'checkbox';
+                allBox.className = 'h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer';
+                allBox.checked = policy.sms_dongles === null;
+                allLabel.append(allBox, document.createTextNode(isRtl ? 'الكل' : 'All'));
+                row.appendChild(allLabel);
+
                 const boxes = [];
                 dongles.forEach((dongle) => {
                     const dongleId = String(dongle.dongle_name || '').toLowerCase();
@@ -1949,7 +1958,9 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     const box = document.createElement('input');
                     box.type = 'checkbox';
                     box.className = 'h-3.5 w-3.5 accent-[var(--accent-color)] cursor-pointer';
-                    box.checked = Array.isArray(policy.sms_dongles) && policy.sms_dongles.includes(dongleId);
+                    box.checked = policy.sms_dongles === null
+                        || (Array.isArray(policy.sms_dongles) && policy.sms_dongles.includes(dongleId));
+                    box.disabled = policy.sms_dongles === null;
                     box.dataset.dongle = dongleId;
                     boxes.push(box);
                     const text = document.createElement('span');
@@ -1958,13 +1969,21 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     row.appendChild(label);
                 });
 
+                allBox.addEventListener('change', () => {
+                    boxes.forEach((box) => {
+                        box.disabled = allBox.checked;
+                        if (allBox.checked) box.checked = true;
+                    });
+                });
+
                 const save = document.createElement('button');
                 save.type = 'button';
                 save.className = 'ms-auto px-2 py-1 text-[10px] font-bold rounded bg-[var(--accent-color)] text-white cursor-pointer';
                 save.textContent = isRtl ? 'حفظ' : 'Save';
                 save.addEventListener('click', async () => {
                     const selected = boxes.filter((b) => b.checked).map((b) => b.dataset.dongle);
-                    const all = selected.length === boxes.length || selected.length === 0;
+                    // "All" is null; an empty selection means none, never all.
+                    const all = allBox.checked;
                     try {
                         const res = await fetch('/api/extension-policies/' + encodeURIComponent(policy.extension), {
                             method: 'POST',
@@ -1980,6 +1999,8 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         const data = await res.json();
                         if (!data.success) { smsAccessMsg(data.error || 'Failed', false); return; }
                         policy.sms_dongles = all ? null : selected;
+                        allBox.checked = all;
+                        boxes.forEach((box) => { box.disabled = all; });
                         smsAccessMsg((isRtl ? 'تم حفظ ' : 'Saved ') + policy.extension, true);
                     } catch (err) {
                         smsAccessMsg(err.message, false);
