@@ -17268,6 +17268,67 @@ app.post('/api/extension/v1/sms', requireExtensionSignature(pool), async (req, r
     }
 });
 
+// --- extension-signed call log for one contact (desktop contact panel) ---
+// Only calls this extension took part in: other agents' calls stay private.
+app.get('/api/extension/v1/calls', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const extension = String(req.sokratExtension || '');
+        const rawPhone = String(req.query.phone || '').trim();
+        if (!rawPhone) return res.status(400).json({ success: false, error: 'phone is required' });
+        const cleaned = cleanPhoneString(rawPhone) || rawPhone;
+        const digits = cleaned.replace(/\D/g, '');
+        if (digits.length < 3) return res.status(400).json({ success: false, error: 'phone is too short' });
+        const variants = [...new Set([...(getPhoneVariants(rawPhone, '20') || []), cleaned, digits].filter(Boolean))];
+        const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+        const own = [`SIP/${extension}-%`, `PJSIP/${extension}-%`];
+
+        const [rows] = await pool.query(
+            `SELECT c.calldate, c.src, c.dst, c.channel, c.dstchannel, c.disposition,
+                    c.billsec, c.uniqueid, c.linkedid, c.recordingfile
+               FROM cdr c
+              WHERE (c.src IN (?) OR c.dst IN (?) OR c.cnum IN (?) OR c.did IN (?))
+                AND (c.src = ? OR c.dst = ? OR c.channel LIKE ? OR c.channel LIKE ?
+                     OR c.dstchannel LIKE ? OR c.dstchannel LIKE ?)
+              ORDER BY c.calldate DESC
+              LIMIT ?`,
+            [variants, variants, variants, variants, extension, extension, own[0], own[1], own[0], own[1], limit * 4]
+        );
+
+        // One call can leave several CDR rows (queue legs, retries): keep the
+        // answered leg with the longest talk time, else the first row seen.
+        const byCall = new Map();
+        for (const row of rows || []) {
+            const key = row.linkedid || row.uniqueid;
+            const answered = String(row.disposition).toUpperCase() === 'ANSWERED';
+            const current = byCall.get(key);
+            if (!current || (answered && (!current.answered || Number(row.billsec) > Number(current.row.billsec)))) {
+                byCall.set(key, { row, answered });
+            }
+        }
+        const ownChannel = new RegExp(`^(PJSIP|SIP)/${extension.replace(/[^\w]/g, '')}-`);
+        const calls = [...byCall.values()].slice(0, limit).map(({ row, answered }) => {
+            const outbound = row.src === extension || ownChannel.test(String(row.channel || ''));
+            const trunk = `${row.channel || ''} ${row.dstchannel || ''}`.match(/Dongle\/([\w-]+?)(?:-|\s|$)/i);
+            const disposition = String(row.disposition || '').toUpperCase();
+            return {
+                id: row.linkedid || row.uniqueid,
+                time: new Date(row.calldate).getTime(),
+                direction: outbound ? 'outbound' : 'inbound',
+                status: answered ? 'answered' : (disposition === 'BUSY' ? 'busy' : (outbound ? 'no_answer' : 'missed')),
+                duration: answered ? Number(row.billsec) || 0 : 0,
+                peer: outbound ? row.dst : row.src,
+                via: trunk ? trunk[1].toLowerCase() : null,
+                recorded: Boolean(row.recordingfile)
+            };
+        });
+        return res.json({ success: true, extension, calls });
+    } catch (error) {
+        console.error('[extension-calls] contact log:', error.message);
+        return res.status(500).json({ success: false, error: 'Call log unavailable' });
+    }
+});
+
 app.post('/api/gsm-dongles/send-sms', requireAuth, requireActionPermission('gsm-sms-send'), async (req, res) => {
     try {
         const { dongleId, simNumber, to, message } = req.body;
