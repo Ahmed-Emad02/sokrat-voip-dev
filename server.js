@@ -1502,6 +1502,11 @@ async function initAuthDb() {
     await ensureDbColumn(conn, 'dialer_campaigns', 'mask_phone_numbers', 'TINYINT(1) DEFAULT 0');
     await ensureDbColumn(conn, 'dialer_campaigns', 'lead_fields', 'TEXT DEFAULT NULL');
     await ensureDbColumn(conn, 'dialer_campaigns', 'followup_fields', 'LONGTEXT DEFAULT NULL');
+    // Retry policy and calling hours (HH:MM, server local time; NULL = any time).
+    await ensureDbColumn(conn, 'dialer_campaigns', 'max_attempts', 'INT DEFAULT 3');
+    await ensureDbColumn(conn, 'dialer_campaigns', 'retry_delay_minutes', 'INT DEFAULT 30');
+    await ensureDbColumn(conn, 'dialer_campaigns', 'call_window_start', 'VARCHAR(5) DEFAULT NULL');
+    await ensureDbColumn(conn, 'dialer_campaigns', 'call_window_end', 'VARCHAR(5) DEFAULT NULL');
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS dialer_leads (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -26401,6 +26406,62 @@ const DIALER_AGENT_COOLDOWN_SEC = 30;
 const DIALER_AGENT_LEG_CAUSE = 998;
 // Longest an agent is held waiting for a mandatory follow-up form.
 const DIALER_FOLLOWUP_HOLD_SEC = 600;
+// Lead outcomes that are retried (after the campaign's retry delay) until the
+// campaign's attempt limit; 'machine' and 'completed' are final.
+const DIALER_RETRYABLE_OUTCOMES = new Set(['busy', 'no_answer', 'failed', 'abandoned', 'stale']);
+
+function dialerMaxAttempts(camp) {
+    const n = parseInt(camp && camp.max_attempts, 10);
+    return Number.isInteger(n) && n >= 1 ? Math.min(n, 10) : DIALER_MAX_ATTEMPTS;
+}
+
+function dialerRetryDelayMinutes(camp) {
+    const n = parseInt(camp && camp.retry_delay_minutes, 10);
+    return Number.isInteger(n) && n >= 0 ? Math.min(n, 1440) : 30;
+}
+
+function normalizeDialerClock(value) {
+    const m = String(value == null ? '' : value).trim().match(/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+}
+
+/** Campaign retry/calling-hours fields from a create/update body. */
+function normalizeDialerSchedule(body) {
+    const src = body || {};
+    const maxAttempts = parseInt(src.max_attempts, 10);
+    const retryDelay = parseInt(src.retry_delay_minutes, 10);
+    const start = normalizeDialerClock(src.call_window_start);
+    const end = normalizeDialerClock(src.call_window_end);
+    return {
+        max_attempts: Number.isInteger(maxAttempts) ? Math.min(10, Math.max(1, maxAttempts)) : DIALER_MAX_ATTEMPTS,
+        retry_delay_minutes: Number.isInteger(retryDelay) ? Math.min(1440, Math.max(0, retryDelay)) : 30,
+        // A window needs both ends; equal ends mean "no restriction".
+        call_window_start: start && end && start !== end ? start : null,
+        call_window_end: start && end && start !== end ? end : null
+    };
+}
+
+/** True when the campaign may dial now. Windows may cross midnight (21:00-02:00). */
+function isWithinDialerCallWindow(camp, now = new Date()) {
+    const start = normalizeDialerClock(camp && camp.call_window_start);
+    const end = normalizeDialerClock(camp && camp.call_window_end);
+    if (!start || !end || start === end) return true;
+    const toMin = (hhmm) => parseInt(hhmm.slice(0, 2), 10) * 60 + parseInt(hhmm.slice(3), 10);
+    const cur = now.getHours() * 60 + now.getMinutes();
+    const a = toMin(start);
+    const b = toMin(end);
+    return a < b ? (cur >= a && cur < b) : (cur >= a || cur < b);
+}
+
+/** Lead status after a counted attempt ended with `terminalStatus`. */
+function dialerLeadStatusAfter(terminalStatus, totalAttempts, maxAttempts) {
+    if (terminalStatus === 'completed') return 'connected';
+    if (terminalStatus === 'machine') return 'machine';
+    if (DIALER_RETRYABLE_OUTCOMES.has(terminalStatus) && totalAttempts < maxAttempts) return 'pending';
+    if (terminalStatus === 'busy' || terminalStatus === 'no_answer') return terminalStatus;
+    return 'failed';
+}
+
 let isDialerLeader = false;
 let dialerLeaderLockConnection = null;
 const dialerRecentAttempts = [];
@@ -26518,9 +26579,10 @@ function isDialerAttemptLive(att, liveChannels) {
 async function reconcileStaleAttempts() {
     try {
         const [expiredAttempts] = await pool.query(`
-            SELECT attempt_uuid, campaign_id, lead_id, agent_extension, channel, status
-            FROM \`asterisk\`.\`dialer_call_attempts\`
-            WHERE active_flag = 1 AND lease_expires_at < NOW()
+            SELECT a.attempt_uuid, a.campaign_id, a.lead_id, a.agent_extension, a.channel, a.status, c.max_attempts
+            FROM \`asterisk\`.\`dialer_call_attempts\` a
+            LEFT JOIN \`asterisk\`.\`dialer_campaigns\` c ON c.id = a.campaign_id
+            WHERE a.active_flag = 1 AND a.lease_expires_at < NOW()
         `);
 
         if (expiredAttempts && expiredAttempts.length > 0) {
@@ -26549,7 +26611,7 @@ async function reconcileStaleAttempts() {
 
                 const [attCountRow] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = ? AND COALESCE(cause_code, 0) <> ' + DIALER_AGENT_LEG_CAUSE, [att.lead_id]);
                 const totalAttempts = attCountRow[0]?.cnt || 1;
-                const newStatus = totalAttempts >= DIALER_MAX_ATTEMPTS ? 'failed' : 'pending';
+                const newStatus = dialerLeadStatusAfter('stale', totalAttempts, dialerMaxAttempts(att));
 
                 await pool.query('UPDATE `asterisk`.`dialer_leads` SET status = ?, attempts = ? WHERE id = ? AND status = "dialing"', [newStatus, totalAttempts, att.lead_id]);
                 if (att.agent_extension) {
@@ -26590,7 +26652,7 @@ async function reconcileStaleAttempts() {
     }
 }
 
-async function claimNextLeadAtomic(campaignId) {
+async function claimNextLeadAtomic(campaignId, retryDelayMinutes = 0) {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
@@ -26600,10 +26662,11 @@ async function claimNextLeadAtomic(campaignId) {
             FROM \`asterisk\`.\`dialer_leads\` l
             LEFT JOIN \`asterisk\`.\`dialer_dnc\` d ON d.phone_number = l.phone_number
             WHERE l.campaign_id = ? AND l.status = 'pending' AND d.phone_number IS NULL
+              AND (l.last_called_at IS NULL OR l.last_called_at <= NOW() - INTERVAL ? MINUTE)
             ORDER BY l.id ASC
             LIMIT 1
             FOR UPDATE
-        `, [campaignId]);
+        `, [campaignId, Math.max(0, parseInt(retryDelayMinutes, 10) || 0)]);
 
         if (leads.length === 0) {
             await conn.rollback();
@@ -26710,6 +26773,10 @@ async function runDialerPacerCycle() {
                 continue;
             }
 
+            // Calling hours: leave the campaign running but place no new calls
+            // outside its window (calls in progress are not touched).
+            if (!isWithinDialerCallWindow(camp)) continue;
+
             // AI campaigns do not reserve a human agent. The AI SIP endpoint is
             // the second leg; the pacer still awards one lead per free dongle.
             const isAiCampaign = String(camp.agent_kind || 'human') === 'ai' && Number(camp.ai_agent_id) > 0;
@@ -26777,7 +26844,7 @@ async function runDialerPacerCycle() {
                 if (aiSlots <= 0) continue;
 
                 for (let i = 0; i < aiSlots; i++) {
-                    const claim = await claimNextLeadAtomic(campId);
+                    const claim = await claimNextLeadAtomic(campId, dialerRetryDelayMinutes(camp));
                     if (!claim) break;
                     const { attemptUuid, lead } = claim;
                     const selectedDongle = aiFreeDongles.length > 0 ? aiFreeDongles.shift() : null;
@@ -26943,7 +27010,7 @@ async function runDialerPacerCycle() {
 
             // 4. Dispatch Calls
             for (let i = 0; i < incrementalLaunches; i++) {
-                const claim = await claimNextLeadAtomic(campId);
+                const claim = await claimNextLeadAtomic(campId, dialerRetryDelayMinutes(camp));
                 if (!claim) break;
 
                 const { attemptUuid, lead } = claim;
@@ -26977,7 +27044,10 @@ async function runDialerPacerCycle() {
                 });
 
                 if (amiClient) {
-                    const outboundContext = camp.outbound_route_id ? `outrt-${camp.outbound_route_id}` : 'from-internal';
+                    // outrt-<id> is the FreePBX context of the campaign's route; without one
+                    // use every outbound route, never from-internal (a short lead number
+                    // could otherwise ring an internal extension or feature code).
+                    const outboundContext = camp.outbound_route_id ? `outrt-${parseInt(camp.outbound_route_id, 10)}` : 'outbound-allroutes';
                     const cidNum = sanitizeAmiValue(camp.origination_caller_id || '101');
                     const cleanAttemptUuid = sanitizeAmiValue(attemptUuid);
                     const cleanAgent = sanitizeAmiValue(assignedAgent);
@@ -27285,8 +27355,12 @@ async function releaseDialerAgentLegFailure(attemptUuid, reasonLabel, causeCode 
         if (!upd || !upd.affectedRows) return;
 
         await pool.query(
-            'UPDATE `asterisk`.`dialer_leads` SET status = "pending", attempts = GREATEST(attempts - 1, 0) WHERE id = ? AND status = "dialing"',
-            [att.lead_id]
+            `UPDATE \`asterisk\`.\`dialer_leads\`
+             SET status = "pending", attempts = GREATEST(attempts - 1, 0),
+                 last_called_at = (SELECT MAX(a.created_at) FROM \`asterisk\`.\`dialer_call_attempts\` a
+                                   WHERE a.lead_id = ? AND COALESCE(a.cause_code, 0) <> ${DIALER_AGENT_LEG_CAUSE})
+             WHERE id = ? AND status = "dialing"`,
+            [att.lead_id, att.lead_id]
         );
         if (att.agent_extension) {
             const cooldownUntil = new Date(Date.now() + DIALER_AGENT_COOLDOWN_SEC * 1000);
@@ -27339,17 +27413,14 @@ async function finalizeAttempt(attemptUuid, terminalStatus, causeCode = 0) {
 
         const [attCountRow] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = ? AND COALESCE(cause_code, 0) <> ' + DIALER_AGENT_LEG_CAUSE, [att.lead_id]);
         const totalAttempts = attCountRow[0]?.cnt || 1;
-        let leadStatus = 'failed';
-        if (terminalStatus === 'completed') leadStatus = 'connected';
-        else if (terminalStatus === 'machine') leadStatus = 'machine';
-        else if (terminalStatus === 'busy') leadStatus = 'busy';
-        else if (terminalStatus === 'no_answer') leadStatus = 'no_answer';
-        else if (totalAttempts < DIALER_MAX_ATTEMPTS) leadStatus = 'pending';
+        const [cRows] = await pool.query('SELECT wrapup_time_sec, followup_fields, max_attempts FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [att.campaign_id]);
+        // Busy / no answer / failed are retried after the campaign's retry
+        // delay until its attempt limit; the claim query enforces the delay.
+        const leadStatus = dialerLeadStatusAfter(terminalStatus, totalAttempts, dialerMaxAttempts(cRows[0]));
 
-        await pool.query('UPDATE `asterisk`.`dialer_leads` SET status = ?, attempts = ? WHERE id = ?', [leadStatus, totalAttempts, att.lead_id]);
+        await pool.query('UPDATE `asterisk`.`dialer_leads` SET status = ?, attempts = ? WHERE id = ? AND status <> "dnc"', [leadStatus, totalAttempts, att.lead_id]);
 
         if (att.agent_extension) {
-            const [cRows] = await pool.query('SELECT wrapup_time_sec, followup_fields FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [att.campaign_id]);
             let wrapupSec = (terminalStatus === 'completed') ? (cRows[0]?.wrapup_time_sec || 15) : 3;
             // "Agent must submit before the next dialer call": the desktop app
             // and Chrome extension show the form after every dialer call, and
@@ -27674,8 +27745,8 @@ app.post('/api/dialer/campaigns', requireAuth, requireRootForDialer, async (req,
             cleanDongles,
             cleanAgents,
             cidNum,
-            parseInt(wrapup_time_sec, 10) || 15,
-            parseInt(max_concurrent_dials, 10) || 1,
+            Math.min(600, Math.max(0, parseInt(wrapup_time_sec, 10) || 15)),
+            Math.min(50, Math.max(1, parseInt(max_concurrent_dials, 10) || 1)),
             aiAgentId ? 'ai' : 'human',
             aiAgentId
         ]);
@@ -27687,6 +27758,11 @@ app.post('/api/dialer/campaigns', requireAuth, requireRootForDialer, async (req,
         await pool.query('UPDATE `asterisk`.`dialer_campaigns` SET lead_fields = ? WHERE id = ?', [JSON.stringify(cleanLeadFields), r.insertId]);
         const cleanFollowup = dialerFollowup.normalizeFollowupConfig(followup_fields);
         await pool.query('UPDATE `asterisk`.`dialer_campaigns` SET followup_fields = ? WHERE id = ?', [JSON.stringify(cleanFollowup), r.insertId]);
+        const schedule = normalizeDialerSchedule(req.body);
+        await pool.query(
+            'UPDATE `asterisk`.`dialer_campaigns` SET max_attempts = ?, retry_delay_minutes = ?, call_window_start = ?, call_window_end = ? WHERE id = ?',
+            [schedule.max_attempts, schedule.retry_delay_minutes, schedule.call_window_start, schedule.call_window_end, r.insertId]
+        );
 
         res.json({ success: true, id: r.insertId, lead_fields: cleanLeadFields, followup_fields: cleanFollowup, message: 'Campaign created successfully' });
     } catch (err) {
@@ -27734,8 +27810,8 @@ app.put('/api/dialer/campaigns/:id', requireAuth, requireRootForDialer, async (r
             cleanDongles,
             cleanAgents,
             origination_caller_id ? sanitizeAmiValue(origination_caller_id) : '101',
-            parseInt(wrapup_time_sec, 10) || 15,
-            parseInt(max_concurrent_dials, 10) || 1,
+            Math.min(600, Math.max(0, parseInt(wrapup_time_sec, 10) || 15)),
+            Math.min(50, Math.max(1, parseInt(max_concurrent_dials, 10) || 1)),
             mask_phone_numbers ? 1 : 0,
             aiAgentId ? 'ai' : 'human',
             aiAgentId,
@@ -27743,6 +27819,15 @@ app.put('/api/dialer/campaigns/:id', requireAuth, requireRootForDialer, async (r
         ]);
         const cleanLeadFields = normalizeDialerFieldDefinitions(lead_fields);
         await pool.query('UPDATE `asterisk`.`dialer_campaigns` SET lead_fields = ? WHERE id = ?', [JSON.stringify(cleanLeadFields), id]);
+        // Older dashboards (federated nodes) do not send the schedule fields:
+        // keep the stored values unless the body carries them.
+        if (['max_attempts', 'retry_delay_minutes', 'call_window_start', 'call_window_end'].some(k => req.body[k] !== undefined)) {
+            const schedule = normalizeDialerSchedule(req.body);
+            await pool.query(
+                'UPDATE `asterisk`.`dialer_campaigns` SET max_attempts = ?, retry_delay_minutes = ?, call_window_start = ?, call_window_end = ? WHERE id = ?',
+                [schedule.max_attempts, schedule.retry_delay_minutes, schedule.call_window_start, schedule.call_window_end, id]
+            );
+        }
         let cleanFollowup = null;
         if (followup_fields !== undefined) {
             cleanFollowup = dialerFollowup.normalizeFollowupConfig(followup_fields);
@@ -27777,20 +27862,27 @@ app.post('/api/dialer/campaigns/:id/control', requireAuth, requireRootForDialer,
         if (!isRootSession(req) && isAiCampaignRow(controlAccess)) return denyAiRootOnly(res);
 
         if (action === 'reset') {
+            // Leads on a live call ('dialing') keep their attempt; they finish
+            // normally. Do-not-call leads stay excluded.
             await pool.query(`
                 UPDATE \`asterisk\`.\`dialer_leads\`
                 SET status = 'pending', attempts = 0, last_called_at = NULL, disposition = NULL
-                WHERE campaign_id = ? AND status != 'connected'
-            `, [id]);
-            await pool.query(`
-                UPDATE \`asterisk\`.\`dialer_call_attempts\`
-                SET active_flag = NULL, status = 'stale'
-                WHERE campaign_id = ? AND active_flag = 1
+                WHERE campaign_id = ? AND status NOT IN ('connected', 'dialing', 'dnc')
             `, [id]);
             return res.json({ success: true, message: 'Campaign leads reset to pending' });
         }
 
         if (action === 'delete') {
+            // Deleting under live calls orphans their events and agents.
+            const [[campRow]] = await pool.query('SELECT status FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [id]);
+            const [[liveRow]] = await pool.query('SELECT COUNT(*) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE campaign_id = ? AND active_flag = 1', [id]);
+            if ((campRow && campRow.status === 'running') || Number(liveRow && liveRow.cnt) > 0) {
+                return res.status(409).json({
+                    success: false,
+                    code: 'campaign_busy',
+                    error: 'Pause the campaign and wait for its calls to end before deleting it.'
+                });
+            }
             await pool.query('DELETE FROM `asterisk`.`dialer_call_attempts` WHERE campaign_id = ?', [id]);
             await pool.query('DELETE FROM `asterisk`.`dialer_leads` WHERE campaign_id = ?', [id]);
             await pool.query('DELETE FROM `asterisk`.`dialer_campaigns` WHERE id = ?', [id]);

@@ -417,8 +417,10 @@ test('SMOKE TEST 6: Asterisk Dialplan & AMI Integration Verification', async () 
     // 1. Verify Asterisk dialplan contexts
     const progressiveContext = execSync('/usr/sbin/asterisk -rx "dialplan show from-autodialer-progressive"', { encoding: 'utf8' });
     assert.ok(progressiveContext.includes('from-autodialer-progressive'), 'from-autodialer-progressive context exists');
-    assert.ok(progressiveContext.includes('CALLERID(name)=${LEAD_NAME}'), 'Sets caller name from LEAD_NAME');
-    assert.ok(progressiveContext.includes('CALLERID(num)=${LEAD_PHONE}'), 'Sets caller number from LEAD_PHONE');
+    // The lead leg goes out as the agent's extension (not the lead's own number).
+    assert.ok(progressiveContext.includes('CALLERID(num)=${IF($["${AGENT_EXTEN}"!=""]?${AGENT_EXTEN}:${ORIGINATION_CALLER_ID})}'), 'Lead leg caller ID is the agent extension');
+    assert.ok(!progressiveContext.includes('CALLERID(num)=${LEAD_PHONE}'), 'Lead is not shown their own number');
+    assert.ok(progressiveContext.includes('ROUTE_CTX='), 'Lead leg uses the campaign outbound route');
     assert.ok(progressiveContext.includes('sub-autodialer-progressive-connect'), 'U-option hooks sub-autodialer-progressive-connect');
     assert.ok(progressiveContext.includes('sub-autodialer-progressive-hangup'), 'Hangup handler hooks sub-autodialer-progressive-hangup');
 

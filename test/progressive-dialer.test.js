@@ -138,8 +138,9 @@ test('4. Progressive Pacer Engine Uses Local Channel and Selected Dongles', () =
 test('5. Asterisk Dialplan Contexts for Progressive Auto-Dialing', () => {
     const dialplanOutput = execSync('/usr/sbin/asterisk -rx "dialplan show from-autodialer-progressive"', { encoding: 'utf8' });
     assert.ok(dialplanOutput.includes('Context \'from-autodialer-progressive\''), 'from-autodialer-progressive exists in dialplan');
-    assert.ok(dialplanOutput.includes('CALLERID(name)=${LEAD_NAME}'), 'Sets caller name from LEAD_NAME variable');
-    assert.ok(dialplanOutput.includes('CALLERID(num)=${LEAD_PHONE}'), 'Sets caller number from LEAD_PHONE variable');
+    // The lead leg presents the agent's extension, never the lead's own number.
+    assert.ok(dialplanOutput.includes('CALLERID(num)=${IF($["${AGENT_EXTEN}"!=""]?${AGENT_EXTEN}:${ORIGINATION_CALLER_ID})}'), 'Lead leg caller ID is the agent extension');
+    assert.ok(!dialplanOutput.includes('CALLERID(num)=${LEAD_PHONE}'), 'Lead is not shown their own number');
     assert.ok(dialplanOutput.includes('Dial(${DIAL_TARGET}'), 'Dials specific target dongle if set');
 
     const connectOutput = execSync('/usr/sbin/asterisk -rx "dialplan show sub-autodialer-progressive-connect"', { encoding: 'utf8' });

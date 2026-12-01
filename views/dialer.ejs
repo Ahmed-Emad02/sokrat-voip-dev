@@ -245,6 +245,27 @@ const isRtl = activeLang === 'ar';
                                     <input type="number" id="campWrapupSec" value="15" min="0" max="300" class="config-input w-full text-xs">
                                 </div>
                             </div>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="campMaxAttempts"><%= isRtl ? 'أقصى عدد محاولات للرقم' : 'Max attempts per lead' %></label>
+                                    <input type="number" id="campMaxAttempts" value="3" min="1" max="10" class="config-input w-full text-xs">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="campRetryDelay"><%= isRtl ? 'إعادة المحاولة بعد (دقيقة)' : 'Retry after (min)' %></label>
+                                    <input type="number" id="campRetryDelay" value="30" min="0" max="1440" class="config-input w-full text-xs">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="campWindowStart"><%= isRtl ? 'بداية ساعات الاتصال' : 'Calling hours from' %></label>
+                                    <input type="time" id="campWindowStart" class="config-input w-full text-xs">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="campWindowEnd"><%= isRtl ? 'نهاية ساعات الاتصال' : 'Calling hours to' %></label>
+                                    <input type="time" id="campWindowEnd" class="config-input w-full text-xs">
+                                </div>
+                            </div>
+                            <p class="text-[10px] text-[var(--text-muted)] -mt-1"><%= isRtl ? 'المشغول ولم يرد والفاشل يعاد الاتصال بهم بعد المدة المحددة. اترك ساعات الاتصال فارغة للاتصال في أي وقت (بتوقيت السيرفر).' : 'Busy, no-answer and failed leads are retried after the delay. Leave calling hours empty to dial at any time (server time).' %></p>
                             <label class="p-2.5 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg flex items-center justify-between gap-3 cursor-pointer hover:border-[var(--border-accent)] transition select-none">
                                 <span class="text-xs font-bold text-[var(--text-primary)]">
                                     <%= isRtl ? 'إخفاء أرقام العملاء على شاشة الموظف (010*****380)' : 'Mask Numbers on Agent Screen' %>
@@ -1606,6 +1627,7 @@ const isRtl = activeLang === 'ar';
                                         <span class="text-[var(--text-muted)]">${isRtl ? 'السرعة' : 'Pacing'}:</span>
                                         <span class="font-bold text-[var(--text-primary)]">${c.max_concurrent_dials || 1} ${isRtl ? 'خطوط متزامنة' : 'dials'}</span>
                                         <span class="text-[var(--text-muted)]">(${c.wrapup_time_sec || 15}s ${isRtl ? 'إنهاء' : 'wrap'})</span>
+                                        ${c.call_window_start && c.call_window_end ? `<span class="text-[var(--text-muted)]" dir="ltr">· ${escapeHtml(String(c.call_window_start).slice(0, 5))}–${escapeHtml(String(c.call_window_end).slice(0, 5))}</span>` : ''}
                                     </div>
                                     <span class="text-zinc-600 font-bold">•</span>
                                     <div class="flex items-center gap-1">
@@ -1777,6 +1799,10 @@ const isRtl = activeLang === 'ar';
             document.getElementById('campOutboundRoute').value = '';
             document.getElementById('campMaxDials').value = '1';
             document.getElementById('campWrapupSec').value = '15';
+            document.getElementById('campMaxAttempts').value = '3';
+            document.getElementById('campRetryDelay').value = '30';
+            document.getElementById('campWindowStart').value = '';
+            document.getElementById('campWindowEnd').value = '';
             if (document.getElementById('campMaskPhone')) document.getElementById('campMaskPhone').checked = false;
             if (document.getElementById('campAgentKind')) document.getElementById('campAgentKind').value = 'human';
             toggleCampAiAgent();
@@ -1809,6 +1835,10 @@ const isRtl = activeLang === 'ar';
             document.getElementById('campName').value = camp.name || '';
             document.getElementById('campMaxDials').value = camp.max_concurrent_dials || 1;
             document.getElementById('campWrapupSec').value = camp.wrapup_time_sec || 15;
+            document.getElementById('campMaxAttempts').value = camp.max_attempts || 3;
+            document.getElementById('campRetryDelay').value = camp.retry_delay_minutes != null ? camp.retry_delay_minutes : 30;
+            document.getElementById('campWindowStart').value = camp.call_window_start ? String(camp.call_window_start).slice(0, 5) : '';
+            document.getElementById('campWindowEnd').value = camp.call_window_end ? String(camp.call_window_end).slice(0, 5) : '';
             if (document.getElementById('campMaskPhone')) document.getElementById('campMaskPhone').checked = Boolean(camp.mask_phone_numbers);
             if (document.getElementById('campAgentKind')) document.getElementById('campAgentKind').value = camp.agent_kind === 'ai' ? 'ai' : 'human';
             toggleCampAiAgent();
@@ -1845,6 +1875,10 @@ const isRtl = activeLang === 'ar';
                 assigned_agents: selectedAgents,
                 max_concurrent_dials: parseInt(document.getElementById('campMaxDials').value, 10) || 1,
                 wrapup_time_sec: parseInt(document.getElementById('campWrapupSec').value, 10) || 15,
+                max_attempts: parseInt(document.getElementById('campMaxAttempts').value, 10) || 3,
+                retry_delay_minutes: parseInt(document.getElementById('campRetryDelay').value, 10) || 0,
+                call_window_start: document.getElementById('campWindowStart').value || null,
+                call_window_end: document.getElementById('campWindowEnd').value || null,
                 mask_phone_numbers: document.getElementById('campMaskPhone')?.checked ? 1 : 0,
                 agent_kind: document.getElementById('campAgentKind')?.value || 'human',
                 ai_agent_id: document.getElementById('campAiAgent')?.value || null,

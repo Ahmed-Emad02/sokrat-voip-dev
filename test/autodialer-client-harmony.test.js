@@ -214,7 +214,7 @@ test('agent leg is originated asynchronously with a ring timeout', () => {
 test('a failed agent leg requeues the lead without spending an attempt and cools the agent down', () => {
     const engine = engineSection();
     assert.match(engine, /async function releaseDialerAgentLegFailure/);
-    assert.match(engine, /SET status = "pending", attempts = GREATEST\(attempts - 1, 0\) WHERE id = \? AND status = "dialing"/);
+    assert.match(engine, /SET status = "pending", attempts = GREATEST\(attempts - 1, 0\),\s*last_called_at = \(SELECT MAX\(a\.created_at\)/);
     assert.match(engine, /DIALER_AGENT_COOLDOWN_SEC \* 1000/);
     // Attempt counts used for the retry limit ignore agent-leg failures.
     const counts = engine.match(/SELECT COUNT\(\*\) AS cnt FROM `asterisk`.`dialer_call_attempts` WHERE lead_id = \?[^']*'/g) || [];
@@ -263,11 +263,105 @@ test('installers ship the agent-leg context the clients rely on', () => {
     for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'scripts/safe-upgrade.sh']) {
         const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
         const from = text.indexOf('[autodialer-agent-setup]');
-        const ctx = text.slice(from, text.indexOf('[from-autodialer-progressive]', from));
+        const ctx = text.slice(from, text.indexOf('[sub-autodialer-progressive-connect]', from));
         assert.match(ctx, /X-Sokrat-AutoDialer\)=1/, `${file}: dialer marker header`);
         assert.match(ctx, /SHARED\(BLKVM,\$\{CHANNEL\}\)=TRUE/, `${file}: voicemail blocked on the agent leg`);
         assert.match(ctx, /__CWIGNORE=TRUE/, `${file}: no call waiting on the agent leg`);
+        assert.match(ctx, /__CFIGNORE=TRUE/, `${file}: agent call forwarding ignored`);
+        assert.match(ctx, /Set\(SCREEN=autodialer\)/, `${file}: CFU/CFB redirect skipped`);
+        assert.match(ctx, /; sokrat-autodialer-dialplan v2/, `${file}: v2 marker`);
+        assert.match(ctx, /Set\(CALLERID\(num\)=\$\{IF\(\$\["\$\{AGENT_EXTEN\}"!=""\]\?\$\{AGENT_EXTEN\}:\$\{ORIGINATION_CALLER_ID\}\)\}\)/, `${file}: lead sees the agent's caller ID, not their own number`);
+        assert.ok(!/CALLERID\(num\)=\$\{LEAD_PHONE\}/.test(ctx), `${file}: lead number no longer used as caller ID`);
+        assert.match(ctx, /ROUTE_CTX=\$\{IF\(\$\["\$\{OUTBOUND_CONTEXT\}"=""\]\?outbound-allroutes:\$\{OUTBOUND_CONTEXT\}\)\}/, `${file}: campaign route honoured`);
     }
     const upgrade = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'safe-upgrade.sh'), 'utf8');
-    assert.match(upgrade, /Upgraded \[autodialer-agent-setup\]/, 'existing installs are upgraded in place');
+    assert.match(upgrade, /Upgraded auto-dialer dialplan to v2/, 'existing installs are upgraded in place');
+});
+
+
+// ---------------------------------------------------------------------------
+// Retry policy, calling hours, routes, reset/delete
+// ---------------------------------------------------------------------------
+function loadEngineHelpers() {
+    const start = serverJs.indexOf('const DIALER_MAX_ATTEMPTS = 3;');
+    const end = serverJs.indexOf('let isDialerLeader = false;');
+    assert.ok(start > 0 && end > start);
+    const sandbox = {};
+    require('vm').runInNewContext(serverJs.slice(start, end) + `
+        this.helpers = { dialerMaxAttempts, dialerRetryDelayMinutes, normalizeDialerSchedule,
+            isWithinDialerCallWindow, dialerLeadStatusAfter };`, sandbox);
+    return sandbox.helpers;
+}
+
+test('busy / no-answer / failed are retried until the campaign limit, then keep their outcome', () => {
+    const { dialerLeadStatusAfter } = loadEngineHelpers();
+    assert.equal(dialerLeadStatusAfter('busy', 1, 3), 'pending');
+    assert.equal(dialerLeadStatusAfter('no_answer', 2, 3), 'pending');
+    assert.equal(dialerLeadStatusAfter('failed', 1, 3), 'pending');
+    assert.equal(dialerLeadStatusAfter('busy', 3, 3), 'busy');
+    assert.equal(dialerLeadStatusAfter('no_answer', 3, 3), 'no_answer');
+    assert.equal(dialerLeadStatusAfter('abandoned', 3, 3), 'failed');
+    assert.equal(dialerLeadStatusAfter('stale', 1, 3), 'pending');
+    assert.equal(dialerLeadStatusAfter('completed', 1, 3), 'connected');
+    assert.equal(dialerLeadStatusAfter('machine', 1, 3), 'machine');
+});
+
+test('campaign schedule input is clamped and a window needs both ends', () => {
+    const { normalizeDialerSchedule, dialerMaxAttempts, dialerRetryDelayMinutes } = loadEngineHelpers();
+    assert.deepEqual({ ...normalizeDialerSchedule({ max_attempts: '0', retry_delay_minutes: '-5', call_window_start: '9:00', call_window_end: '21:30' }) },
+        { max_attempts: 1, retry_delay_minutes: 0, call_window_start: '09:00', call_window_end: '21:30' });
+    assert.deepEqual({ ...normalizeDialerSchedule({ max_attempts: 99, call_window_start: '09:00' }) },
+        { max_attempts: 10, retry_delay_minutes: 30, call_window_start: null, call_window_end: null });
+    assert.equal(normalizeDialerSchedule({ call_window_start: '25:00', call_window_end: '10:00' }).call_window_start, null);
+    assert.equal(dialerMaxAttempts({}), 3);
+    assert.equal(dialerRetryDelayMinutes({ retry_delay_minutes: 0 }), 0);
+});
+
+test('calling hours, including windows that cross midnight', () => {
+    const { isWithinDialerCallWindow } = loadEngineHelpers();
+    const at = (h, m) => { const d = new Date(2026, 11, 1, h, m); return d; };
+    const day = { call_window_start: '09:00', call_window_end: '21:00' };
+    assert.equal(isWithinDialerCallWindow(day, at(8, 59)), false);
+    assert.equal(isWithinDialerCallWindow(day, at(9, 0)), true);
+    assert.equal(isWithinDialerCallWindow(day, at(20, 59)), true);
+    assert.equal(isWithinDialerCallWindow(day, at(21, 0)), false);
+    const night = { call_window_start: '21:00', call_window_end: '02:00' };
+    assert.equal(isWithinDialerCallWindow(night, at(23, 0)), true);
+    assert.equal(isWithinDialerCallWindow(night, at(1, 30)), true);
+    assert.equal(isWithinDialerCallWindow(night, at(12, 0)), false);
+    assert.equal(isWithinDialerCallWindow({}, at(3, 0)), true);
+});
+
+test('engine applies the retry delay, the window and the campaign limit', () => {
+    const engine = engineSection();
+    assert.match(engine, /AND \(l\.last_called_at IS NULL OR l\.last_called_at <= NOW\(\) - INTERVAL \? MINUTE\)/);
+    assert.equal((engine.match(/claimNextLeadAtomic\(campId, dialerRetryDelayMinutes\(camp\)\)/g) || []).length, 2);
+    assert.match(engine, /if \(!isWithinDialerCallWindow\(camp\)\) continue;/);
+    assert.match(engine, /dialerLeadStatusAfter\(terminalStatus, totalAttempts, dialerMaxAttempts\(cRows\[0\]\)\)/);
+    assert.match(engine, /dialerLeadStatusAfter\('stale', totalAttempts, dialerMaxAttempts\(att\)\)/);
+    for (const col of ['max_attempts', 'retry_delay_minutes', 'call_window_start', 'call_window_end']) {
+        assert.match(serverJs, new RegExp(`ensureDbColumn\\(conn, 'dialer_campaigns', '${col}'`));
+    }
+});
+
+test('lead leg uses the campaign route context, never from-internal', () => {
+    const engine = engineSection();
+    assert.match(engine, /camp\.outbound_route_id \? `outrt-\$\{parseInt\(camp\.outbound_route_id, 10\)\}` : 'outbound-allroutes'/);
+    assert.ok(!/: 'from-internal';/.test(engine));
+});
+
+test('reset leaves live and do-not-call leads alone; delete refuses a busy campaign', () => {
+    const start = serverJs.indexOf("app.post('/api/dialer/campaigns/:id/control'");
+    const route = serverJs.slice(start, start + 4000);
+    assert.match(route, /status NOT IN \('connected', 'dialing', 'dnc'\)/);
+    assert.ok(!/SET active_flag = NULL, status = 'stale'/.test(route), 'reset no longer abandons live attempts');
+    assert.match(route, /code: 'campaign_busy'/);
+});
+
+test('campaign form edits the new settings', () => {
+    const view = fs.readFileSync(path.join(__dirname, '..', 'views', 'dialer.ejs'), 'utf8');
+    for (const id of ['campMaxAttempts', 'campRetryDelay', 'campWindowStart', 'campWindowEnd']) {
+        assert.match(view, new RegExp(`id="${id}"`));
+    }
+    assert.match(view, /call_window_start: document\.getElementById\('campWindowStart'\)\.value \|\| null/);
 });

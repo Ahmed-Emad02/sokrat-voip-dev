@@ -2248,6 +2248,7 @@ CAMPON_CTX
 append_context '[from-autodialer-progressive]' '[from-autodialer-progressive]' << 'AUTODIALER_CTX'
 
 [autodialer-agent-setup]
+; sokrat-autodialer-dialplan v2
 exten => _X.,1,NoOp(=== Progressive Dialer Agent Setup: ${EXTEN} ===)
 same => n,Set(HASH(__SIPHEADERS,Alert-Info)=info=alert-autoanswer)
 same => n,Set(HASH(__SIPHEADERS,Call-Info)=<sip:127.0.0.1>\;answer-after=0)
@@ -2259,18 +2260,29 @@ same => n,Set(__BLKVM_CHANNEL=${CHANNEL})
 same => n,Set(SHARED(BLKVM,${CHANNEL})=TRUE)
 ; Never ring an agent who is already on a call (call waiting).
 same => n,Set(__CWIGNORE=TRUE)
+; Never follow the agent's call forwarding: the lead would be connected to the
+; forward target. CFIGNORE covers unconditional/busy forwarding in dial-one;
+; a non-empty SCREEN makes macro-exten-vm skip its CFU/CFB redirect.
+same => n,Set(__CFIGNORE=TRUE)
+same => n,Set(SCREEN=autodialer)
 same => n,Goto(from-internal,${EXTEN},1)
 
 [from-autodialer-progressive]
 exten => s,1,NoOp(=== Progressive Dialer Outbound Leg: ${LEAD_PHONE} ===)
-same => n,Set(CALLERID(name)=${LEAD_NAME})
-same => n,Set(CALLERID(num)=${LEAD_PHONE})
+; The lead leg goes out as if the agent dialed it: the agent's extension is the
+; caller, so the outbound route's and the agent's outbound caller-ID rules apply
+; and the CDR is attributed to the agent (it used to present the lead's own
+; number to the lead).
+same => n,Set(CALLERID(num)=${IF($["${AGENT_EXTEN}"!=""]?${AGENT_EXTEN}:${ORIGINATION_CALLER_ID})})
+same => n,Set(CALLERID(name)=)
 same => n,Set(CHANNEL(hangup_handler_push)=sub-autodialer-progressive-hangup,s,1)
 same => n,Set(TARGET_NUM=${IF($["${DIAL_NUM}"!=""]?${DIAL_NUM}:${LEAD_PHONE})})
 same => n,GotoIf($["${DIAL_TARGET}"!=""]?dial_target:dial_route)
 same => n(dial_target),Dial(${DIAL_TARGET}/${TARGET_NUM},60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
 same => n,Hangup()
-same => n(dial_route),Dial(Local/${TARGET_NUM}@outbound-allroutes,60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
+; The campaign's outbound route (outrt-<id>) when one is set, else all routes.
+same => n(dial_route),Set(ROUTE_CTX=${IF($["${OUTBOUND_CONTEXT}"=""]?outbound-allroutes:${OUTBOUND_CONTEXT})})
+same => n,Dial(Local/${TARGET_NUM}@${ROUTE_CTX},60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
 same => n,Hangup()
 
 [sub-autodialer-progressive-connect]

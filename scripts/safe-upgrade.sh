@@ -1110,6 +1110,7 @@ same => n(done),Return()
     if "[from-autodialer-progressive]" not in content:
         dialer_stub = """
 [autodialer-agent-setup]
+; sokrat-autodialer-dialplan v2
 exten => _X.,1,NoOp(=== Progressive Dialer Agent Setup: ${EXTEN} ===)
 same => n,Set(HASH(__SIPHEADERS,Alert-Info)=info=alert-autoanswer)
 same => n,Set(HASH(__SIPHEADERS,Call-Info)=<sip:127.0.0.1>\;answer-after=0)
@@ -1121,18 +1122,29 @@ same => n,Set(__BLKVM_CHANNEL=${CHANNEL})
 same => n,Set(SHARED(BLKVM,${CHANNEL})=TRUE)
 ; Never ring an agent who is already on a call (call waiting).
 same => n,Set(__CWIGNORE=TRUE)
+; Never follow the agent's call forwarding: the lead would be connected to the
+; forward target. CFIGNORE covers unconditional/busy forwarding in dial-one;
+; a non-empty SCREEN makes macro-exten-vm skip its CFU/CFB redirect.
+same => n,Set(__CFIGNORE=TRUE)
+same => n,Set(SCREEN=autodialer)
 same => n,Goto(from-internal,${EXTEN},1)
 
 [from-autodialer-progressive]
 exten => s,1,NoOp(=== Progressive Dialer Outbound Leg: ${LEAD_PHONE} ===)
-same => n,Set(CALLERID(name)=${LEAD_NAME})
-same => n,Set(CALLERID(num)=${LEAD_PHONE})
+; The lead leg goes out as if the agent dialed it: the agent's extension is the
+; caller, so the outbound route's and the agent's outbound caller-ID rules apply
+; and the CDR is attributed to the agent (it used to present the lead's own
+; number to the lead).
+same => n,Set(CALLERID(num)=${IF($["${AGENT_EXTEN}"!=""]?${AGENT_EXTEN}:${ORIGINATION_CALLER_ID})})
+same => n,Set(CALLERID(name)=)
 same => n,Set(CHANNEL(hangup_handler_push)=sub-autodialer-progressive-hangup,s,1)
 same => n,Set(TARGET_NUM=${IF($["${DIAL_NUM}"!=""]?${DIAL_NUM}:${LEAD_PHONE})})
 same => n,GotoIf($["${DIAL_TARGET}"!=""]?dial_target:dial_route)
 same => n(dial_target),Dial(${DIAL_TARGET}/${TARGET_NUM},60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
 same => n,Hangup()
-same => n(dial_route),Dial(Local/${TARGET_NUM}@outbound-allroutes,60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
+; The campaign's outbound route (outrt-<id>) when one is set, else all routes.
+same => n(dial_route),Set(ROUTE_CTX=${IF($["${OUTBOUND_CONTEXT}"=""]?outbound-allroutes:${OUTBOUND_CONTEXT})})
+same => n,Dial(Local/${TARGET_NUM}@${ROUTE_CTX},60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
 same => n,Hangup()
 
 [sub-autodialer-progressive-connect]
@@ -1147,11 +1159,13 @@ same => n,Return()
 """
         content = content.rstrip() + "\n\n" + dialer_stub.strip() + "\n"
 
-    # Upgrade an existing [autodialer-agent-setup] in place. Older installs lack
-    # the X-Sokrat-AutoDialer header the desktop app and Chrome extension use
-    # to recognise dialer calls, and let an unanswered agent leg fall into the
-    # agent's voicemail (the lead was then connected to the voicemail box).
-    agent_setup_ctx = """[autodialer-agent-setup]
+    # Upgrade the existing auto-dialer contexts in place (marker: v2). Older
+    # installs lack the X-Sokrat-AutoDialer header the desktop app and Chrome
+    # extension use, let an unanswered agent leg reach voicemail or call
+    # forwarding (connecting the lead there), ignored the campaign's outbound
+    # route and showed the lead its own number as caller ID.
+    dialer_ctx_v2 = """[autodialer-agent-setup]
+; sokrat-autodialer-dialplan v2
 exten => _X.,1,NoOp(=== Progressive Dialer Agent Setup: ${EXTEN} ===)
 same => n,Set(HASH(__SIPHEADERS,Alert-Info)=info=alert-autoanswer)
 same => n,Set(HASH(__SIPHEADERS,Call-Info)=<sip:127.0.0.1>\\;answer-after=0)
@@ -1163,14 +1177,35 @@ same => n,Set(__BLKVM_CHANNEL=${CHANNEL})
 same => n,Set(SHARED(BLKVM,${CHANNEL})=TRUE)
 ; Never ring an agent who is already on a call (call waiting).
 same => n,Set(__CWIGNORE=TRUE)
-same => n,Goto(from-internal,${EXTEN},1)"""
-    if "Set(SHARED(BLKVM,${CHANNEL})=TRUE)" not in content.split("[autodialer-agent-setup]", 1)[-1].split("\n[", 1)[0]:
-        content, upgraded = re.subn(
-            r'\[autodialer-agent-setup\]\n.*?(?=\n\[|\Z)',
-            lambda m: agent_setup_ctx + "\n",
-            content, count=1, flags=re.DOTALL)
-        if upgraded:
-            print("  Upgraded [autodialer-agent-setup] (auto-dialer header, no voicemail, no call waiting)")
+; Never follow the agent's call forwarding: the lead would be connected to the
+; forward target. CFIGNORE covers unconditional/busy forwarding in dial-one;
+; a non-empty SCREEN makes macro-exten-vm skip its CFU/CFB redirect.
+same => n,Set(__CFIGNORE=TRUE)
+same => n,Set(SCREEN=autodialer)
+same => n,Goto(from-internal,${EXTEN},1)
+
+[from-autodialer-progressive]
+exten => s,1,NoOp(=== Progressive Dialer Outbound Leg: ${LEAD_PHONE} ===)
+; The lead leg goes out as if the agent dialed it: the agent's extension is the
+; caller, so the outbound route's and the agent's outbound caller-ID rules apply
+; and the CDR is attributed to the agent (it used to present the lead's own
+; number to the lead).
+same => n,Set(CALLERID(num)=${IF($["${AGENT_EXTEN}"!=""]?${AGENT_EXTEN}:${ORIGINATION_CALLER_ID})})
+same => n,Set(CALLERID(name)=)
+same => n,Set(CHANNEL(hangup_handler_push)=sub-autodialer-progressive-hangup,s,1)
+same => n,Set(TARGET_NUM=${IF($["${DIAL_NUM}"!=""]?${DIAL_NUM}:${LEAD_PHONE})})
+same => n,GotoIf($["${DIAL_TARGET}"!=""]?dial_target:dial_route)
+same => n(dial_target),Dial(${DIAL_TARGET}/${TARGET_NUM},60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
+same => n,Hangup()
+; The campaign's outbound route (outrt-<id>) when one is set, else all routes.
+same => n(dial_route),Set(ROUTE_CTX=${IF($["${OUTBOUND_CONTEXT}"=""]?outbound-allroutes:${OUTBOUND_CONTEXT})})
+same => n,Dial(Local/${TARGET_NUM}@${ROUTE_CTX},60,U(sub-autodialer-progressive-connect^${ATTEMPT_UUID}^${LEAD_ID}^${TARGET_AGENT}^${CAMPAIGN_ID}))
+same => n,Hangup()"""
+    if "[autodialer-agent-setup]" in content and "; sokrat-autodialer-dialplan v2" not in content:
+        for ctx_name in ("autodialer-agent-setup", "from-autodialer-progressive"):
+            content = re.sub(r'\n?\[' + re.escape(ctx_name) + r'\]\n.*?(?=\n\[|\Z)', '', content, count=1, flags=re.DOTALL)
+        content = content.rstrip() + "\n\n" + dialer_ctx_v2 + "\n"
+        print("  Upgraded auto-dialer dialplan to v2 (header, no voicemail/forwarding, campaign route, agent caller ID)")
 
     # Ensure SIP-hosted AI agent contexts exist if missing.
     if "[ai-agent-connect]" not in content:
