@@ -13717,9 +13717,29 @@ function findVacantSlots(sections, probed, states) {
             .filter(Boolean)
     );
     const liveByImei = new Map();
+    /** USB device prefix of a pinned port, e.g. `pci-…-usb-0:2`, or null. */
+    const devicePrefix = port => {
+        const link = stablePortLink(port);
+        const match = link && /^(.*):\d+\.\d+-port\d+$/.exec(link);
+        return match ? match[1] : null;
+    };
+    // Which modem answers on each USB device, and which slot already pins it.
+    const imeiByPrefix = new Map();
+    const healthyPrefixOwner = new Map();
+    for (const [name, section] of sections) {
+        if (!/^dongle\d+$/i.test(name) || !isHealthyDongleState(states.get(name))) continue;
+        for (const port of [section.audio, section.data]) {
+            const prefix = devicePrefix(port);
+            if (prefix) healthyPrefixOwner.set(prefix, name);
+        }
+    }
     for (const item of (Array.isArray(probed) ? probed : [])) {
         const imei = String(item && item.imei || '').trim();
         if (imei) liveByImei.set(imei, item);
+        for (const value of Object.values((item && item.byInterface) || {})) {
+            const prefix = devicePrefix(value);
+            if (prefix && imei) imeiByPrefix.set(prefix, imei);
+        }
     }
     const vacant = [];
     for (const [slot, section] of sections) {
@@ -13748,9 +13768,26 @@ function findVacantSlots(sections, probed, states) {
         if (isCallStateValue(states.get(slot))) continue;
         const audio = String(section.audio || '').trim();
         const data = String(section.data || '').trim();
-        const portPresent = (audio && fs.existsSync(audio)) || (data && fs.existsSync(data));
-        if (portPresent) continue;
-        vacant.push(slot);
+        const sectionImei = String(section.imei || '').trim();
+        const present = [audio, data].filter(port => port && fs.existsSync(port));
+        if (!present.length) {
+            vacant.push(slot);
+            continue;
+        }
+        /* A pinned pair that still exists can belong to hardware this slot can
+         * never own: the stick was swapped and the paths now point at another
+         * modem, or at a port another healthy slot already drives. Keeping such
+         * a slot reserved wedges it — its own modem is gone, the stranger cannot
+         * take the slot, and the driver retries a foreign tty forever. Reclaim
+         * only on positive evidence from the USB topology, never on absence. */
+        const foreign = present.every(port => {
+            const prefix = devicePrefix(port);
+            if (!prefix) return false;
+            if (sectionImei && imeiByPrefix.get(prefix) === sectionImei) return false;
+            const owner = healthyPrefixOwner.get(prefix);
+            return Boolean(imeiByPrefix.get(prefix)) || Boolean(owner && owner !== slot);
+        });
+        if (foreign) vacant.push(slot);
     }
     return vacant.sort((a, b) => (
         Number(String(a).replace(/\D/g, '')) - Number(String(b).replace(/\D/g, ''))

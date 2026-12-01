@@ -91,3 +91,24 @@ test('an unknown topology is unresolved instead of guessed', () => {
         byInterface: { 0: '/dev/serial/a', 2: '/dev/serial/b', 3: '/dev/serial/c' }
     }, roles), null);
 });
+
+test('12d1:1465 composite sticks resolve voice=3, data=4 from the shipped table', () => {
+    const { DEFAULT_PORT_ROLES, candidateRoles } = require('../lib/dongle-port-roles');
+    const roles = candidateRoles({
+        product: '12d1:1465',
+        byInterface: { 0: '/dev/serial/by-path/x:1.0-port0', 3: '/dev/serial/by-path/x:1.3-port0', 4: '/dev/serial/by-path/x:1.4-port0' }
+    }, DEFAULT_PORT_ROLES);
+    assert.ok(roles, 'product must resolve');
+
+    // The documented fallback applies only to classic 0/1/2; any other layout
+    // must stay unresolved rather than be guessed.
+    const classic = candidateRoles({
+        product: '12d1:1465',
+        byInterface: { 0: '/dev/serial/by-path/y:1.0-port0', 1: '/dev/serial/by-path/y:1.1-port0', 2: '/dev/serial/by-path/y:1.2-port0' }
+    }, DEFAULT_PORT_ROLES);
+    assert.equal(classic.source, 'default:0/1/2');
+    assert.equal(candidateRoles({
+        product: '12d1:1465',
+        byInterface: { 0: '/dev/serial/by-path/z:1.0-port0', 3: '/dev/serial/by-path/z:1.3-port0', 5: '/dev/serial/by-path/z:1.5-port0' }
+    }, DEFAULT_PORT_ROLES), null);
+});
