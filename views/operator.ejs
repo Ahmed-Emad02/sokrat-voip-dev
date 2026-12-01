@@ -415,7 +415,7 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                                             <%= fedRangeMode ? emp.nodeName : '#' + emp.siteCode %>
                                         </span>
                                         <% } %>
-                                        <% if (!emp.isRemote && outsideLocalRange(emp.extension)) { %>
+                                        <% if (hasConnectedPbxs && !emp.isRemote && outsideLocalRange(emp.extension)) { %>
                                         <span class="px-1 py-0.5 rounded text-[9px] font-bold bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-primary)] cursor-help"
                                               title="<%= isRtl ? ('غير متاحة من السيرفرات المرتبطة (خارج النطاق ' + fedNumbering.localRange.start + '–' + fedNumbering.localRange.end + ')') : ('Not reachable from linked servers (outside ' + fedNumbering.localRange.start + '–' + fedNumbering.localRange.end + ')') %>">⊘</span>
                                         <% } %>
