@@ -132,3 +132,19 @@ test('all three deployment scripts enforce NTP and a UTC hardware clock', () => 
     assert.match(helper, /timedatectl set-local-rtc 0(?! --adjust-system-clock)/,
         'RTC is rewritten from the (synced) system clock, never re-read');
 });
+
+test('install-time adopter reuses a slot whose stick was swapped out', () => {
+    // dongle0 keeps an identity that is not on the bus and pins that no longer
+    // exist; dongle1 is an untouched reservation. The plugged-in modem must take
+    // the stale slot instead of being skipped for "no empty slot".
+    const configured = `\n[dongle0]\ntxgain=4\nrxgain=2\nimei=359945031447504\naudio=/dev/ttyUSB9\ndata=/dev/ttyUSB8\n`;
+    const ws = workspace(configured + empty('dongle1'));
+    const result = runWith(ws, [E173]);
+    assert.deepEqual(result.adopted.map(item => [item.slot, item.imei, item.reclaimed]), [
+        ['dongle0', E173.imei, true]
+    ]);
+    const text = fs.readFileSync(ws.conf, 'utf8');
+    assert.match(text, /\[dongle0\]\ntxgain=4\nrxgain=2\nimei=352215044511010\n/, 'slot keeps its gain settings');
+    assert.match(text, /\[dongle1\]\ntxgain=3\nrxgain=3\nimei=\n/, 'the reservation is left for the next modem');
+    assert.equal((text.match(/^\[dongle/gm) || []).length, 2, 'no slot is ever created');
+});

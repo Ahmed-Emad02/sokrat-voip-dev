@@ -11,9 +11,12 @@
  * step runs only when an operator runs an installer or the upgrader, which is
  * itself the explicit operator action, and it is deliberately narrow:
  *
- *   - it fills only reserved slots that are completely empty (no imei, imsi,
- *     audio or data) and are not intentionally disabled;
- *   - it never creates a slot and never edits a configured section;
+ *   - it fills reserved slots that are completely empty (no imei, imsi, audio
+ *     or data), and reclaims a configured slot whose pins provably belong to
+ *     other hardware (the stick it named was swapped out). The reservation rule
+ *     is lib/dongle-vacancy, the same one the service runs;
+ *   - it never creates a slot and never rewrites a slot whose pins could still
+ *     be its own hardware;
  *   - a modem whose IMEI is already configured anywhere is left alone;
  *   - the audio/data pair comes from the exact USB interface topology table
  *     (lib/dongle-port-roles.js), and the data interface must have answered
@@ -32,6 +35,7 @@ const { execFileSync } = require('child_process');
 const { parseConfiguredState, validateAddRequest, upsertSection } = require('../lib/dongle-provisioning');
 const { candidateRoles, DEFAULT_PORT_ROLES } = require('../lib/dongle-port-roles');
 const { readDongleSections, slotIntentionallyDisabled } = require('../lib/dongle-recovery');
+const { findVacantSlots } = require('../lib/dongle-vacancy');
 
 const SLOT_RE = /^dongle[0-9]+$/;
 
@@ -116,6 +120,52 @@ function emptySlots(conf, busy) {
         .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
 }
 
+/** Slot -> chan_dongle state. `runtimeSlots` (tests/tools) marks slots healthy. */
+function slotStates(options) {
+    const states = new Map();
+    if (options.runtimeSlots !== null) {
+        for (const name of String(options.runtimeSlots).split(',').map(value => value.trim().toLowerCase()).filter(Boolean)) {
+            states.set(name, 'Free');
+        }
+        return states;
+    }
+    let output = '';
+    try {
+        output = execFileSync('asterisk', ['-rx', 'dongle show devices'], { encoding: 'utf8', timeout: 10000 });
+    } catch (_) {
+        return states;
+    }
+    for (const line of String(output).split('\n').slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        const slot = String(cols[0] || '').toLowerCase();
+        if (!SLOT_RE.test(slot)) continue;
+        // The State column is padded/truncated ("Not connec"), which is enough
+        // for the healthy/call tests both sides share.
+        states.set(slot, String(line).trim().split(/\s{2,}/)[1] || cols[2] || '');
+    }
+    return states;
+}
+
+/** by-path link for a pinned port, so both sides name hardware the same way. */
+let linkIndex = null;
+function linkOf(port) {
+    const value = String(port || '').trim();
+    if (!value) return null;
+    if (value.startsWith('/dev/serial/by-path/')) return value;
+    if (linkIndex === null) {
+        linkIndex = new Map();
+        try {
+            for (const name of fs.readdirSync('/dev/serial/by-path')) {
+                const link = `/dev/serial/by-path/${name}`;
+                const real = realpath(link);
+                if (real) linkIndex.set(real, link);
+            }
+        } catch (_) { /* no by-path links on this host */ }
+    }
+    const real = realpath(value);
+    return real ? linkIndex.get(real) || null : null;
+}
+
 /** Audio/data pair for one probed modem, or the reason it cannot be adopted. */
 function resolvePair(entry, roles) {
     const pair = candidateRoles(entry, roles);
@@ -129,15 +179,29 @@ function resolvePair(entry, roles) {
 }
 
 function run(options) {
-    const summary = { adopted: [], skipped: [], emptySlots: [], dryRun: options.dryRun };
+    const summary = { adopted: [], skipped: [], emptySlots: [], reclaimable: [], dryRun: options.dryRun };
     if (!fs.existsSync(options.conf)) {
         summary.skipped.push({ reason: `${options.conf} does not exist` });
         return summary;
     }
+    linkIndex = null;
     const roles = loadRoles(options.rolesFile);
-    const available = emptySlots(options.conf, runtimeSlots(options));
-    summary.emptySlots = [...available];
     const modems = probe(options);
+    const full = readDongleSections(options.conf);
+    // Same rule as the running service: a slot whose pins provably belong to
+    // other hardware is as good as empty, so a fresh install never keeps
+    // retrying a stick that is no longer there.
+    const reclaimable = findVacantSlots(parseConfiguredState(options.conf), modems, slotStates(options), {
+        exists: port => fs.existsSync(port),
+        linkOf,
+        isHealthy: state => /^(free|ready|registered|idle)\b/i.test(String(state || '')),
+        isCall: state => /(active|ring|dialing|incoming|alerting|waiting|held)/i.test(String(state || '')),
+        disabled: section => !section || slotIntentionallyDisabled(full.get(section.name))
+    });
+    const available = [...new Set([...emptySlots(options.conf, runtimeSlots(options)), ...reclaimable])]
+        .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
+    summary.emptySlots = [...available];
+    summary.reclaimable = [...reclaimable];
     const counts = new Map();
     for (const entry of modems) counts.set(entry.imei, (counts.get(entry.imei) || 0) + 1);
 
@@ -158,7 +222,10 @@ function run(options) {
         }, sections, [slot]);
         if (!validation.ok || !validation.fields) { skip(validation.error || 'slot is not fillable'); continue; }
         available.shift();
-        const record = { slot, imei, imsi: validation.fields.imsi || '', audio: pair.audioPort, data: pair.dataPort };
+        const record = {
+            slot, imei, imsi: validation.fields.imsi || '', audio: pair.audioPort, data: pair.dataPort,
+            reclaimed: reclaimable.includes(slot)
+        };
         if (!options.dryRun) record.backup = upsertSection(options.conf, slot, validation.fields).backup;
         summary.adopted.push(record);
     }
@@ -168,7 +235,10 @@ function run(options) {
 if (require.main === module) {
     try {
         const summary = run(parseArgs(process.argv.slice(2)));
-        for (const item of summary.adopted) console.log(`ADOPTED ${item.slot} ${item.imei} ${item.audio} ${item.data}`);
+        for (const item of summary.adopted) {
+            console.log(`ADOPTED ${item.slot} ${item.imei} ${item.audio} ${item.data}`);
+            if (item.reclaimed) console.log(`RECLAIMED ${item.slot} ${item.imei} (stale pins replaced)`);
+        }
         for (const item of summary.skipped) console.log(`SKIPPED ${item.imei || '-'} ${item.reason}`);
         console.log(`SUMMARY ${JSON.stringify(summary)}`);
     } catch (error) {

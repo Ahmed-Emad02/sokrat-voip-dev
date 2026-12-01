@@ -38,6 +38,7 @@ const {
 } = require('./lib/dongle-provisioning');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('./lib/dongle-recovery');
 const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
+const { findVacantSlots: findVacantSlotsShared } = require('./lib/dongle-vacancy');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
 
 let XLSX = null;
@@ -13705,93 +13706,18 @@ async function dongleStates() {
 
 /** Full `dongle show devices` rows keyed by slot: state, model, IMEI, IMSI. */
 /**
- * Sections whose hardware is not on the bus, so a new modem can take the slot
- * instead of growing the numbering: no live IMEI match, no call, no healthy
- * state, and none of its configured ports present (a by-path link only exists
- * while a device sits in that socket).
+ * Slots a new modem may take. The rule lives in lib/dongle-vacancy so the
+ * install-time adopter applies exactly the same one; see that file for why the
+ * decision needs positive USB-topology evidence.
  */
 function findVacantSlots(sections, probed, states) {
-    const presentImeis = new Set(
-        (Array.isArray(probed) ? probed : [])
-            .map(item => String(item && item.imei || '').trim())
-            .filter(Boolean)
-    );
-    const liveByImei = new Map();
-    /** USB device prefix of a pinned port, e.g. `pci-…-usb-0:2`, or null. */
-    const devicePrefix = port => {
-        const link = stablePortLink(port);
-        const match = link && /^(.*):\d+\.\d+-port\d+$/.exec(link);
-        return match ? match[1] : null;
-    };
-    // Which modem answers on each USB device, and which slot already pins it.
-    const imeiByPrefix = new Map();
-    const healthyPrefixOwner = new Map();
-    for (const [name, section] of sections) {
-        if (!/^dongle\d+$/i.test(name) || !isHealthyDongleState(states.get(name))) continue;
-        for (const port of [section.audio, section.data]) {
-            const prefix = devicePrefix(port);
-            if (prefix) healthyPrefixOwner.set(prefix, name);
-        }
-    }
-    for (const item of (Array.isArray(probed) ? probed : [])) {
-        const imei = String(item && item.imei || '').trim();
-        if (imei) liveByImei.set(imei, item);
-        for (const value of Object.values((item && item.byInterface) || {})) {
-            const prefix = devicePrefix(value);
-            if (prefix && imei) imeiByPrefix.set(prefix, imei);
-        }
-    }
-    const vacant = [];
-    for (const [slot, section] of sections) {
-        if (!/^dongle\d+$/i.test(slot)) continue;
-        if (slotIntentionallyDisabled(section)) continue;
-        const imei = String(section.imei || '').trim();
-        if (imei && presentImeis.has(imei)) {
-            // Same IMEI may be claimed by two sections after a shuffle; only the
-            // one whose ports carry that modem keeps it, the other is reclaimable.
-            const live = liveByImei.get(imei);
-            const sectionAudio = String(section.audio || '').trim();
-            const liveAudio = String(live && live.audioPort || '').trim();
-            const ownsIt = Boolean(sectionAudio && liveAudio && (
-                sectionAudio === liveAudio || stablePortLink(sectionAudio) === stablePortLink(liveAudio)
-            ));
-            if (ownsIt) continue;
-            const duplicate = [...sections.values()].some(other => (
-                other !== section && String(other.imei || '').trim() === imei
-                && String(other.audio || '').trim() === liveAudio
-            ));
-            if (!duplicate) continue;
-            vacant.push(slot);
-            continue;
-        }
-        if (isHealthyDongleState(states.get(slot))) continue;
-        if (isCallStateValue(states.get(slot))) continue;
-        const audio = String(section.audio || '').trim();
-        const data = String(section.data || '').trim();
-        const sectionImei = String(section.imei || '').trim();
-        const present = [audio, data].filter(port => port && fs.existsSync(port));
-        if (!present.length) {
-            vacant.push(slot);
-            continue;
-        }
-        /* A pinned pair that still exists can belong to hardware this slot can
-         * never own: the stick was swapped and the paths now point at another
-         * modem, or at a port another healthy slot already drives. Keeping such
-         * a slot reserved wedges it — its own modem is gone, the stranger cannot
-         * take the slot, and the driver retries a foreign tty forever. Reclaim
-         * only on positive evidence from the USB topology, never on absence. */
-        const foreign = present.every(port => {
-            const prefix = devicePrefix(port);
-            if (!prefix) return false;
-            if (sectionImei && imeiByPrefix.get(prefix) === sectionImei) return false;
-            const owner = healthyPrefixOwner.get(prefix);
-            return Boolean(imeiByPrefix.get(prefix)) || Boolean(owner && owner !== slot);
-        });
-        if (foreign) vacant.push(slot);
-    }
-    return vacant.sort((a, b) => (
-        Number(String(a).replace(/\D/g, '')) - Number(String(b).replace(/\D/g, ''))
-    ));
+    return findVacantSlotsShared(sections, probed, states, {
+        exists: port => fs.existsSync(port),
+        linkOf: stablePortLink,
+        isHealthy: isHealthyDongleState,
+        isCall: isCallStateValue,
+        disabled: slotIntentionallyDisabled
+    });
 }
 
 async function dongleDeviceRows() {

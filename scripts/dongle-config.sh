@@ -66,7 +66,7 @@ dongle_config_adopt_present() {
         echo "  WARNING: dongle adoption failed (config unchanged): $out" >&2
         return 0
     fi
-    printf '%s\n' "$out" | sed -n 's/^\(ADOPTED\|SKIPPED\) /  Dongle \1: /p'
+    printf '%s\n' "$out" | sed -n 's/^\(ADOPTED\|SKIPPED\|RECLAIMED\) /  Dongle \1: /p'
     if printf '%s\n' "$out" | grep -q '^ADOPTED '; then
         asterisk -rx 'module reload chan_dongle.so' >/dev/null 2>&1 \
             && echo "  chan_dongle reloaded with the adopted modem(s)" \
