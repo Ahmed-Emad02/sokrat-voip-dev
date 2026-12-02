@@ -83,7 +83,7 @@ const ROWS = [
 
     // 7. Customer calls the PBX answered but no phone took: hung up during a
     //    ring group's announcement (ABANDONED, recorded); matched no inbound
-    //    route and got "not in service" (NO ROUTE, shown although dst is 's');
+    //    route and got "not in service" (ABANDONED; the old NO ROUTE state is gone);
     //    answered for an announcement, then rang 150 and nobody picked up
     //    (NO ANSWER, not ANSWERED). An outbound dongle test on 's' stays hidden.
     { src: '01011719380', dst: '600', dcontext: 'ext-group', channel: 'Dongle/dongle0-0100000010', lastapp: 'Playback', lastdata: 'custom/welcome', duration: 8, billsec: 6, disposition: 'ANSWERED', recordingfile: '/var/spool/asterisk/monitor/in-test.wav', uniqueid: '1800000008.90', linkedid: '1800000008.90', sequence: 70 },
@@ -207,7 +207,7 @@ test('call history shows one accurate row per call for queues, originates, voice
 
         assert.equal(state('1800000008.90'), 'ABANDONED', 'a caller hanging up during the announcement is abandoned');
         assert.equal(byCall.get('1800000008.90')[0].crm_disposition, 'NO ANSWER', 'the CRM keeps its existing states');
-        assert.equal(state('1800000008.91'), 'NO ROUTE', 'a call that matched no inbound route is shown as no route');
+        assert.equal(state('1800000008.91'), 'ABANDONED', 'a catch-all call the caller hung up on is abandoned');
         assert.equal(byCall.get('1800000008.91')[0].crm_disposition, 'NO ANSWER');
         assert.equal(state('1800000008.92'), 'NO ANSWER', 'an announcement followed by unanswered ringing is not answered');
         assert.equal(byCall.has('1800000008.93'), false, 'an outbound dongle test on s stays hidden');
