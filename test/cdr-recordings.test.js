@@ -147,3 +147,15 @@ test('owner URL streams and downloads only the authorized exact peer segment, in
     assert.equal(await fetchStatus(url), 404);
     assert.equal(mediaQueries.length, count);
 });
+
+test('calls the customer heard before hanging up or being turned away keep their recording', async () => {
+    const rows = [
+        { uniqueid: 'a1', sequence: 1, disposition: 'ABANDONED', recordingfile: 'in-a1.wav' },
+        { uniqueid: 'n1', sequence: 2, disposition: 'NO ROUTE', recordingfile: 'in-n1.wav' },
+        { uniqueid: 'm1', sequence: 3, disposition: 'NO ANSWER', recordingfile: 'in-m1.wav' }
+    ];
+    await attachHistoryRecordings(rows, ['10'], '10', async () => []);
+    assert.deepEqual(rows[0].recording, { uniqueid: 'a1', sequence: 1, site: '10' });
+    assert.deepEqual(rows[1].recording, { uniqueid: 'n1', sequence: 2, site: '10' });
+    assert.equal(rows[2].recording, undefined, 'a missed call has no conversation to play');
+});

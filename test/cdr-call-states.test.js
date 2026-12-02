@@ -81,6 +81,16 @@ const ROWS = [
     { src: '', dst: '102', channel: 'Local/102@from-internal-00000010;2', lastapp: 'AppDial2', lastdata: '(Outgoing Line)', duration: 30, disposition: 'FAILED', uniqueid: '1800000007.85', linkedid: '1800000007.85', sequence: 65 },
     { src: '102', dst: '*43*', channel: 'PJSIP/102-0000003e', lastapp: 'Hangup', duration: 0, disposition: 'FAILED', uniqueid: '1800000007.86', linkedid: '1800000007.86', sequence: 66 },
 
+    // 7. Customer calls the PBX answered but no phone took: hung up during a
+    //    ring group's announcement (ABANDONED, recorded); matched no inbound
+    //    route and got "not in service" (NO ROUTE, shown although dst is 's');
+    //    answered for an announcement, then rang 150 and nobody picked up
+    //    (NO ANSWER, not ANSWERED). An outbound dongle test on 's' stays hidden.
+    { src: '01011719380', dst: '600', dcontext: 'ext-group', channel: 'Dongle/dongle0-0100000010', lastapp: 'Playback', lastdata: 'custom/welcome', duration: 8, billsec: 6, disposition: 'ANSWERED', recordingfile: '/var/spool/asterisk/monitor/in-test.wav', uniqueid: '1800000008.90', linkedid: '1800000008.90', sequence: 70 },
+    { src: '0225964411', dst: 's', dcontext: 'from-trunk', channel: 'Dongle/dongle1-0100000011', lastapp: 'SayAlpha', lastdata: '+01229769056', duration: 11, billsec: 10, disposition: 'ANSWERED', recordingfile: '/var/spool/asterisk/monitor/in-noroute.wav', uniqueid: '1800000008.91', linkedid: '1800000008.91', sequence: 71 },
+    { src: '0225964411', dst: '150', dcontext: 'from-did-direct', channel: 'Dongle/dongle0-0100000012', lastapp: 'Dial', lastdata: 'SIP/150,15,trb', duration: 11, billsec: 10, disposition: 'ANSWERED', uniqueid: '1800000008.92', linkedid: '1800000008.92', sequence: 72 },
+    { src: '', dst: 's', dcontext: 'from-dongle-custom', channel: 'Dongle/dongle2-0100000013', lastapp: 'Wait', lastdata: '5', duration: 6, billsec: 5, disposition: 'ANSWERED', uniqueid: '1800000008.93', linkedid: '1800000008.93', sequence: 73 },
+
     // 5. Harness traffic stays out.
     { src: '101', dst: '101', dcontext: 'vm-test', channel: 'Local/101@vm-test-00000001;1', lastapp: 'Wait', duration: 3, billsec: 3, disposition: 'ANSWERED', uniqueid: '1800000004.51', linkedid: '1800000004.51', sequence: 41 },
     { src: '5555', dst: '5555', dcontext: 'mock-autodialer-lead', channel: 'Local/5555@mock-autodialer-lead-00000001;2', lastapp: 'Wait', duration: 1, billsec: 1, disposition: 'ANSWERED', uniqueid: '1800000004.50', linkedid: '1800000004.50', sequence: 40 }
@@ -194,6 +204,13 @@ test('call history shows one accurate row per call for queues, originates, voice
         assert.equal(state('1800000007.84'), 'CONGESTION', 'a GSM rejection of an outbound call stays a failure');
         assert.equal(state('1800000007.85'), 'NO ANSWER', 'an originate that rang the agent 30s is NO ANSWER');
         assert.equal(byCall.has('1800000007.86'), false, 'a feature-code dial is not a call');
+
+        assert.equal(state('1800000008.90'), 'ABANDONED', 'a caller hanging up during the announcement is abandoned');
+        assert.equal(byCall.get('1800000008.90')[0].crm_disposition, 'NO ANSWER', 'the CRM keeps its existing states');
+        assert.equal(state('1800000008.91'), 'NO ROUTE', 'a call that matched no inbound route is shown as no route');
+        assert.equal(byCall.get('1800000008.91')[0].crm_disposition, 'NO ANSWER');
+        assert.equal(state('1800000008.92'), 'NO ANSWER', 'an announcement followed by unanswered ringing is not answered');
+        assert.equal(byCall.has('1800000008.93'), false, 'an outbound dongle test on s stays hidden');
 
         const federated = withSupervision.filter(row => row.linkedid === '1800000005.60');
         assert.equal(federated.length, 1, 'a federated supervision session is listed once');

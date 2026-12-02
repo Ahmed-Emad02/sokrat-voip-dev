@@ -7876,6 +7876,8 @@ function computeDashboardReport(rows, effectiveRoster = []) {
         busyCalls: 0,
         failedCalls: 0,
         voicemailCalls: 0,
+        abandonedCalls: 0,
+        noRouteCalls: 0,
         totalTalkSec: 0
     };
     const employeeMetrics = {};
@@ -7916,6 +7918,10 @@ function computeDashboardReport(rows, effectiveRoster = []) {
             stats.failedCalls++;
         } else if (disp === 'VOICEMAIL') {
             stats.voicemailCalls++;
+        } else if (disp === 'ABANDONED') {
+            stats.abandonedCalls++;
+        } else if (disp === 'NO ROUTE') {
+            stats.noRouteCalls++;
         }
 
         const extsInvolved = new Set();
@@ -8064,6 +8070,9 @@ async function buildDashboardExcelBuffer({ report, filters, rows, cdrSource, das
         ['No answer', report.stats.noAnswerCalls],
         ['Busy', report.stats.busyCalls],
         ['Failed / congestion', report.stats.failedCalls],
+        ['Abandoned (hung up before ringing)', report.stats.abandonedCalls],
+        ['No route (number not in service)', report.stats.noRouteCalls],
+        ['Voicemail', report.stats.voicemailCalls],
         ['Total talk time (seconds)', report.stats.totalTalkSec],
         ['Total talk time (minutes)', report.stats.totalTalkMin],
         ['Average call duration (seconds)', report.stats.avgTalkSec],
@@ -8859,7 +8868,7 @@ app.get('/cdr', async (req, res) => {
         if (canAccessHistoryAudio(req, isSuperAdmin)) {
             const scope = res.locals.federationScope;
             const localSite = String(scope?.localSiteCode || '10');
-            const peers = cdrSource.isUnion && rows.some(row => row.disposition === 'ANSWERED')
+            const peers = cdrSource.isUnion && rows.some(row => ['ANSWERED', 'ABANDONED', 'NO ROUTE'].includes(row.disposition))
                 ? await getFederationScopePeerRows(scope) : [];
             const peersBySite = new Map(peers.map(peer => [String(peer.site_code), peer]));
             const sites = cdrSource.sites.filter(site => site === localSite || peersBySite.has(site));
