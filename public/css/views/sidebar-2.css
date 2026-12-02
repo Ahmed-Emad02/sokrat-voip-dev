@@ -126,6 +126,8 @@
         width: 1.05rem !important;
         height: 1.05rem !important;
         margin-inline-end: 0.65rem !important;
+        position: relative;
+        top: -1px;
     }
 
     /* Make the active border line under tabs thicker and prominent */
