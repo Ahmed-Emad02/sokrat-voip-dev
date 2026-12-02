@@ -386,3 +386,16 @@ html.light-theme #filterForm {
     color: #ffffff;
     border-color: var(--border-accent);
 }
+
+/* --- EXTENSION SELECTOR STRIP --- */
+.ext-strip {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-primary) transparent;
+}
+.ext-strip::-webkit-scrollbar { height: 4px; }
+.ext-strip::-webkit-scrollbar-thumb { background: var(--border-primary); border-radius: 999px; }
+.ext-chip.active {
+    background-color: var(--bg-hover);
+    border-color: var(--accent-color);
+    opacity: 1;
+}
