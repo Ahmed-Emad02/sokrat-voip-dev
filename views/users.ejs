@@ -222,7 +222,7 @@
                     </h2>
                     <!-- Table Search Filter -->
                     <div class="relative w-full sm:w-64">
-                        <input type="text" id="userSearchInput" onkeyup="filterUsersTable()" placeholder="<%= isRtl ? 'بحث باسم المستخدم أو البريد...' : 'Search user, email, group...' %>" class="user-input py-1.5 px-3 text-xs pl-8">
+                        <input type="text" id="userSearchInput" onkeyup="filterUsersTable()" class="user-input py-1.5 px-3 text-xs pl-8">
                         <svg class="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2.5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
                 </div>
@@ -461,6 +461,19 @@
                                                     { key: 'cdr-audio-download', label: 'Download Recording Audio', labelAr: 'تحميل ملفات الصوت' },
                                                     { key: 'cdr-delete', label: 'Delete Call Records', labelAr: 'حذف سجلات المكالمات' },
                                                     { key: 'cdr-supervision-view', label: 'View Supervision Sessions', labelAr: 'عرض جلسات المراقبة في السجل' }
+                                                ]
+                                            },
+                                            {
+                                                id: 'voicemails',
+                                                label: 'Voicemail Actions',
+                                                labelAr: 'إجراءات البريد الصوتي',
+                                                icon: 'mail',
+                                                permissions: [
+                                                    { key: 'voicemail-listen', label: 'Listen to Voicemails', labelAr: 'الاستماع للرسائل الصوتية' },
+                                                    { key: 'voicemail-download', label: 'Download Voicemail Audio', labelAr: 'تحميل ملفات البريد الصوتي' },
+                                                    { key: 'voicemail-export', label: 'Export Voicemail List (Excel)', labelAr: 'تصدير قائمة البريد الصوتي' },
+                                                    { key: 'voicemail-settings', label: 'Voicemail Storage Settings', labelAr: 'إعدادات تخزين البريد الصوتي' },
+                                                    { key: 'voicemail-purge', label: 'Purge Voicemails', labelAr: 'تنظيف وحذف الرسائل الصوتية' }
                                                 ]
                                             },
                                             {

@@ -880,6 +880,8 @@ const PERMISSION_CATEGORIES = [
         permissions: [
             { key: 'voicemail-listen', label: 'Listen to Voicemails', labelAr: 'الاستماع للرسائل الصوتية' },
             { key: 'voicemail-download', label: 'Download Voicemail Audio', labelAr: 'تحميل ملفات البريد الصوتي' },
+            { key: 'voicemail-export', label: 'Export Voicemail List (Excel)', labelAr: 'تصدير قائمة البريد الصوتي' },
+            { key: 'voicemail-settings', label: 'Voicemail Storage Settings', labelAr: 'إعدادات تخزين البريد الصوتي' },
             { key: 'voicemail-purge', label: 'Purge Voicemails', labelAr: 'تنظيف وحذف الرسائل الصوتية' }
         ]
     },
@@ -2986,6 +2988,10 @@ app.use(async (req, res, next) => {
     }
     // Hierarchical permissions: access to any CDR action permits viewing Call History
     if ((tab === 'call_history' || tab === 'cdr') && userPerms.some(p => p.startsWith('cdr-'))) {
+        return next();
+    }
+    // Hierarchical permissions: access to any voicemail action permits viewing Voicemails
+    if (tab === 'voicemails' && userPerms.some(p => p.startsWith('voicemail-'))) {
         return next();
     }
     // Hierarchical permissions: access to any GSM action permits viewing GSM Dongles
@@ -8591,6 +8597,12 @@ function formatDestination(row, ringGroupSet = new Set(), forExport = false, ext
 
 // --- ROUTE 2: CDR DETAILS VIEW (Paginated) ---
 app.get('/cdr', async (req, res) => {
+    if (req.query.view === 'voicemails') {
+        const q = new URLSearchParams(req.query);
+        q.delete('view');
+        const qs = q.toString();
+        return res.redirect(302, '/voicemails' + (qs ? `?${qs}` : ''));
+    }
     try {
         const username = req.session ? req.session.username : null;
         let userPrefs = (req.session && req.session.userPreferences) ? req.session.userPreferences : null;
@@ -8841,30 +8853,8 @@ app.get('/cdr', async (req, res) => {
             };
         });
 
-        // Voicemails are a separate view; call rows stay call-only.
-        let voicemailList = [];
-        try {
-            const rangeStartMs = moment(startDate).valueOf();
-            const rangeEndMs = moment(endDate).valueOf();
-            voicemailList = (await scanVoicemailsCached())
-                .filter(vm => {
-                    if (!vm.origtime) return true;
-                    return vm.origtime >= rangeStartMs && vm.origtime <= rangeEndMs;
-                })
-                .map(vm => ({
-                    ...vm,
-                    audioUrl: vm.wavFile
-                        ? `/vm-audio/${encodeURIComponent(vm.mailbox)}/${encodeURIComponent(vm.wavFile)}`
-                        : null
-            }));
-        } catch (vmErr) {
-            console.error('CDR voicemail merge error:', vmErr.message);
-        }
-
         res.render('cdr', {
             calls: formattedRows,
-            voicemails: voicemailList,
-            voicemailView: req.query.view === 'voicemails',
             availableTrunks,
             filters: { startDate, endDate, targetExtension: targetExtensionFilter, statusFilter: statusFilterList, searchSrc, searchDst, searchDid, searchUniqueId, searchTranscript, directionFilter, callScopeFilter, durationMin, durationMax, durationUnit, trunkFilter: trunkFilterList, page, perPage },
             pagination: { total, totalPages, page, perPage },
@@ -9721,9 +9711,52 @@ async function scanVoicemailsCached(maxAgeMs = VOICEMAIL_SCAN_TTL_MS) {
     return data;
 }
 
-app.get('/voicemails', (req, res) => res.redirect(302, '/cdr?view=voicemails'));
+// Voicemail access. Seeing the page needs `voicemails` or any voicemail-*
+// action (as the tab middleware allows); every action has its own key.
+// `voicemails` alone still allows listening, as it did before the actions
+// were split out. API keys use their `voicemails` scope for view and listen.
+const VOICEMAIL_ACTIONS = ['view', 'listen', 'download', 'export', 'settings', 'purge'];
+function getVoicemailAccess(req) {
+    const access = {};
+    if (getTenantId(req)) {
+        VOICEMAIL_ACTIONS.forEach(action => { access[action] = false; });
+        return access;
+    }
+    if (req.isApiKeyAuthenticated && req.apiKey) {
+        const scoped = hasScope(getApiKeyScopes(req), 'voicemails');
+        VOICEMAIL_ACTIONS.forEach(action => { access[action] = scoped && (action === 'view' || action === 'listen'); });
+        return access;
+    }
+    if (isSuperAdmin(req)) {
+        VOICEMAIL_ACTIONS.forEach(action => { access[action] = true; });
+        return access;
+    }
+    const perms = (req.session && req.session.userPermissions) || [];
+    access.view = perms.includes('voicemails') || perms.some(p => p.startsWith('voicemail-'));
+    access.listen = perms.includes('voicemail-listen') || perms.includes('voicemails');
+    access.download = perms.includes('voicemail-download');
+    access.export = perms.includes('voicemail-export');
+    access.settings = perms.includes('voicemail-settings');
+    access.purge = perms.includes('voicemail-purge');
+    return access;
+}
 
-app.get('/voicemails-legacy', async (req, res) => {
+function requireVoicemailAccess(...actions) {
+    return async (req, res, next) => {
+        if (req.session && req.session.userId && !req.session.userPermissions && !isSuperAdmin(req)) {
+            try {
+                req.session.userPermissions = await getUserPermissions(req.session.userId);
+            } catch (_) {
+                req.session.userPermissions = [];
+            }
+        }
+        const access = getVoicemailAccess(req);
+        if (actions.some(action => access[action])) return next();
+        return res.status(403).json({ success: false, error: `Forbidden. Missing voicemail permission: ${actions.map(a => a === 'view' ? 'voicemails' : `voicemail-${a}`).join(' or ')}` });
+    };
+}
+
+app.get('/voicemails', async (req, res) => {
     const allMsgs = await scanVoicemailsCached();
     const searchTranscript = req.query.searchTranscript ? String(req.query.searchTranscript).trim() : '';
     const searchCallerid = req.query.searchCallerid || '';
@@ -9755,12 +9788,18 @@ app.get('/voicemails-legacy', async (req, res) => {
 
     res.render('voicemails', {
         messages: paged, mailboxes, moment,
+        vmAccess: getVoicemailAccess(req),
         filters: { searchCallerid, searchMailbox, searchTranscript, startDate, endDate, page, perPage },
         pagination: { total, totalPages, page, perPage }
     });
 });
 
-app.get('/api/voicemails', async (req, res) => {
+app.get('/voicemails-legacy', (req, res) => {
+    const queryIndex = req.originalUrl.indexOf('?');
+    res.redirect(302, '/voicemails' + (queryIndex === -1 ? '' : req.originalUrl.slice(queryIndex)));
+});
+
+app.get('/api/voicemails', requireAuth, requireVoicemailAccess('view'), async (req, res) => {
     const allMsgs = await scanVoicemailsCached();
     const searchTranscript = req.query.searchTranscript ? String(req.query.searchTranscript).trim() : '';
     const searchCallerid = req.query.searchCallerid || '';
@@ -9792,14 +9831,12 @@ app.get('/api/voicemails', async (req, res) => {
 
 app.get('/vm-audio/:mailbox/:file', requireAuth, (req, res) => {
     const isDownload = req.query.download === '1';
-    const perms = req.session.userPermissions || [];
-    if (!isSuperAdmin(req)) {
-        if (isDownload && !perms.includes('voicemail-download')) {
-            return res.status(403).send("Forbidden: Missing voicemail-download permission.");
-        }
-        if (!isDownload && !perms.includes('voicemail-listen') && !perms.includes('voicemails')) {
-            return res.status(403).send("Forbidden: Missing voicemail-listen permission.");
-        }
+    const vmAccess = getVoicemailAccess(req);
+    if (isDownload && !vmAccess.download) {
+        return res.status(403).send("Forbidden: Missing voicemail-download permission.");
+    }
+    if (!isDownload && !vmAccess.listen) {
+        return res.status(403).send("Forbidden: Missing voicemail-listen permission.");
     }
     const filePath = path.join(VM_ROOT, req.params.mailbox, 'INBOX', req.params.file);
     if (!fs.existsSync(filePath)) return res.status(404).send('Voicemail audio missing.');
@@ -9829,7 +9866,7 @@ app.get('/vm-audio/:mailbox/:file', requireAuth, (req, res) => {
     }
 });
 
-app.get('/vm-export', async (req, res) => {
+app.get('/vm-export', requireAuth, requireVoicemailAccess('export'), async (req, res) => {
     const allMsgs = await scanVoicemailsCached();
     const searchCallerid = req.query.searchCallerid || '';
     const searchMailbox = req.query.searchMailbox || '';
@@ -10061,7 +10098,7 @@ setInterval(async () => {
 }, 24 * 60 * 60 * 1000).unref();
 
 // --- VOICEMAIL STORAGE & RETENTION APIs ---
-app.get('/api/voicemail-storage/settings', requireAuth, async (req, res) => {
+app.get('/api/voicemail-storage/settings', requireAuth, requireVoicemailAccess('settings', 'purge'), async (req, res) => {
     try {
         let settings = { max_messages: 1000, max_duration_sec: 300, retention_days: 90, auto_purge_enabled: 0, last_purged_at: null };
         try {
@@ -10076,7 +10113,7 @@ app.get('/api/voicemail-storage/settings', requireAuth, async (req, res) => {
     }
 });
 
-app.post('/api/voicemail-storage/settings', requireAuth, async (req, res) => {
+app.post('/api/voicemail-storage/settings', requireAuth, requireVoicemailAccess('settings'), async (req, res) => {
     try {
         const max_messages = Math.min(9999, Math.max(10, parseInt(req.body.max_messages, 10) || 1000));
         const max_duration_sec = Math.min(1800, Math.max(10, parseInt(req.body.max_duration_sec, 10) || 300));
@@ -10429,7 +10466,7 @@ app.post('/api/config/stt/transcription-mode', requireAuth, requireConfigPermiss
     }
 });
 
-app.post('/api/voicemail-storage/purge', requireAuth, async (req, res) => {
+app.post('/api/voicemail-storage/purge', requireAuth, requireVoicemailAccess('purge'), async (req, res) => {
     try {
         let days = parseInt(req.body.retention_days, 10);
         if (!days || days < 1) {

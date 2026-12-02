@@ -213,10 +213,6 @@ const isRtl = currentLang === 'ar';
             </div>
             <!-- Header Actions -->
             <div class="flex items-center gap-2.5 flex-wrap">
-                <a href="/operator?lang=<%= currentLang %>" class="bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)] hover:border-[var(--border-accent)] text-[var(--text-secondary)] hover:text-white px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center gap-2" title="<%= isRtl ? 'العودة للوحة المراقبة' : 'Back to Live Panel' %>">
-                    <svg class="w-4 h-4 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-                    <span><%= isRtl ? 'لوحة المراقبة' : 'Live Panel' %></span>
-                </a>
 
                 <button id="exportPdfBtn" onclick="exportReportPdf()" class="hidden bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)] hover:border-[var(--border-accent)] text-[var(--text-primary)] px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center gap-2" title="<%= isRtl ? 'حفظ التقارير بتنسيق PDF' : 'Save PDF Report' %>">
                     <svg class="w-4 h-4 text-[var(--accent-color)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
@@ -236,17 +232,24 @@ const isRtl = currentLang === 'ar';
             <input type="hidden" name="lang" value="<%= currentLang %>">
 
             <!-- Extended Filters Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 items-end">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5 items-end">
                 <div>
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="startDate"><%= t.startTime %></label>
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="startDate"><%= t.startTime %></label>
                     <input type="datetime-local" id="startDate" name="startDate" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                 </div>
                 <div>
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="endDate"><%= t.endTime %></label>
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="endDate"><%= t.endTime %></label>
                     <input type="datetime-local" id="endDate" name="endDate" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                 </div>
+                <div id="searchFilterCol" class="sm:col-span-2">
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="searchNumber"><%= t.searchParty %></label>
+                    <div class="relative">
+                        <input type="text" id="searchNumber" name="searchNumber" placeholder="<%= t.searchPartyPlaceholder %>" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg ps-8 pe-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)] font-mono">
+                        <svg class="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-[var(--text-muted)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                </div>
                 <div id="dirFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="direction"><%= t.direction %></label>
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="direction"><%= t.direction %></label>
                     <select id="direction" name="direction" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allDir %></option>
                         <option value="inbound"><%= t.inbound %></option>
@@ -255,7 +258,7 @@ const isRtl = currentLang === 'ar';
                     </select>
                 </div>
                 <div id="dispFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="disposition"><%= t.disposition %></label>
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="disposition"><%= t.disposition %></label>
                     <select id="disposition" name="disposition" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allDispositions %></option>
                         <option value="ANSWERED"><%= t.answeredDisp %></option>
@@ -265,7 +268,7 @@ const isRtl = currentLang === 'ar';
                     </select>
                 </div>
                 <div id="callTypeFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="callType"><%= t.callType %></label>
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="callType"><%= t.callType %></label>
                     <select id="callType" name="callType" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allCallTypes %></option>
                         <option value="external"><%= t.externalCalls %></option>
@@ -273,7 +276,7 @@ const isRtl = currentLang === 'ar';
                     </select>
                 </div>
                 <div id="durFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="durationFilter"><%= t.duration %></label>
+                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="durationFilter"><%= t.duration %></label>
                     <select id="durationFilter" name="durationFilter" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allDurations %></option>
                         <option value="answered"><%= t.durAnswered %></option>
@@ -281,13 +284,6 @@ const isRtl = currentLang === 'ar';
                         <option value="medium"><%= t.durMedium %></option>
                         <option value="long"><%= t.durLong %></option>
                     </select>
-                </div>
-                <div id="searchFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider" for="searchNumber"><%= t.searchParty %></label>
-                    <div class="relative">
-                        <input type="text" id="searchNumber" name="searchNumber" placeholder="<%= t.searchPartyPlaceholder %>" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg ps-8 pe-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)] font-mono">
-                        <svg class="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-[var(--text-muted)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    </div>
                 </div>
             </div>
 
@@ -855,6 +851,33 @@ const isRtl = currentLang === 'ar';
             }).join('');
         }
 
+        // Team totals for the selected period, shown above the table.
+        function renderOverviewSummary(rows) {
+            const list = Array.isArray(rows) ? rows : [];
+            const online = list.filter(r => String(r.liveStatus || 'offline').toLowerCase() !== 'offline').length;
+            const inCall = list.filter(r => ['incall', 'in call'].includes(String(r.liveStatus || '').toLowerCase())).length;
+            const calls = list.reduce((sum, r) => sum + (parseInt(r.totalCalls) || 0), 0);
+            const inbound = list.reduce((sum, r) => sum + (parseInt(r.inboundCalls) || 0), 0);
+            const outbound = list.reduce((sum, r) => sum + (parseInt(r.outboundCalls) || 0), 0);
+            const talk = list.reduce((sum, r) => sum + (parseInt(r.totalTalkSec) || 0), 0);
+            const active = list.filter(r => (parseInt(r.onlineSec) || 0) > 0);
+            const avail = active.length ? Math.round(active.reduce((sum, r) => sum + (parseFloat(r.availabilityRate) || 0), 0) / active.length) : 0;
+            const card = (label, value, sub, tone) => `
+                <div class="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)]/60 px-4 py-3 min-w-0">
+                    <div class="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)] truncate">${label}</div>
+                    <div class="mt-1 text-2xl font-black font-mono ${tone} truncate">${value}</div>
+                    <div class="mt-0.5 text-[11px] leading-snug text-zinc-500">${sub}</div>
+                </div>`;
+            const rtl = <%= isRtl %>;
+            return `
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4 shrink-0">
+                    ${card(rtl ? 'الموظفون' : 'Employees', list.length, rtl ? `${online} متصل الآن · ${inCall} في مكالمة` : `${online} online now · ${inCall} in a call`, 'text-white')}
+                    ${card(rtl ? 'إجمالي المكالمات' : 'Total calls', calls, rtl ? `${inbound} واردة · ${outbound} صادرة` : `${inbound} inbound · ${outbound} outbound`, 'text-white')}
+                    ${card(rtl ? 'مدة التحدث' : 'Talk time', fmtHumanDur(talk), rtl ? `متوسط ${calls ? fmtHumanDur(Math.round(talk / calls)) : '0m'} للمكالمة` : `avg ${calls ? fmtHumanDur(Math.round(talk / calls)) : '0m'} per call`, 'text-[var(--accent-color)]')}
+                    ${card(rtl ? 'متوسط الإتاحة' : 'Avg availability', `${avail}%`, rtl ? `من ${active.length} موظف نشط` : `across ${active.length} active employees`, avail >= 75 ? 'text-emerald-400' : avail >= 40 ? 'text-amber-400' : 'text-rose-400')}
+                </div>`;
+        }
+
         function renderOverview() {
             const panel = document.getElementById('detailPanel');
             const lang = '<%= currentLang %>';
@@ -892,22 +915,23 @@ const isRtl = currentLang === 'ar';
                             <p class="text-xs text-zinc-500 mt-0.5"><%= t.interactiveTable %></p>
                         </div>
                     </div>
+                    ${renderOverviewSummary(overviewData)}
 
                     <div class="overflow-x-auto overflow-y-auto flex-1 border border-[#27272a]/50 rounded-xl bg-black/10">
                         <table class="w-full text-start border-collapse">
                             <thead>
-                                <tr class="bg-black/40 text-zinc-400 text-xs font-black uppercase border-b border-[#27272a]">
-                                    <th class="p-3.5 tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('extension')"><%= t.extension %> ${sortIndicator('extension')}</th>
-                                    <th class="p-3.5 tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('name')"><%= t.employee %> ${sortIndicator('name')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('liveStatus')"><%= t.liveStatus %> ${sortIndicator('liveStatus')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('agentStatus')"><%= t.agentStatus %> ${sortIndicator('agentStatus')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('onlineSec')"><%= t.onlineDuration %> ${sortIndicator('onlineSec')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('idleSec')"><%= t.idleDuration %> ${sortIndicator('idleSec')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalCalls')"><%= t.totalCalls %> ${sortIndicator('totalCalls')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('inboundCalls')"><%= t.inboundLabel %> ${sortIndicator('inboundCalls')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('outboundCalls')"><%= t.outboundLabel %> ${sortIndicator('outboundCalls')}</th>
-                                    <th class="p-3.5 tracking-wider text-end cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalTalkSec')"><%= t.totalDuration %> ${sortIndicator('totalTalkSec')}</th>
-                                    <th class="p-3.5 tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('availabilityRate')"><%= t.availability %> ${sortIndicator('availabilityRate')}</th>
+                                <tr class="sticky top-0 z-10 bg-[var(--bg-card)] text-zinc-400 text-xs font-black uppercase border-b border-[#27272a]">
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('extension')"><%= t.extension %> ${sortIndicator('extension')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('name')"><%= t.employee %> ${sortIndicator('name')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('liveStatus')"><%= t.liveStatus %> ${sortIndicator('liveStatus')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('agentStatus')"><%= t.agentStatus %> ${sortIndicator('agentStatus')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('onlineSec')"><%= t.onlineDuration %> ${sortIndicator('onlineSec')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('idleSec')"><%= t.idleDuration %> ${sortIndicator('idleSec')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalCalls')"><%= t.totalCalls %> ${sortIndicator('totalCalls')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('inboundCalls')"><%= t.inboundLabel %> ${sortIndicator('inboundCalls')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('outboundCalls')"><%= t.outboundLabel %> ${sortIndicator('outboundCalls')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-end cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalTalkSec')"><%= t.totalDuration %> ${sortIndicator('totalTalkSec')}</th>
+                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('availabilityRate')"><%= t.availability %> ${sortIndicator('availabilityRate')}</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-[#27272a]/20 text-sm font-mono">
@@ -917,10 +941,9 @@ const isRtl = currentLang === 'ar';
                 html += `<tr><td colspan="11" class="p-8 text-center text-zinc-500 font-mono"><%= t.noData %></td></tr>`;
             } else {
                 pageData.forEach(row => {
-                    const talkMin = Math.round(row.totalTalkSec / 60);
                     
                     html += `
-                        <tr class="hover:bg-zinc-900/50 cursor-pointer transition" onclick="selectExtension('${row.extension}')">
+                        <tr class="hover:bg-zinc-900/50 cursor-pointer transition ${(!row.totalCalls && !row.onlineSec) ? 'opacity-50 hover:opacity-100' : ''}" onclick="selectExtension('${row.extension}')">
                             <td class="p-3.5 text-[var(--accent-color)] font-black text-sm">${row.extension}</td>
                             <td class="p-3.5 text-white font-mono font-bold text-sm">
                                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -935,7 +958,7 @@ const isRtl = currentLang === 'ar';
                             <td class="p-3.5 text-center text-white font-bold text-sm">${row.totalCalls}</td>
                             <td class="p-3.5 text-center text-slate-300 text-xs">${row.inboundCalls}</td>
                             <td class="p-3.5 text-center text-slate-300 text-xs">${row.outboundCalls}</td>
-                            <td class="p-3.5 text-end text-[var(--accent-color)] font-bold text-sm">${talkMin} <%= t.min %> <span class="text-[11px] text-zinc-500">(${row.totalTalkSec}s)</span></td>
+                            <td class="p-3.5 text-end text-[var(--accent-color)] font-bold text-sm whitespace-nowrap" title="${row.totalTalkSec}s">${fmtHumanDur(row.totalTalkSec)}</td>
                             <td class="p-3.5 text-center"><span class="px-2 py-0.5 rounded text-xs font-black ${(row.availabilityRate >= 75 ? 'avail-badge-high' : row.availabilityRate >= 40 ? 'avail-badge-mid' : 'avail-badge-low')}">${row.availabilityRate || 0}%</span></td>
                         </tr>
                     `;
