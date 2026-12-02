@@ -399,3 +399,10 @@ html.light-theme #filterForm {
     border-color: var(--accent-color);
     opacity: 1;
 }
+
+/* Align the department picker with the 32px controls and chips in this row */
+#extListCol .custom-select-trigger {
+    height: 2rem;
+    padding-top: 0;
+    padding-bottom: 0;
+}
