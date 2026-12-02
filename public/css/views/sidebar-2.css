@@ -116,7 +116,7 @@
 
     /* Header tabs sizing and weight upgrades */
     .nav-item {
-        padding: 0.75rem 0.9rem !important;
+        padding: 0.4rem 0.9rem !important;
         font-size: 15px !important;
         font-weight: 800 !important; /* Bold/Extra bold text */
         letter-spacing: 0.03em !important;
@@ -1687,7 +1687,7 @@
         scrollbar-width: none;
     }
     .nav-item {
-        min-height: 44px;
+        min-height: 34px;
         white-space: nowrap;
     }
     #settingsMenu.visible {
