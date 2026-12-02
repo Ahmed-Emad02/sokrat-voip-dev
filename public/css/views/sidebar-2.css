@@ -1755,6 +1755,7 @@
         transform-origin: right center !important;
     }
     .settings-launcher:hover,
+    .settings-launcher:focus-visible,
     .settings-launcher[aria-expanded="true"] {
         background: transparent !important;
         border-color: transparent !important;
@@ -2899,3 +2900,26 @@
         direction: ltr;
         unicode-bidi: isolate;
     }
+
+
+/* Light theme: the settings launcher follows the sidebar nav buttons
+   (dark grey at rest, white on hover/focus, white on red while open). */
+html.light-theme #appSidebar .settings-launcher,
+html.light-theme #appSidebar .settings-launcher *,
+html.light-theme #appSidebar .settings-launcher svg,
+html.light-theme #appSidebar .settings-launcher svg * {
+    color: #111827 !important;
+    stroke: currentColor !important;
+}
+html.light-theme #appSidebar .settings-launcher:hover,
+html.light-theme #appSidebar .settings-launcher:focus-visible,
+html.light-theme #appSidebar .settings-launcher[aria-expanded="true"],
+html.light-theme #appSidebar .settings-launcher:hover *,
+html.light-theme #appSidebar .settings-launcher:focus-visible *,
+html.light-theme #appSidebar .settings-launcher[aria-expanded="true"] *,
+html.light-theme #appSidebar .settings-launcher:hover > svg:first-child,
+html.light-theme #appSidebar .settings-launcher:focus-visible > svg:first-child,
+html.light-theme #appSidebar .settings-launcher[aria-expanded="true"] > svg:first-child {
+    color: #ffffff !important;
+    stroke: currentColor !important;
+}
