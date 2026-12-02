@@ -846,34 +846,23 @@ const isRtl = currentLang === 'ar';
                 ' ' + String(dt.getHours()).padStart(2,'0') + ':' + String(dt.getMinutes()).padStart(2,'0') + ':' + String(dt.getSeconds()).padStart(2,'0');
         }
 
-        function renderStatusBadge(status, plain = false) {
+        function renderStatusBadge(status) {
             status = String(status || 'offline').toLowerCase();
-            let badgeClass, dotClass, color, label;
+            let color, label;
             if (status === 'incall' || status === 'in call') {
-                badgeClass = 'status-badge-incall';
-                dotClass = 'status-dot-incall animate-pulse';
                 color = '#34d399';
                 label = '<%= t.stateInCall %>';
             } else if (status === 'ringing') {
-                badgeClass = 'status-badge-ringing';
-                dotClass = 'status-dot-ringing animate-ping';
                 color = '#c084fc';
                 label = '<%= t.stateRinging %>';
             } else if (status === 'idle') {
-                badgeClass = 'status-badge-idle';
-                dotClass = 'status-dot-idle';
                 color = '#fbbf24';
                 label = '<%= t.stateIdle %>';
             } else {
-                badgeClass = 'status-badge-offline';
-                dotClass = 'status-dot-offline';
                 color = '#a1a1aa';
                 label = '<%= t.stateOffline %>';
             }
-            if (plain) {
-                return `<span class="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap" style="color:${color}">${label}</span>`;
-            }
-            return `<span class="status-badge ${badgeClass} inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>${label}</span>`;
+            return `<span class="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap" style="color:${color}">${label}</span>`;
         }
 
         let currentStatusLogs = [];
@@ -931,7 +920,7 @@ const isRtl = currentLang === 'ar';
             return row.agentStatus !== undefined && row.agentStatus !== null && row.agentStatus !== '';
         }
 
-        function renderAgentStatusBadge(statusKey, customColor, customLabel, plain = false) {
+        function renderAgentStatusBadge(statusKey, customColor, customLabel) {
             statusKey = String(statusKey || 'offline').toLowerCase();
             const stdColors = {
                 available: '#10b981',
@@ -945,10 +934,7 @@ const isRtl = currentLang === 'ar';
             };
             const color = customColor || stdColors[statusKey] || '#8b5cf6';
             const label = customLabel || statusKey.toUpperCase();
-            if (plain) {
-                return `<span class="text-[10px] font-bold font-mono uppercase tracking-wider whitespace-nowrap" style="color:${color}">${escapeHtml(label)}</span>`;
-            }
-            return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono tracking-wider uppercase whitespace-nowrap" style="background: ${color}20; color: ${color}; border: 1px solid ${color}40;"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: ${color};"></span>${escapeHtml(label)}</span>`;
+            return `<span class="text-[10px] font-bold font-mono uppercase tracking-wider whitespace-nowrap" style="color:${color}">${escapeHtml(label)}</span>`;
         }
 
         let currentAgentStatusLogs = [];
@@ -1081,8 +1067,8 @@ const isRtl = currentLang === 'ar';
                         <tr class="hover:bg-zinc-900/50 cursor-pointer transition ${(!row.totalCalls && !row.onlineSec) ? 'opacity-50 hover:opacity-100' : ''}" onclick="selectExtension('${row.extension}')">
                             <td class="p-3.5 text-[var(--accent-color)] font-black text-sm">${row.extension}</td>
                             <td class="p-3.5 text-white font-mono font-bold text-sm">${row.name}</td>
-                            <td class="p-3.5 text-center">${renderStatusBadge(row.liveStatus, true)}</td>
-                            <td class="p-3.5 text-center whitespace-nowrap">${supportsAgentStatus(row) ? renderAgentStatusBadge(row.agentStatus || 'available', undefined, undefined, true) : '<span class="text-zinc-600 text-xs font-mono">-</span>'}</td>
+                            <td class="p-3.5 text-center">${renderStatusBadge(row.liveStatus)}</td>
+                            <td class="p-3.5 text-center whitespace-nowrap">${supportsAgentStatus(row) ? renderAgentStatusBadge(row.agentStatus || 'available') : '<span class="text-zinc-600 text-xs font-mono">-</span>'}</td>
                             <td class="p-3.5 text-center text-emerald-400 font-bold text-xs font-mono">${fmtHumanDur(row.onlineSec)}</td>
                             <td class="p-3.5 text-center text-amber-400 font-bold text-xs font-mono">${fmtHumanDur(row.idleSec)}</td>
                             <td class="p-3.5 text-center text-white font-bold text-sm">${row.totalCalls}</td>
