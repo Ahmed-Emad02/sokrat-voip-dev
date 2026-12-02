@@ -35,8 +35,11 @@ and live/configured IMSI drift. Settings are in
 enumeration-readiness check rather than a periodic port-probing loop.
 
 Configuration writes preserve unrelated sections and metadata. Active or
-unknown call/SMS state postpones disruptive operations. Failed changes are
-rolled back per slot; rollback never unloads the entire dongle module.
+unknown call/SMS state postpones disruptive operations. Deferred work retries
+without requiring another USB event. Failed changes are rolled back per slot;
+if the expected modem comes up on the assigned ports before a deferred rollback
+starts, the working assignment is kept. Rollback never unloads the entire
+dongle module.
 An orphaned runtime entry can remain stopped until the next natural Asterisk
 restart rather than resetting every modem to clear a cosmetic entry.
 
@@ -121,6 +124,9 @@ Collect a read-only snapshot:
 ```bash
 sudo bash scripts/dongle-debug-bundle.sh
 ```
+
+USB evidence includes the current topology, negotiated speeds, serial by-path
+links, and runtime power settings. Collect it before replugging a suspect hub.
 
 The collector creates a new private directory, bounds command execution time,
 and records collection failures. Existing/custom output directories are not

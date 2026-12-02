@@ -11,6 +11,7 @@ const { autoProvisionAllowed } = require('../lib/dongle-lifecycle-policy');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('../lib/dongle-recovery');
 
 const CONFIG = '[general]\ninterval=15\n[defaults]\ncontext=from-dongle-custom\n\n[dongle0]\nimei=123456789012345\nimsi=111111111111111\naudio=/dev/ttyUSB1\ndata=/dev/ttyUSB2\n\n[dongle1]\nimei=987654321098765\nimsi=222222222222222\naudio=/dev/ttyUSB4\ndata=/dev/ttyUSB5\n';
+const SLOT_ASSIGNMENT = { IMEI: '123456789012345', IMSI: '111111111111111', Audio: '/dev/ttyUSB1', Data: '/dev/ttyUSB2' };
 const healthy = state => /^(free|ready|registered|idle)\b/i.test(String(state || ''));
 const inCall = state => /outgoing|incoming|active|dialing|ring|waiting|held|busy/i.test(String(state || ''));
 // Recovery-behaviour tests opt in explicitly; the production default is manual.
@@ -147,6 +148,26 @@ for (const busy of ['pbx', 'radio', 'sms', 'queue', 'unknown', 'inventory']) {
     });
 }
 
+test('watchdog paces busy checks without spending a recovery attempt', async t => {
+    const f = fixture(t);
+    f.policy = { ...f.policy, maxRecoveryAttempts: 1 };
+    await f.tick();
+    f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
+    await f.tick(90001);
+    const firstCheck = f.commands.length;
+    await f.tick(f.policy.backoffBaseMs - 1);
+    assert.equal(f.commands.length, firstCheck);
+    await f.tick(1);
+    assert.ok(f.commands.length > firstCheck);
+    assert.deepEqual(f.mutations(), []);
+    const secondCheck = f.commands.length;
+    f.channels = '0 active channels\n';
+    await f.tick(f.policy.backoffBaseMs - 1);
+    assert.equal(f.commands.length, secondCheck);
+    await f.tick(1);
+    assert.deepEqual(f.mutations(), ['dongle restart gracefully dongle0']);
+});
+
 test('USB stage rechecks live channels and operator intent rather than the old table', async t => {
     const f = fixture(t);
     await f.tick();
@@ -158,7 +179,7 @@ test('USB stage rechecks live channels and operator intent rather than the old t
     f.beforeCommand = command => {
         if (command === 'dongle show device state dongle1') f.setConfig(CONFIG.replace('[dongle0]\n', '[dongle0]\ninitstate=stop\n'));
     };
-    await f.tick();
+    await f.tick(f.policy.backoffBaseMs);
     assert.deepEqual(f.usb, []);
     assert.equal(f.mutations().length, 1);
 });
@@ -199,9 +220,28 @@ test('busy rollback remains pending, preserves config, then retries only its slo
     const before = f.bytes();
     const result = await f.runtime.rollbackSlot({ slot: 'dongle0', previous: null, source: 'test' });
     assert.equal(result.pending, true);
+    assert.equal(result.retryAt, 60000);
     assert.equal(f.bytes(), before);
     assert.deepEqual(f.mutations(), []);
+    const checks = f.commands.length;
+    f.time = result.retryAt - 1;
+    const [waiting] = await f.runtime.retryPendingRollbacks();
+    assert.equal(waiting.slot, 'dongle0');
+    assert.equal(waiting.pending, true);
+    assert.equal(waiting.retryAt, result.retryAt);
+    assert.equal(f.commands.length, checks);
+    f.time = result.retryAt;
+    const [busyAgain] = await f.runtime.retryPendingRollbacks();
+    assert.equal(busyAgain.pending, true);
+    assert.equal(busyAgain.retryAt, result.retryAt + 60000);
+    assert.ok(f.commands.length > checks);
     f.details.clear();
+    const checksAfterRetry = f.commands.length;
+    const [stillWaiting] = await f.runtime.retryPendingRollbacks();
+    assert.equal(stillWaiting.pending, true);
+    assert.equal(stillWaiting.retryAt, busyAgain.retryAt);
+    assert.equal(f.commands.length, checksAfterRetry);
+    f.time = busyAgain.retryAt;
     const retried = await f.runtime.retryPendingRollbacks();
     assert.equal(retried[0].success, true);
     assert.equal(readDongleSections(f.configPath).has('dongle0'), false);
@@ -209,6 +249,60 @@ test('busy rollback remains pending, preserves config, then retries only its slo
     assert.equal(f.states.get('dongle1'), 'Free');
     assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
 });
+
+test('deferred adoption rollback keeps a newly healthy assignment using equivalent serial paths', async t => {
+    const f = fixture(t);
+    const directory = path.dirname(f.configPath);
+    const audio = path.join(directory, 'ttyUSB1');
+    const data = path.join(directory, 'ttyUSB2');
+    fs.writeFileSync(audio, '');
+    fs.writeFileSync(data, '');
+    fs.symlinkSync(audio, path.join(directory, 'audio-by-path'));
+    fs.symlinkSync(data, path.join(directory, 'data-by-path'));
+    const config = CONFIG.replace(SLOT_ASSIGNMENT.Audio, path.join(directory, 'audio-by-path'))
+        .replace(SLOT_ASSIGNMENT.Data, path.join(directory, 'data-by-path'));
+    f.setConfig(config);
+    f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
+    const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test', preserveRecovered: true });
+    assert.equal(queued.pending, true);
+    f.channels = '0 active channels\n';
+    f.states.set('dongle0', 'Free');
+    f.details.set('dongle0', stateOutput('dongle0', 'Free', { ...SLOT_ASSIGNMENT, Audio: audio, Data: data }));
+    f.time = queued.retryAt;
+    const [retried] = await f.runtime.retryPendingRollbacks();
+    assert.equal(retried.success, true);
+    assert.equal(retried.skipped, true);
+    assert.equal(retried.recovered, true);
+    assert.match(retried.reason, /recovered/);
+    assert.equal(f.bytes(), config);
+    assert.deepEqual(f.mutations(), []);
+    assert.deepEqual(await f.runtime.retryPendingRollbacks(), []);
+});
+
+for (const [cause, state, observed, preserveRecovered = true] of [
+    ['wrong modem', 'Free', { IMEI: '999999999999999' }],
+    ['wrong SIM', 'Free', { IMSI: '222222222222222' }],
+    ['wrong audio port', 'Free', { Audio: '/dev/ttyUSB7' }],
+    ['unconfirmed data port', 'Free', { Data: '' }],
+    ['unhealthy driver state', 'Not connected', {}],
+    ['matching assignment without opt-in', 'Free', {}, false]
+]) {
+    test(`pending rollback still restores IMSI with ${cause}`, async t => {
+        const f = fixture(t);
+        f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
+        const previous = { imsi: '333333333333333' };
+        const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test', previous, preserveRecovered });
+        assert.equal(queued.pending, true);
+        f.channels = '0 active channels\n';
+        f.states.set('dongle0', 'Free');
+        f.details.set('dongle0', stateOutput('dongle0', state, { ...SLOT_ASSIGNMENT, ...observed }));
+        f.time = queued.retryAt;
+        const [retried] = await f.runtime.retryPendingRollbacks();
+        assert.equal(retried.success, true);
+        assert.equal(readDongleSections(f.configPath).get('dongle0').imsi, previous.imsi);
+        assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
+    });
+}
 
 for (const failure of ['stop', 'reload', 'throw']) {
     test(`rollback surfaces ${failure} command failures without a success audit`, async t => {
@@ -233,11 +327,52 @@ test('a call appearing after the stop acknowledgement defers the actual config m
     f.beforeCommand = command => {
         if (command.startsWith('dongle stop')) f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
     };
-    const result = await f.runtime.rollbackSlot({ slot: 'dongle0', previous: null, source: 'test' });
+    const result = await f.runtime.rollbackSlot({ slot: 'dongle0', previous: null, source: 'test', preserveRecovered: true });
     assert.equal(result.pending, true);
+    assert.equal(result.retryAt, 3000);
+    assert.equal(result.configRestored, undefined);
     assert.equal(f.bytes(), CONFIG);
     assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0']);
+    f.beforeCommand = null;
+    f.channels = '0 active channels\n';
+    f.states.set('dongle0', 'Free');
+    f.details.set('dongle0', stateOutput('dongle0', 'Free', SLOT_ASSIGNMENT));
+    f.time = result.retryAt;
+    const [retried] = await f.runtime.retryPendingRollbacks();
+    assert.equal(retried.success, true);
+    assert.equal(readDongleSections(f.configPath).has('dongle0'), false);
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
 });
+
+for (const configRestored of [false, true]) {
+    test(`a shorter policy backoff applies ${configRestored ? 'after config restoration' : 'after the stop'}`, async t => {
+        const f = fixture(t);
+        f.policy = { ...AUTONOMOUS_POLICY, backoffBaseMs: 1000 };
+        if (configRestored) f.states.delete('dongle0');
+        f.beforeCommand = command => {
+            if (configRestored ? command === 'core show channels' && !readDongleSections(f.configPath).has('dongle0') :
+                command === 'dongle stop gracefully dongle0') {
+                f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
+            }
+        };
+        const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test' });
+        assert.equal(queued.configRestored === true, configRestored);
+        assert.equal(queued.retryAt, 1000);
+        f.beforeCommand = null;
+        f.channels = '0 active channels\n';
+        const stops = configRestored ? [] : ['dongle stop gracefully dongle0'];
+        const checks = f.commands.length;
+        f.time = 999;
+        assert.deepEqual(await f.runtime.retryPendingRollbacks(), [queued]);
+        assert.equal(f.commands.length, checks);
+        assert.deepEqual(f.mutations(), stops);
+        f.time = 1000;
+        const [completed] = await f.runtime.retryPendingRollbacks();
+        assert.equal(completed.success, true);
+        assert.equal(readDongleSections(f.configPath).has('dongle0'), false);
+        assert.deepEqual(f.mutations(), [...stops, 'module reload chan_dongle.so']);
+    });
+}
 
 // Execute the production adoption function in an isolated dependency context, not
 // the server entry point (which would connect to databases, timers and hardware).
@@ -413,6 +548,28 @@ for (const busy of [false, true]) {
     });
 }
 
+test('manual Add succeeds when fresh driver state confirms recovery after the apply deadline', async t => {
+    const f = fixture(t);
+    const body = {
+        slot: 'dongle2', imei: '555555555555555', imsi: '666666666666666',
+        audioPort: '/dev/ttyUSB8', dataPort: '/dev/ttyUSB9'
+    };
+    const handler = manualAddHandler(f, async () => {
+        f.states.set(body.slot, 'Free');
+        f.details.set(body.slot, stateOutput(body.slot, 'Free', {
+            IMEI: body.imei, IMSI: body.imsi, Audio: body.audioPort, Data: body.dataPort
+        }));
+        return { reloaded: true, failed: [{ slot: body.slot, state: 'Not initialized' }] };
+    });
+    let response;
+    await handler({ body }, { json(value) { response = value; } });
+    assert.equal(response.success, true);
+    assert.equal(response.error, undefined);
+    assert.equal(response.slot, body.slot);
+    assert.equal(readDongleSections(f.configPath).get(body.slot).imei, body.imei);
+    assert.deepEqual(f.mutations(), []);
+});
+
 test('empty-port Add fills a reservation and a failed activation restores it', async t => {
     const reserved = CONFIG + '\n[dongle2]\nimei=\nrxgain=7\n';
     const ports = { 0: '/dev/serial/by-path/if0', 2: '/dev/serial/by-path/if2', 3: '/dev/serial/by-path/if3' };
@@ -461,10 +618,10 @@ test('USB recovery also defers new SMS work and unreadable live state', async t 
     await f.tick(120001);
     assert.deepEqual(f.usb, []);
     f.details.set('dongle0', 'Unknown CLI response');
-    await f.tick();
+    await f.tick(f.policy.backoffBaseMs);
     assert.deepEqual(f.usb, []);
     f.details.clear();
-    await f.tick();
+    await f.tick(f.policy.backoffBaseMs);
     assert.deepEqual(f.usb, ['/fake/usb/dongle0']);
 });
 
@@ -494,12 +651,15 @@ test('production adoption surfaces a rejected targeted stop instead of reporting
 test('operator stop cancels pending rollback without overwriting newer config intent', async t => {
     const f = fixture(t);
     f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
-    assert.equal((await f.runtime.rollbackSlot({ slot: 'dongle0', previous: null, source: 'test' })).pending, true);
+    const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', previous: null, source: 'test' });
+    assert.equal(queued.pending, true);
     const stopped = CONFIG.replace('[dongle0]\n', '[dongle0]\ninitstate=stop\n');
     f.setConfig(stopped);
     f.channels = '0 active channels\n';
+    f.time = queued.retryAt;
     const result = await f.runtime.retryPendingRollbacks();
     assert.equal(result[0].skipped, true);
+    assert.equal(result[0].recovered, undefined);
     assert.equal(f.bytes(), stopped);
     assert.deepEqual(f.mutations(), []);
     assert.deepEqual(await f.runtime.retryPendingRollbacks(), []);
@@ -508,36 +668,162 @@ test('operator stop cancels pending rollback without overwriting newer config in
 test('pending deletion never deletes a replacement assignment made by the operator', async t => {
     const f = fixture(t);
     f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
-    assert.equal((await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test' })).pending, true);
+    const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test', preserveRecovered: true });
+    assert.equal(queued.pending, true);
     const replacement = CONFIG.replace('imei=123456789012345', 'imei=555555555555555');
     f.setConfig(replacement);
     f.channels = '0 active channels\n';
+    f.states.set('dongle0', 'Free');
+    f.details.set('dongle0', stateOutput('dongle0', 'Free', { ...SLOT_ASSIGNMENT, IMEI: '555555555555555' }));
+    f.time = queued.retryAt;
     const result = await f.runtime.retryPendingRollbacks();
     assert.equal(result[0].skipped, true);
+    assert.match(result[0].reason, /changed/);
     assert.equal(f.bytes(), replacement);
     assert.deepEqual(f.mutations(), []);
 });
 
-test('deferred reload after committed rollback cannot repeat removal of a newly created slot', async t => {
+test('deferred reload after committed rollback does not apply a newly created replacement slot', async t => {
     const f = fixture(t);
     f.beforeCommand = command => {
         if (command === 'core show channels' && !readDongleSections(f.configPath).has('dongle0')) {
             f.details.set('dongle1', stateOutput('dongle1', 'Outgoing SMS'));
         }
     };
-    const result = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test' });
+    const result = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'test', preserveRecovered: true });
     assert.equal(result.pending, true);
     assert.equal(result.configRestored, true);
+    assert.equal(result.retryAt, 3000);
     assert.equal(readDongleSections(f.configPath).has('dongle0'), false);
     const replacement = CONFIG.replace('imei=123456789012345', 'imei=555555555555555');
     f.setConfig(replacement);
     f.beforeCommand = null;
     f.details.clear();
-    const retried = await f.runtime.retryPendingRollbacks();
-    assert.equal(retried[0].success, true);
+    f.states.set('dongle0', 'Free');
+    f.details.set('dongle0', stateOutput('dongle0', 'Free', { ...SLOT_ASSIGNMENT, IMEI: '555555555555555' }));
+    f.time = result.retryAt;
+    const [retried] = await f.runtime.retryPendingRollbacks();
+    assert.equal(retried.skipped, true);
+    assert.equal(retried.recovered, undefined);
+    assert.match(retried.reason, /changed/);
     assert.equal(f.bytes(), replacement);
-    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0']);
 });
+
+async function queueRestoredRollback(f, slot, imsi) {
+    f.beforeCommand = command => {
+        if (command === 'core show channels' && readDongleSections(f.configPath).get(slot).imsi === imsi) {
+            f.channels = 'Dongle/dongle9-0001 Up AppDial\n1 active channel\n';
+        }
+    };
+    try {
+        return await f.runtime.rollbackSlot({ slot, previous: { imsi }, source: 'test' });
+    } finally {
+        f.beforeCommand = null;
+        f.channels = '0 active channels\n';
+    }
+}
+
+test('interleaved restored rollbacks share a reload only through the scoped retry', async t => {
+    const f = fixture(t);
+    const first = await queueRestoredRollback(f, 'dongle0', '333333333333333');
+    f.time = 500;
+    const second = await queueRestoredRollback(f, 'dongle1', '444444444444444');
+    assert.equal(first.configRestored, true);
+    assert.equal(second.configRestored, true);
+    assert.deepEqual([first.retryAt, second.retryAt], [3000, 3500]);
+    const normal = await f.runtime.reloadConfiguration(['dongle0'], 'operator');
+    assert.equal(normal.pending, true);
+    assert.match(normal.reason, /Unrelated slot stopped at runtime: dongle1/);
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'dongle stop gracefully dongle1']);
+
+    f.time = first.retryAt;
+    assert.deepEqual(await f.runtime.retryPendingRollbacks(), [
+        { slot: 'dongle0', success: true, configRestored: true },
+        { slot: 'dongle1', success: true, configRestored: true }
+    ]);
+    const sections = readDongleSections(f.configPath);
+    assert.equal(sections.get('dongle0').imsi, '333333333333333');
+    assert.equal(sections.get('dongle1').imsi, '444444444444444');
+    f.time = second.retryAt;
+    assert.deepEqual(await f.runtime.retryPendingRollbacks(), []);
+    assert.deepEqual(f.mutations(), [
+        'dongle stop gracefully dongle0', 'dongle stop gracefully dongle1', 'module reload chan_dongle.so'
+    ]);
+});
+
+test('a restored rollback cannot reload while a stopped peer still has un-restored config', async t => {
+    const f = fixture(t);
+    f.beforeCommand = command => {
+        if (command === 'dongle stop gracefully dongle0') f.channels = 'Dongle/dongle9-0001 Up AppDial\n1 active channel\n';
+    };
+    const first = await f.runtime.rollbackSlot({ slot: 'dongle0', previous: { imsi: '333333333333333' }, source: 'test' });
+    f.beforeCommand = null;
+    f.channels = '0 active channels\n';
+    f.time = 500;
+    const second = await f.runtime.rollbackSlot({ slot: 'dongle1', previous: { imsi: '444444444444444' }, source: 'test' });
+    assert.equal(first.configRestored, undefined);
+    assert.equal(second.configRestored, true);
+    assert.match(second.reason, /Waiting for rollback config to be restored: dongle0/);
+    assert.equal(readDongleSections(f.configPath).get('dongle0').imsi, '111111111111111');
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'dongle stop gracefully dongle1']);
+
+    f.time = first.retryAt;
+    const completed = await f.runtime.retryPendingRollbacks();
+    assert.deepEqual(completed.map(({ slot, success }) => [slot, success]), [['dongle0', true], ['dongle1', true]]);
+    assert.equal(readDongleSections(f.configPath).get('dongle0').imsi, '333333333333333');
+    assert.deepEqual(f.mutations(), [
+        'dongle stop gracefully dongle0', 'dongle stop gracefully dongle1', 'module reload chan_dongle.so'
+    ]);
+});
+
+test('scoped rollback reload does not override a third runtime-only stop', async t => {
+    const f = fixture(t, `${CONFIG}\n[dongle2]\nimei=555555555555555\n`);
+    f.states.set('dongle2', 'Stopped');
+    const first = await queueRestoredRollback(f, 'dongle0', '333333333333333');
+    await queueRestoredRollback(f, 'dongle1', '444444444444444');
+    f.time = first.retryAt;
+    const blocked = await f.runtime.retryPendingRollbacks();
+    assert.deepEqual(blocked.map(result => result.reason), [
+        'Unrelated slot stopped at runtime: dongle2', 'Unrelated slot stopped at runtime: dongle2'
+    ]);
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'dongle stop gracefully dongle1']);
+    f.states.set('dongle2', 'Free');
+    f.time = blocked[0].retryAt;
+    const completed = await f.runtime.retryPendingRollbacks();
+    assert.deepEqual(completed.map(result => result.success), [true, true]);
+    assert.deepEqual(f.mutations(), [
+        'dongle stop gracefully dongle0', 'dongle stop gracefully dongle1', 'module reload chan_dongle.so'
+    ]);
+});
+
+for (const change of ['replacement config', 'runtime remove']) {
+    test(`scoped rollback reload rechecks a peer for ${change} after live queries`, async t => {
+        const f = fixture(t);
+        const first = await queueRestoredRollback(f, 'dongle0', '333333333333333');
+        await queueRestoredRollback(f, 'dongle1', '444444444444444');
+        f.beforeCommand = command => {
+            if (command !== 'dongle show device state dongle1') return;
+            if (change === 'replacement config') {
+                f.setConfig(f.bytes().replace('imei=987654321098765', 'imei=555555555555555'));
+            } else {
+                f.details.set('dongle1', stateOutput('dongle1', 'Stopped', { 'Desired device state': 'remove' }));
+            }
+        };
+        f.time = first.retryAt;
+        const [blocked, canceled] = await f.runtime.retryPendingRollbacks();
+        const reason = change === 'replacement config' ? /Slot changed/ : /stopped independently/;
+        assert.equal(blocked.pending, true);
+        assert.match(blocked.reason, reason);
+        assert.equal(canceled.skipped, true);
+        assert.match(canceled.reason, reason);
+
+        f.time = blocked.retryAt;
+        const [protectedStop] = await f.runtime.retryPendingRollbacks();
+        assert.equal(protectedStop.reason, 'Unrelated slot stopped at runtime: dongle1');
+        assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'dongle stop gracefully dongle1']);
+    });
+}
 
 test('a disabled unrelated slot is not restarted by a config-only rollback reload', async t => {
     const f = fixture(t, CONFIG.replace('[dongle1]\n', '[dongle1]\ndisable=yes\n'));
@@ -566,18 +852,22 @@ test('automatic reload loses authority during awaited safety checks; explicit re
 test('automatic pending rollback remains read-only after policy revocation', async t => {
     const f = fixture(t);
     f.details.set('dongle1', stateOutput('dongle1', 'Active', { Active: 1 }));
-    assert.equal((await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'auto:test', autonomous: true })).pending, true);
+    let result = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'auto:test', autonomous: true });
+    assert.equal(result.pending, true);
     f.details.clear();
     f.policy = MANUAL_POLICY;
     for (let i = 0; i < 3; i++) {
-        const [result] = await f.runtime.retryPendingRollbacks();
+        f.time = result.retryAt;
+        [result] = await f.runtime.retryPendingRollbacks();
         assert.equal(result.pending, true);
         assert.equal(result.slot, 'dongle0');
+        assert.match(result.reason, /policy/);
     }
     assert.deepEqual(f.mutations(), []);
     assert.equal(f.bytes(), CONFIG);
     f.policy = AUTONOMOUS_POLICY;
-    const [result] = await f.runtime.retryPendingRollbacks();
+    f.time = result.retryAt;
+    [result] = await f.runtime.retryPendingRollbacks();
     assert.equal(result.success, true);
     assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
 });
@@ -585,9 +875,11 @@ test('automatic pending rollback remains read-only after policy revocation', asy
 test('policy-deferred rollback snapshots before an intervening operator edit', async t => {
     const f = fixture(t);
     f.policy = MANUAL_POLICY;
-    assert.equal((await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'auto:test', autonomous: true })).pending, true);
+    const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'auto:test', autonomous: true });
+    assert.equal(queued.pending, true);
     f.setConfig(CONFIG.replace('imei=123456789012345', 'imei=555555555555555'));
     f.policy = AUTONOMOUS_POLICY;
+    f.time = queued.retryAt;
     const [result] = await f.runtime.retryPendingRollbacks();
     assert.equal(result.skipped, true);
     assert.match(result.reason, /changed/);
@@ -599,8 +891,10 @@ test('explicit operator pending rollback remains allowed in manual mode', async 
     const f = fixture(t);
     f.policy = MANUAL_POLICY;
     f.details.set('dongle1', stateOutput('dongle1', 'Active', { Active: 1 }));
-    assert.equal((await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'operator' })).pending, true);
+    const queued = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'operator' });
+    assert.equal(queued.pending, true);
     f.details.clear();
+    f.time = queued.retryAt;
     assert.equal((await f.runtime.retryPendingRollbacks())[0].success, true);
     assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle0', 'module reload chan_dongle.so']);
 });
@@ -635,6 +929,32 @@ test('automatic rollback rechecks authority after safety and after targeted stop
         assert.equal(f.bytes(), CONFIG);
         assert.deepEqual(f.mutations(), revokeAt === 'stop' ? ['dongle stop gracefully dongle0'] : []);
     }
+});
+
+test('an explicit reload cannot implicitly apply a restored automatic rollback after policy revocation', async t => {
+    const f = fixture(t);
+    f.states.delete('dongle0');
+    f.beforeCommand = command => {
+        if (command === 'core show channels' && !readDongleSections(f.configPath).has('dongle0')) f.policy = MANUAL_POLICY;
+    };
+    const automatic = await f.runtime.rollbackSlot({ slot: 'dongle0', source: 'auto:test', autonomous: true });
+    assert.equal(automatic.configRestored, true);
+    assert.match(automatic.reason, /policy/);
+    f.beforeCommand = null;
+    const normal = await f.runtime.reloadConfiguration(['dongle1'], 'operator');
+    assert.equal(normal.pending, true);
+    assert.deepEqual(f.mutations(), []);
+
+    f.time = 500;
+    const explicit = await f.runtime.rollbackSlot({ slot: 'dongle1', previous: { imsi: '444444444444444' }, source: 'operator' });
+    assert.equal(explicit.configRestored, true);
+    assert.match(explicit.reason, /policy/);
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle1']);
+    f.policy = AUTONOMOUS_POLICY;
+    f.time = automatic.retryAt;
+    const completed = await f.runtime.retryPendingRollbacks();
+    assert.deepEqual(completed.map(result => result.success), [true, true]);
+    assert.deepEqual(f.mutations(), ['dongle stop gracefully dongle1', 'module reload chan_dongle.so']);
 });
 
 test('automatic adoption rechecks authority after modem probe and idle awaits', async t => {

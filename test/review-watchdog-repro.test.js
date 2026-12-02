@@ -152,42 +152,95 @@ test('opt-in recovery still restarts and rebinds a configured unhealthy slot', a
     assert.equal(f.audit.filter(entry => entry.phase === 'restart').length, 1);
 });
 
-test('production scheduleAutoAdopt refuses autonomous config sync under the manual policy', () => {
+function autoAdoptScheduler(initialPolicy, adoptDiscoveredDongles) {
     const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
     const start = server.indexOf('function scheduleAutoAdopt(trigger, options = {}) {');
-    assert.ok(start >= 0, 'scheduleAutoAdopt anchor must exist');
     const end = server.indexOf("app.get('/api/gsm-dongles/provision/auto'", start);
-    assert.ok(end > start, 'scheduleAutoAdopt end anchor must exist');
-    const body = server.slice(start, end);
-    function evaluate(policy, revoke = false) {
-        let adopted = 0;
-        let timer;
-        const context = {
-            readLifecyclePolicy: () => policy,
-            autoProvisionAllowed,
-            readAutoAdoptConfig: () => ({ enabled: true, settleSeconds: 1 }),
-            nextFireAt: ({ now }) => ({ fireAt: now + 1, deadlineAt: now + 10000 }),
-            usbEnumerationPending: () => false,
-            listSerialByPathLinks: () => [],
-            adoptDiscoveredDongles: async () => { adopted += 1; },
-            console: { log() {} },
-            setTimeout: fn => { timer = fn; return { unref() {} }; },
-            clearTimeout: () => {},
-            Date, Math
-        };
-        const value = vm.runInNewContext(`let autoAdoptTimer=null, autoAdoptFireAt=0, autoAdoptDeadline=0;
+    let policy = initialPolicy;
+    let now = 100000;
+    let timer;
+    const schedule = vm.runInNewContext(`
+let autoAdoptTimer=null, autoAdoptFireAt=0, autoAdoptDeadline=0;
 const AUTO_ADOPT_CAP_MS=15000, AUTO_ADOPT_QUIET_MS=1200;
-${body}
-scheduleAutoAdopt('hotplug');`, context);
-        if (revoke) {
-            policy = MANUAL;
-            timer();
+${server.slice(start, end)}
+scheduleAutoAdopt;`, {
+        readLifecyclePolicy: () => policy,
+        autoProvisionAllowed,
+        readAutoAdoptConfig: () => ({ enabled: true, settleSeconds: 1 }),
+        nextFireAt: require('../lib/dongle-hotplug').nextFireAt,
+        usbEnumerationPending: () => false,
+        listSerialByPathLinks: () => [],
+        adoptDiscoveredDongles,
+        console: { log() {}, error(error) { assert.fail(error); } },
+        setTimeout: (fn, delay) => (timer = { fn, delay }),
+        clearTimeout: () => { timer = null; },
+        Date: { now: () => now }, Math
+    });
+    return {
+        schedule, revoke() { policy = MANUAL; },
+        now: () => now,
+        get timer() { return timer; },
+        async fire() {
+            const { fn, delay } = timer;
+            now += delay;
+            timer = null;
+            await fn();
         }
-        return { scheduled: value, adopted };
-    }
-    assert.equal(evaluate(MANUAL).scheduled, null);
-    assert.ok(evaluate(AUTONOMOUS).scheduled);
-    assert.equal(evaluate(AUTONOMOUS, true).adopted, 0);
+    };
+}
+
+test('production scheduleAutoAdopt refuses autonomous config sync under the manual policy', async () => {
+    const manual = autoAdoptScheduler(MANUAL, () => assert.fail('manual policy started adoption'));
+    assert.equal(manual.schedule('hotplug'), null);
+    const revoked = autoAdoptScheduler(AUTONOMOUS, () => assert.fail('revoked policy started adoption'));
+    assert.ok(revoked.schedule('hotplug'));
+    revoked.revoke();
+    await revoked.fire();
+});
+
+test('hotplug retries overlapping passes promptly and pending rollbacks at their earliest deadline', async () => {
+    const triggers = [];
+    const scheduler = autoAdoptScheduler(AUTONOMOUS, async trigger => {
+        triggers.push(trigger);
+        if (triggers.length === 1) return { deferred: true };
+        if (triggers.length === 2) return { pendingRollback: [
+            { pending: true, retryAt: scheduler.now() + 90000 },
+            { pending: true, retryAt: scheduler.now() + 60000 }
+        ] };
+        return { success: true };
+    });
+    scheduler.schedule('hotplug');
+    await scheduler.fire();
+    assert.equal(scheduler.timer.delay, 15000);
+    await scheduler.fire();
+    assert.equal(scheduler.timer.delay, 60000);
+    await scheduler.fire();
+    assert.deepEqual(triggers, ['hotplug', 'deferred', 'deferred']);
+    assert.equal(scheduler.timer, null);
+});
+
+test('a fresh hotplug does not wait for an existing long rollback timer', async () => {
+    const scheduler = autoAdoptScheduler(AUTONOMOUS, async () => ({
+        pendingRollback: [{ pending: true, retryAt: scheduler.now() + 60000 }]
+    }));
+    scheduler.schedule('hotplug');
+    await scheduler.fire();
+    assert.equal(scheduler.timer.delay, 60000);
+    scheduler.schedule('hotplug', { settleMs: 1200 });
+    assert.equal(scheduler.timer.delay, 1200);
+});
+
+test('completion of a deferred pass does not postpone a newer hotplug event', async () => {
+    let release;
+    const scheduler = autoAdoptScheduler(AUTONOMOUS, () => new Promise(resolve => { release = resolve; }));
+    scheduler.schedule('hotplug');
+    const inFlight = scheduler.fire();
+    scheduler.schedule('hotplug', { settleMs: 1200 });
+    const newer = scheduler.timer;
+    release({ deferred: true });
+    await inFlight;
+    assert.equal(scheduler.timer, newer);
+    assert.equal(scheduler.timer.delay, 1200);
 });
 
 test('the independent system watchdog also refuses autonomous Asterisk restarts under the manual policy', async () => {

@@ -25,10 +25,25 @@ function fixture(t) {
     put('usr/lib64/asterisk/modules/chan_dongle.so', 'fixture module bytes');
     put('var/log/asterisk/full', '[dongle0] WARNING fixture CLCC event\nother event\n');
     put('var/log/asterisk/messages', 'fixture messages\n');
-    put('sys/bus/usb/devices/1-1/idVendor', '12d1\n');
-    put('sys/bus/usb/devices/1-1/idProduct', '1001\n');
-    put('sys/bus/usb/devices/1-1/product', 'fixture USB modem\n');
-    put('sys/bus/usb/devices/1-1/authorized', '1\n');
+    const hub = 'sys/bus/usb/devices/1-1';
+    const modem = `${hub}.2`;
+    put(`${hub}/idVendor`, '1a40\n');
+    put(`${hub}/idProduct`, '0101\n');
+    put(`${hub}/product`, 'USB 2.0 Hub\n');
+    put(`${hub}/speed`, '12\n');
+    put(`${hub}/version`, ' 2.00\n');
+    put(`${hub}/power/control`, 'auto\n');
+    put(`${hub}/power/runtime_status`, 'active\n');
+    put(`${hub}/power/autosuspend_delay_ms`, '2000\n');
+    put(`${modem}/idVendor`, '12d1\n');
+    put(`${modem}/idProduct`, '1001\n');
+    put(`${modem}/product`, 'fixture USB modem\n');
+    put(`${modem}/authorized`, '1\n');
+    put(`${modem}/speed`, '12\n');
+    const byPath = path.join(root, 'dev/serial/by-path');
+    fs.mkdirSync(byPath, { recursive: true });
+    fs.symlinkSync('../../ttyUSB0', path.join(byPath, 'pci-0000:00:14.0-usb-0:1.2:1.0-port0'));
+    fs.symlinkSync('../../ttyUSB1', path.join(byPath, 'pci-0000:00:14.0-usb-0:1.2:1.1-port0'));
     const ast = put('bin/asterisk', `#!/bin/bash
 printf '%s\n' "$2" >>"$FIXTURE_AST_CALLS"
 case "$2" in
@@ -46,7 +61,19 @@ case "$2" in
   *) echo 'Unexpected or mutating CLI command' >&2; exit 99;;
 esac
 `, 0o755);
-    put('bin/lsusb', '#!/bin/sh\necho fixture-lsusb\n', 0o755);
+    put('bin/lsusb', `#!/bin/sh
+case "$*" in
+    "") echo fixture-lsusb ;;
+    -t) cat <<'TREE'
+/:  Bus 01.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/8p, 480M
+    |__ Port 1: Dev 2, If 0, Class=Hub, Driver=hub/4p, 12M
+        |__ Port 2: Dev 3, If 0, Class=Vendor Specific Class, Driver=option, 12M
+        |__ Port 2: Dev 3, If 1, Class=Vendor Specific Class, Driver=option, 12M
+TREE
+        ;;
+    *) exit 2 ;;
+esac
+`, 0o755);
     put('bin/dmesg', '#!/bin/sh\necho fixture-dmesg\n', 0o755);
     put('bin/journalctl', '#!/bin/sh\necho fixture-journal-failure >&2\nexit 9\n', 0o755);
     fs.mkdirSync(path.join(root, 'tmp'));
@@ -96,7 +123,17 @@ test('default bundles are unique private directories with private copied configs
     }
     assert.equal(fs.readFileSync(path.join(out, 'dongle.conf'), 'utf8'), 'SECRET-subscriber-dongle.conf\n');
     assert.match(fs.readFileSync(path.join(out, 'full-dongle.log'), 'utf8'), /fixture CLCC event/);
-    assert.match(fs.readFileSync(path.join(out, 'usb-devices.txt'), 'utf8'), /fixture USB modem/);
+    const usb = fs.readFileSync(path.join(out, 'usb-devices.txt'), 'utf8');
+    const [, hub, modem] = usb.split(/^== .+\n/m);
+    assert.match(hub, /^product=USB 2\.0 Hub\n/mi);
+    assert.match(hub, /^speed=12\nversion= 2\.00\npower\/control=auto\npower\/runtime_status=active\npower\/autosuspend_delay_ms=2000$/m);
+    assert.match(modem, /^product=fixture USB modem\nauthorized=1\nspeed=12$/m);
+    assert.doesNotMatch(modem, /^power\//m);
+    assert.match(fs.readFileSync(path.join(out, 'lsusb-tree.txt'), 'utf8'),
+        /Class=Hub, Driver=hub\/4p, 12M\n {8}\|__ Port 2: Dev 3, If 0, Class=Vendor Specific Class, Driver=option, 12M/);
+    assert.equal(fs.readFileSync(path.join(out, 'tty-by-path.txt'), 'utf8'),
+        'pci-0000:00:14.0-usb-0:1.2:1.0-port0 -> ../../ttyUSB0\n' +
+        'pci-0000:00:14.0-usb-0:1.2:1.1-port0 -> ../../ttyUSB1\n');
     assert.match(fs.readFileSync(path.join(out, 'dongle0-state.txt'), 'utf8'), /fixture dongle0 snapshot/);
     assert.doesNotMatch(first.stdout + first.stderr, /SECRET|subscriber/);
     const commands = fs.readFileSync(f.calls, 'utf8').trim().split('\n');

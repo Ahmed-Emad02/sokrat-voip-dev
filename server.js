@@ -14276,6 +14276,7 @@ async function runAdoptionPass(trigger) {
     const rollbackFailures = [];
     const applicationFailures = [];
     const skipped = [];
+    const activatedSlots = new Set();
     const source = `auto:${trigger}`;
     const autonomous = trigger !== 'manual';
     const authorized = () => !autonomous || autoProvisionAllowed(readLifecyclePolicy());
@@ -14293,7 +14294,10 @@ async function runAdoptionPass(trigger) {
         if (previous) {
             previous = { ...previous, ...adopted.find(entry => entry.slot === item.slot)?.previous, ...refreshed.find(entry => entry.slot === item.slot)?.previous };
         }
-        const result = await dongleRuntime.rollbackSlot({ slot: item.slot, previous, source: `${source}:rollback`, autonomous });
+        const result = await dongleRuntime.rollbackSlot({
+            slot: item.slot, previous, source: `${source}:rollback`, autonomous,
+            preserveRecovered: activatedSlots.has(item.slot)
+        });
         if (result.pending) pendingRollback.push(result);
         else if (!result.success) rollbackFailures.push(result);
         else if (result.skipped) skipped.push({ slot: item.slot, reason: result.reason });
@@ -14303,6 +14307,7 @@ async function runAdoptionPass(trigger) {
     async function apply(slots, suffix = '') {
         assertAuthorized();
         const result = await applyProvisionedSlots(slots, `${source}${suffix}`, { autonomous });
+        if (result.reloaded) for (const slot of slots) activatedSlots.add(slot);
         if (result.error) applicationFailures.push(result.error);
         return result;
     }
@@ -14482,7 +14487,7 @@ async function runAdoptionPass(trigger) {
         for (const [slot, previous] of originals) {
             if (!pending(slot) && !usable(live.get(slot))) await rollback({ slot }, previous, { restored: Object.keys(previous) });
         }
-        const retry = error.deferred ? scheduleAutoAdopt('deferred') : null;
+        const retry = !autonomous && error.deferred ? scheduleAutoAdopt('deferred') : null;
         return {
             success: false, policyRevoked: Boolean(error.policyRevoked), deferred: Boolean(error.deferred), retryInMs: retry ? retry.scheduledInMs : null,
             adopted, refreshed, normalized, repaired, skipped, rolledBack, pendingRollback, rollbackFailures, error: error.message
@@ -14498,7 +14503,9 @@ async function adoptDiscoveredDongles(trigger = 'manual') {
 	if (trigger !== 'manual' && !autoProvisionAllowed(readLifecyclePolicy())) {
 		return { success: false, skipped: true, reason: 'manual lifecycle policy' };
 	}
-    if (adoptInFlight) return { success: false, reason: 'adoption already running', adopted: [], skipped: [] };
+    if (adoptInFlight) {
+        return { success: false, deferred: trigger !== 'manual', reason: 'adoption already running', adopted: [], skipped: [] };
+    }
     adoptInFlight = true;
     try {
         return await withProvisionLock(() => runAdoptionPass(trigger));
@@ -14536,17 +14543,18 @@ function scheduleAutoAdopt(trigger, options = {}) {
     if (!config.enabled) return null;
     const settleMs = Math.max(0, Number(options.settleMs) || Math.max(5000, Number(config.settleSeconds || 10) * 1000));
     const now = Date.now();
+    const capMs = Number(options.capMs) || AUTO_ADOPT_CAP_MS;
     const { fireAt, deadlineAt } = nextFireAt({
         now,
         settleMs,
-        deadlineAt: autoAdoptTimer ? autoAdoptDeadline : 0,
-        capMs: Number(options.capMs) || AUTO_ADOPT_CAP_MS
+        deadlineAt: autoAdoptTimer ? Math.min(autoAdoptDeadline, now + capMs) : 0,
+        capMs
     });
     if (autoAdoptTimer) clearTimeout(autoAdoptTimer);
     autoAdoptFireAt = fireAt;
     autoAdoptDeadline = deadlineAt;
     const wait = Math.max(0, fireAt - now);
-    autoAdoptTimer = setTimeout(() => {
+    autoAdoptTimer = setTimeout(async () => {
         autoAdoptTimer = null;
         autoAdoptFireAt = 0;
         if (!readAutoAdoptConfig().enabled || !autoProvisionAllowed(readLifecyclePolicy())) {
@@ -14565,9 +14573,23 @@ function scheduleAutoAdopt(trigger, options = {}) {
             }
             console.log('DONGLE-AUTO-ADOPT: enumeration cap reached; running against what is present');
         }
-        adoptDiscoveredDongles(trigger).catch(error => {
+        try {
+            const result = await adoptDiscoveredDongles(trigger);
+            // One retained retry covers all events blocked by a running pass
+            // or an unresolved rollback. Do not replace a newer USB timer.
+            if (!autoAdoptTimer && (result.deferred || result.pendingRollback?.length)) {
+                let retryAt = Infinity;
+                for (const pending of result.pendingRollback || []) {
+                    if (Number.isFinite(pending.retryAt)) retryAt = Math.min(retryAt, pending.retryAt);
+                }
+                const delay = Number.isFinite(retryAt)
+                    ? Math.max(AUTO_ADOPT_QUIET_MS, retryAt - Date.now())
+                    : AUTO_ADOPT_CAP_MS;
+                scheduleAutoAdopt('deferred', { settleMs: delay, capMs: delay });
+            }
+        } catch (error) {
             console.error('DONGLE-AUTO-ADOPT failed:', error.message);
-        });
+        }
     }, wait);
     if (typeof autoAdoptTimer.unref === 'function') autoAdoptTimer.unref();
     return { scheduledInMs: wait };
@@ -14617,8 +14639,8 @@ app.post('/api/gsm-dongles/provision/add', requireAuth, requireDongleRoot, async
             const backup = validation.fields
                 ? upsertSection(DONGLE_CONF_PATH, validation.slot, validation.fields).backup
                 : appendSection(DONGLE_CONF_PATH, validation.section);
-            const rollbackSlot = () => dongleRuntime.rollbackSlot({
-                slot: validation.slot, previous, source: `${source}:rollback`
+            const rollbackSlot = (preserveRecovered = false) => dongleRuntime.rollbackSlot({
+                slot: validation.slot, previous, source: `${source}:rollback`, preserveRecovered
             });
             appendDongleRestartAudit({
                 type: 'provision', phase: 'conf_written', dongleId: validation.slot,
@@ -14628,8 +14650,8 @@ app.post('/api/gsm-dongles/provision/add', requireAuth, requireDongleRoot, async
             try {
                 const result = await applyProvisionedSlots([validation.slot], source);
                 const failure = result.failed.find(entry => entry.slot === validation.slot);
-                const rollback = failure ? await rollbackSlot() : null;
-                return { ...result, slot: validation.slot, failure, rollback, backup };
+                const rollback = failure ? await rollbackSlot(result.reloaded) : null;
+                return { ...result, slot: validation.slot, failure: rollback?.recovered ? undefined : failure, rollback, backup };
             } catch (error) {
                 const rollback = await rollbackSlot();
                 return { slot: validation.slot, failure: { state: 'unknown' }, error: error.message, rollback, backup };

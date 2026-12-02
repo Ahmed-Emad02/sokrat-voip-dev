@@ -84,13 +84,22 @@ done
 run logrotate-asterisk.conf cat -- "$ROOT/etc/logrotate.d/asterisk"
 run module.sha256 sha256sum -- "$ROOT/usr/lib64/asterisk/modules/chan_dongle.so"
 run lsusb.txt lsusb
+run lsusb-tree.txt lsusb -t
 run usb-devices.txt bash -o pipefail -c '
     for d in "$1"/sys/bus/usb/devices/*; do
         [[ -f "$d/idVendor" ]] || continue
         printf "== %s\n" "$d"
-        for f in idVendor idProduct product authorized; do
+        for f in idVendor idProduct product authorized speed version \
+                 power/control power/runtime_status power/autosuspend_delay_ms; do
             [[ ! -f "$d/$f" ]] || { printf "%s=" "$f"; cat -- "$d/$f"; }
         done
+    done
+' bash "$ROOT"
+run tty-by-path.txt bash -c '
+    for link in "$1"/dev/serial/by-path/*; do
+        [[ -L "$link" ]] || continue
+        target=$(readlink -- "$link") || exit
+        printf "%s -> %s\n" "${link##*/}" "$target"
     done
 ' bash "$ROOT"
 run dmesg-tail.txt bash -o pipefail -c 'dmesg -T | tail -800'
