@@ -122,6 +122,7 @@ const {
 const dialerFollowup = require('./lib/dialer-followup');
 const { resolveRecordingPath, streamRecordingFile, createMediaId } = require('./lib/recordings');
 const extensionRecordings = require('./lib/extension-recordings');
+const smsHidden = require('./lib/sms-hidden');
 const { attachHistoryRecordings, historyRecordingUrl, lookupSiteRecordings } = require('./lib/cdr-recordings');
 const { canAccessHistoryAudio, LOOKUP_PATH: HISTORY_RECORDING_LOOKUP, registerHistoryRecordingRoutes } = require('./lib/cdr-recording-routes');
 const gitHistoryService = require('./backend/git-history-service');
@@ -3567,6 +3568,7 @@ app.get('/api/extension/v1/call-state', requireExtensionSignature(pool), async (
     }
 });
 
+void smsHidden.ensureSchema(asteriskPool).catch((error) => console.error('[sms-hidden] schema:', error.message));
 const contactFieldService = new ContactFieldService({ db: asteriskPool });
 void contactFieldService.ensureSchema().catch((error) => console.error('[contact-fields] schema:', error.message));
 
@@ -17516,6 +17518,13 @@ app.get('/api/extension/v1/sms', requireExtensionSignature(pool), async (req, re
         if (allowed !== null) {
             messages = messages.filter((msg) => allowed.includes(String(msg.dongleId || '').toLowerCase().trim()));
         }
+        // History this extension removed in the app (hidden for it only).
+        try {
+            const hidden = await smsHidden.hiddenIds(asteriskPool, extension);
+            if (hidden.size) messages = messages.filter((msg) => !hidden.has(String(msg.id)));
+        } catch (hiddenErr) {
+            console.warn('[extension-sms] hidden list:', hiddenErr.message);
+        }
         const [dongleRows] = await asteriskPool.query(
             'SELECT dongle_name, phone_number FROM `asterisk`.`gsm_dongles` ORDER BY dongle_name ASC'
         );
@@ -17540,6 +17549,26 @@ app.get('/api/extension/v1/sms', requireExtensionSignature(pool), async (req, re
     } catch (error) {
         console.error('[extension-sms] inbox:', error.message);
         return res.status(500).json({ success: false, error: 'SMS inbox unavailable' });
+    }
+});
+
+// POST /api/extension/v1/sms/hide { peer } -> removes that conversation from
+// this extension's app history (the shared inbox and dashboard keep it).
+app.post('/api/extension/v1/sms/hide', requireExtensionSignature(pool), async (req, res) => {
+    try {
+        const extension = req.sokratExtension;
+        const peer = String((req.body && req.body.peer) || '').trim().slice(0, 40);
+        if (!peer) return res.status(400).json({ success: false, error: 'peer is required' });
+        const allowed = await getExtensionSmsDongles(extension);
+        const ids = readSmsInbox()
+            .filter((msg) => allowed === null || allowed.includes(String(msg.dongleId || '').toLowerCase().trim()))
+            .filter((msg) => smsHidden.samePeer(smsHidden.messagePeer(msg), peer))
+            .map((msg) => msg.id);
+        const hidden = await smsHidden.hideMessages(asteriskPool, extension, ids);
+        return res.json({ success: true, hidden });
+    } catch (error) {
+        console.error('[extension-sms] hide:', error.message);
+        return res.status(500).json({ success: false, error: 'Could not remove the conversation' });
     }
 });
 
