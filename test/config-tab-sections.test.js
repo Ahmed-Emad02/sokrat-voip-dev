@@ -63,6 +63,7 @@ test('views/config.ejs renders all PBX tab sections as direct siblings at equal 
         'section-modem',
         'section-audioprocessing',
         'section-terminal',
+        'section-desktopapp',
         'section-callcodes',
         'section-federation',
         'section-ipscan',

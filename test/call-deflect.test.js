@@ -6,7 +6,8 @@ const {
     normalizeAmiChannelRow,
     selectDeflectChannels,
     findDongleChannel,
-    buildViaDongle
+    buildViaDongle,
+    buildVoicemailRedirect
 } = require('../lib/call-deflect');
 
 const row = (channel, { linkedid, uniqueid, state = 'Ringing', application = '', data = '', bridgeId = '' } = {}) => ({
@@ -141,3 +142,31 @@ test('AMI CoreShowChannel rows normalize to the shared channel shape', () => {
         bridgeId: ''
     });
 });
+
+test('call waiting: voicemail deflect picks the ringing caller, never the established call', () => {
+    const rows = [
+        // Established call already Up on the same extension.
+        row('PJSIP/103-00000010', { linkedid: '1700000030.1', uniqueid: '1700000030.2', state: 'Up', application: 'AppDial', data: '(Outgoing Line)' }),
+        row('Dongle/dongle2-0100000020', { linkedid: '1700000030.1', uniqueid: '1700000030.1', state: 'Up', application: 'Dial', data: 'PJSIP/103,20,tr' }),
+        // Second inbound call ringing the busy extension.
+        row('Dongle/dongle1-0100000021', { linkedid: '1700000031.1', uniqueid: '1700000031.1', state: 'Ring', application: 'Dial', data: 'PJSIP/103,20,tr' }),
+        row('PJSIP/103-00000011', { linkedid: '1700000031.1', uniqueid: '1700000031.2', state: 'Ringing', application: 'AppDial', data: '(Outgoing Line)' })
+    ];
+    assert.deepEqual(selectDeflectChannels(rows, '103'), {
+        calleeChannel: 'PJSIP/103-00000011',
+        callerChannel: 'Dongle/dongle1-0100000021',
+        linkedid: '1700000031.1',
+        reason: 'ok'
+    });
+});
+
+test('voicemail redirect resolves to the FreePBX vmu extension in ext-local', () => {
+    assert.deepEqual(buildVoicemailRedirect('150'), {
+        context: 'ext-local',
+        exten: 'vmu150',
+        priority: 1
+    });
+    assert.equal(buildVoicemailRedirect('15a'), null);
+    assert.equal(buildVoicemailRedirect(''), null);
+});
+

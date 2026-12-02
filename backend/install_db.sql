@@ -669,6 +669,13 @@ CREATE TABLE IF NOT EXISTS `mobile_devices` (
   KEY `idx_updated` (`updated_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Sokrat desktop app features (live presence and call waiting). One JSON row.
+CREATE TABLE IF NOT EXISTS `sokrat_app_features` (
+  `id` TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  `features_json` LONGTEXT NOT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Sokrat IAX2 VoIP Multi-Server Federation & Central Live Panel Tables
 CREATE TABLE IF NOT EXISTS `sokrat_federation_settings` (
   `id` TINYINT PRIMARY KEY DEFAULT 1,

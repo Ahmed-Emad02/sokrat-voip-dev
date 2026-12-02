@@ -55,7 +55,9 @@ const createExtensionContactsRouter = require('./routes/extension-contacts');
 const { ContactFieldService } = require('./lib/contact-fields');
 const { requireExtensionSignature } = require('./lib/extension-auth');
 const { parseCallStateLines, getEndpointExtensionFromChannel, readEndpointCallSnapshot } = require('./lib/call-state');
-const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle } = require('./lib/call-deflect');
+const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle, buildVoicemailRedirect } = require('./lib/call-deflect');
+const { AppFeaturesService, AppFeaturesError } = require('./lib/app-features');
+const { AppPresenceService } = require('./lib/app-presence');
 const {
     findDongle,
     evaluateRestartHealth,
@@ -3208,6 +3210,8 @@ void customerService.ensureSchema().catch((error) => {
 
 
 let activeCalls = {};
+// Desktop app presence push service (created once the chat socket exists).
+let appPresenceService = null;
 // Extensions that currently have a live Asterisk channel. Maintained by the
 // reconciler and used to stop a transient device-status flap from wiping a
 // call that is still up.
@@ -3411,22 +3415,45 @@ async function readDongleNumbersCached() {
     }
 }
 
+// Resolve the FreePBX voicemail dialplan target for an extension. FreePBX
+// creates `vmu<ext>` in `ext-local` only for extensions with a mailbox.
+async function resolveVoicemailTarget(extension) {
+    const redirect = buildVoicemailRedirect(extension);
+    if (!redirect) return null;
+    try {
+        const output = await execFileAsync(ASTERISK_BIN, ['-rx', `dialplan show ${redirect.exten}@${redirect.context}`]);
+        return new RegExp(`'${redirect.exten}'`).test(String(output || '')) ? redirect : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 // Deflect the inbound call ringing this extension to another extension.
 app.post('/api/extension/v1/call/deflect', requireExtensionSignature(pool), async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const extension = String(req.sokratExtension || '').trim();
+    const mode = String(req.body?.mode ?? '').trim().toLowerCase();
+    const wantsVoicemail = mode === 'voicemail';
+    if (mode && !wantsVoicemail) {
+        return res.status(400).json({ success: false, code: 'invalid_mode' });
+    }
     const target = String(req.body?.target ?? '').trim();
-    if (!/^\d{1,12}$/.test(target) || target === extension) {
+    if (!wantsVoicemail && (!/^\d{1,12}$/.test(target) || target === extension)) {
         return res.status(400).json({ success: false, code: 'invalid_target' });
     }
     try {
-        const [targetRows] = await pool.query(
-            'SELECT extension FROM `asterisk`.`users` WHERE extension = ? UNION SELECT id AS extension FROM `asterisk`.`devices` WHERE id = ? LIMIT 1',
-            [target, target]
-        );
-        if (!targetRows || targetRows.length === 0) {
-            return res.status(400).json({ success: false, code: 'invalid_target' });
+        if (!wantsVoicemail) {
+            const [targetRows] = await pool.query(
+                'SELECT extension FROM `asterisk`.`users` WHERE extension = ? UNION SELECT id AS extension FROM `asterisk`.`devices` WHERE id = ? LIMIT 1',
+                [target, target]
+            );
+            if (!targetRows || targetRows.length === 0) {
+                return res.status(400).json({ success: false, code: 'invalid_target' });
+            }
+        } else if (!(await appFeaturesService.hasVoicemail(extension))) {
+            return res.status(400).json({ success: false, code: 'no_voicemail' });
         }
+
         const rows = await readAmiChannelRows(1500);
         if (!rows) {
             return res.status(503).json({ success: false, code: 'ami_unavailable' });
@@ -3435,11 +3462,29 @@ app.post('/api/extension/v1/call/deflect', requireExtensionSignature(pool), asyn
         if (!selection.calleeChannel || !selection.callerChannel) {
             return res.status(404).json({ success: false, code: 'no_ringing_call' });
         }
-        const redirected = await redirectChannelViaAmi(selection.callerChannel, 'from-internal', target, 1);
+
+        let destinationContext = 'from-internal';
+        let destinationExten = target;
+        if (wantsVoicemail) {
+            const voicemail = await resolveVoicemailTarget(extension);
+            if (!voicemail) {
+                return res.status(503).json({ success: false, code: 'voicemail_target_unavailable' });
+            }
+            destinationContext = voicemail.context;
+            destinationExten = voicemail.exten;
+        }
+
+        const redirected = await redirectChannelViaAmi(
+            selection.callerChannel,
+            destinationContext,
+            destinationExten,
+            1
+        );
         if (!redirected) {
             return res.status(503).json({ success: false, code: 'ami_unavailable' });
         }
-        console.log(`[call-deflect] ext ${extension} -> ${target} channel ${selection.callerChannel}`);
+        console.log(`[call-deflect] ext ${extension} -> ${wantsVoicemail ? destinationExten + '@' + destinationContext : target} channel ${selection.callerChannel}`);
+        if (wantsVoicemail) return res.json({ success: true, mode: 'voicemail', target: destinationExten });
         return res.json({ success: true, target });
     } catch (err) {
         console.error('[call-deflect] failed:', err.message);
@@ -3484,7 +3529,32 @@ app.use('/api/extension/v1', createExtensionContactsRouter(pool, {
 }));
 
 // Internal extension-to-extension chat (HMAC, server-side transcript).
-const chatSocket = attachChatSocket(io, pool);
+const appFeaturesService = new AppFeaturesService({
+    pool,
+    execFileAsync,
+    asteriskBin: ASTERISK_BIN
+});
+const chatSocket = attachChatSocket(io, pool, {
+    presenceEnabled: () => Boolean(appPresenceService && appPresenceService.enabled()),
+    presenceSnapshot: () => (appPresenceService ? appPresenceService.snapshotPayload() : Promise.resolve(null))
+});
+appPresenceService = new AppPresenceService({
+    pool,
+    execFileAsync,
+    asteriskBin: ASTERISK_BIN,
+    getPeerStatus: () => peerStatus,
+    getActiveCalls: () => activeCalls,
+    getSettings: () => appFeaturesService.getCached(),
+    broadcast: (payload) => chatSocket.broadcastPresence(payload)
+});
+void appFeaturesService.start()
+    .then(() => appPresenceService.reset())
+    .catch((err) => console.error('[app-features] init:', err.message));
+// DND/agent-status changes can happen without an AMI event we track; refresh
+// the computed state periodically so the desktop app still converges.
+setInterval(() => {
+    if (appPresenceService) appPresenceService.scheduleBroadcast();
+}, 30 * 1000).unref();
 void chatStore.ensureChatSchema(pool).catch((err) => console.error('[chat] schema init:', err.message));
 app.use('/api/extension-chat/v1', createExtensionChatRouter(pool, { chat: chatSocket }));
 app.use('/api/extension-video/v1', createExtensionVideoRouter(pool));
@@ -3493,8 +3563,95 @@ app.use('/api/extension-agent-status/v1', createExtensionAgentStatusRouter(pool,
     onStatusChanged: (payload) => {
         try { io.emit('agentStatus:changed', payload); } catch (_) {}
         try { notifyCrmLiveBroadcaster(); } catch (_) {}
+        if (appPresenceService) appPresenceService.scheduleBroadcast();
     }
 }));
+
+// Desktop app feature contract (signed extension API).
+app.get('/api/extension/v1/app-features', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const extension = String(req.sokratExtension || '').trim();
+        const settings = appFeaturesService.getCached();
+        const cw = settings.call_waiting || {};
+        const actions = cw.actions || {};
+        const hasMailbox = await appFeaturesService.hasVoicemail(extension);
+        return res.json({
+            success: true,
+            presence: {
+                enabled: Boolean(settings.presence && settings.presence.enabled),
+                show_away_reason: Boolean(settings.presence && settings.presence.show_away_reason)
+            },
+            call_waiting: {
+                enabled: Boolean(cw.enabled) && Array.isArray(cw.extensions) && cw.extensions.includes(extension),
+                actions: {
+                    transfer: Boolean(actions.transfer),
+                    decline: Boolean(actions.decline),
+                    voicemail: Boolean(actions.voicemail) && hasMailbox
+                }
+            }
+        });
+    } catch (err) {
+        console.error('[app-features] extension read:', err.message);
+        return res.status(503).json({ success: false, code: 'app_features_unavailable' });
+    }
+});
+
+// Live presence snapshot for desktop app clients.
+app.get('/api/extension/v1/presence', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!appPresenceService || !appPresenceService.enabled()) {
+        return res.status(403).json({ success: false, code: 'presence_disabled' });
+    }
+    try {
+        return res.json(await appPresenceService.snapshotPayload());
+    } catch (err) {
+        console.error('[app-presence] snapshot:', err.message);
+        return res.status(503).json({ success: false, code: 'presence_unavailable' });
+    }
+});
+
+// Root-only configuration for the desktop app features.
+function requireRootApi(req, res, next) {
+    if (!isRootSession(req)) {
+        return res.status(403).json({ success: false, error: 'Root access required.', code: 'root_required' });
+    }
+    return next();
+}
+
+app.get('/api/root/app-features', requireAuth, requireRootApi, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const features = await appFeaturesService.load();
+        return res.json({ success: true, features });
+    } catch (err) {
+        console.error('[app-features] root read:', err.message);
+        return res.status(503).json({ success: false, code: 'app_features_unavailable' });
+    }
+});
+
+app.put('/api/root/app-features', requireAuth, requireRootApi, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await appFeaturesService.update(req.body || {});
+        if (appPresenceService) {
+            appPresenceService.reset();
+            appPresenceService.scheduleBroadcast();
+        }
+        return res.json({
+            success: true,
+            features: result.settings,
+            applied: { put: result.plan.put, del: result.plan.del },
+            warnings: result.warnings
+        });
+    } catch (err) {
+        if (err instanceof AppFeaturesError) {
+            return res.status(err.statusCode || 400).json({ success: false, error: err.message, code: err.code });
+        }
+        console.error('[app-features] root update:', err.message);
+        return res.status(503).json({ success: false, code: 'app_features_unavailable' });
+    }
+});
 
 // AI call-quality evaluation and configuration.
 app.use('/api/ai', createAiEvaluationRouter({
@@ -3651,6 +3808,7 @@ async function trackExtensionStatusTransition(cleanExt) {
 
 function scheduleExtensionStatusTracking(ext) {
     if (!ext || !/^\d+$/.test(String(ext))) return;
+    if (appPresenceService) appPresenceService.scheduleBroadcast();
     const cleanExt = String(ext);
     clearTimeout(pendingStatusTransition[cleanExt]);
     pendingStatusTransition[cleanExt] = setTimeout(() => {
@@ -19598,6 +19756,8 @@ app.post('/api/employee/agent-status', requireAuth, async (req, res) => {
         } catch (_) {}
 
         try { notifyCrmLiveBroadcaster(); } catch (_) {}
+
+        if (appPresenceService) appPresenceService.scheduleBroadcast();
 
         return res.json({
             ...result,
