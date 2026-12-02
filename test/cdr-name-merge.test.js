@@ -18,8 +18,9 @@ function loadServerHelpers() {
     const f2 = serverSrc.slice(f2_start, f2_end);
 
     const { getPhoneVariants } = require('../lib/phone-normalization');
-    const factory = new Function('getPhoneVariants', f1 + '\n' + f2 + '\nreturn { getExtensionFromChannel, resolvePhoneName, formatSource, formatDestination };');
-    return factory(getPhoneVariants);
+    const { formatCallPath } = require('../lib/cdr-call-path');
+    const factory = new Function('getPhoneVariants', 'formatCallPath', f1 + '\n' + f2 + '\nreturn { getExtensionFromChannel, resolvePhoneName, formatSource, formatDestination };');
+    return factory(getPhoneVariants, formatCallPath);
 }
 
 const { formatSource, formatDestination } = loadServerHelpers();

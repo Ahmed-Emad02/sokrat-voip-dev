@@ -436,6 +436,30 @@ const {
     CDR_DISPOSITION_SQL,
     createCdrHistoryFiltersBuilder
 } = require('./lib/cdr-history-sql');
+const { attachCallPaths, formatCallPath } = require('./lib/cdr-call-path');
+
+// Sets row.callPath (ring groups / queues passed through, and the extension
+// that answered) from all CDR legs of each row's call. Best effort: a failure
+// leaves Destination formatted from the row alone.
+async function attachHistoryCallPaths(rows, table, ringGroupSet) {
+    try {
+        const ids = [...new Set((rows || []).map(r => String(r.linkedid || '')).filter(Boolean))];
+        if (!ids.length) return rows;
+        const legs = [];
+        for (let i = 0; i < ids.length; i += 500) {
+            const [part] = await pool.query(
+                `SELECT c.linkedid, c.uniqueid, c.calldate, c.sequence, c.dst, c.dcontext, c.dstchannel, c.billsec
+                 FROM ${table} c WHERE c.linkedid IN (?)`,
+                [ids.slice(i, i + 500)]
+            );
+            legs.push(...part);
+        }
+        attachCallPaths(rows, legs, ringGroupSet);
+    } catch (error) {
+        console.warn('[CDR] Call path lookup failed:', error.message);
+    }
+    return rows;
+}
 
 // Call-duration range filtering shared by Call History and Dashboard.
 // Filtering on CDR `duration` (stored as integer seconds in database).
@@ -7801,7 +7825,7 @@ function buildDetailedCdrQuery(filters, res) {
     const tenantClause = filters.tenantAccountcode ? ' AND c.accountcode = ?' : '';
     const query = `
         SELECT c.calldate, c.src, c.dst, c.dcontext, c.lastdata, c.duration, c.billsec,
-        ${CDR_DISPOSITION_SQL} as disposition, c.uniqueid, c.recordingfile, c.channel, c.dstchannel, c.did, c.userfield,
+        ${CDR_DISPOSITION_SQL} as disposition, c.uniqueid, c.linkedid, c.recordingfile, c.channel, c.dstchannel, c.did, c.userfield,
         COALESCE(u.name, NULLIF(TRIM(c.cnam), ''), 'No Name') as src_name,
         ${CDR_DIRECTION_CASE} as direction, ${CDR_CALL_SCOPE_CASE} as call_scope${nodeColumns}
         FROM ${cdrSource.table} c
@@ -8110,6 +8134,7 @@ async function buildDashboardExcelBuffer({ report, filters, rows, cdrSource, das
 
     const EXPORT_CALLS_LIMIT = 50000;
     const calls = rows.slice(0, EXPORT_CALLS_LIMIT);
+    await attachHistoryCallPaths(calls, cdrSource.table, ringGroupSet);
     const callRows = [['Date/Time', 'Source', 'Destination', 'DID', 'Trunk / Line', 'Duration (Sec)', 'Billsec (Sec)', 'Disposition', 'Direction', 'Call Scope', 'Channel', 'Destination Channel', 'Unique ID', ...(cdrSource.isUnion ? ['PBX'] : [])]];
     for (const row of calls) {
         const formattedSrc = formatSource(row, extMap, contactMap);
@@ -8568,6 +8593,11 @@ function formatDestination(row, ringGroupSet = new Set(), forExport = false, ext
         return via ? `${dst} (Failover via ${via})` : `${dst} (Failover to Mobile)`;
     }
 
+    // Calls that went through ring groups / queues show the whole path and
+    // the extension that actually answered, however many groups deep.
+    const pathText = formatCallPath(row, ext => resolvePhoneName(ext, extMap, contactMap));
+    if (pathText) return pathText;
+
     const isHuntOrGroup = (ringGroupSet && (ringGroupSet.has ? ringGroupSet.has(dst) : false))
                        || (row.dcontext && (row.dcontext.startsWith('ext-group') || row.dcontext.startsWith('ext-queues')))
                        || (row.lastdata && (row.lastdata.includes('auto-blkvm') || row.lastdata.includes('from-queue')));
@@ -8843,6 +8873,7 @@ app.get('/cdr', async (req, res) => {
         const contactMap = await getContactPhoneMap();
 
         await refreshSupervisionLabels();
+        await attachHistoryCallPaths(rows, cdrSource.table, ringGroupSet);
         const formattedRows = rows.map(row => {
             return {
                 ...row,
@@ -8930,7 +8961,7 @@ app.get('/cdr/export', requireAuth, requireActionPermission('cdr-export'), async
         const tenantAccountcode = getTenantAccountcode(req);
         const tenantClause = tenantAccountcode ? ' AND c.accountcode = ?' : '';
         let query = `
-            SELECT c.calldate, c.src, c.dst, c.dcontext, c.lastdata, c.duration, c.billsec, ${CDR_DISPOSITION_SQL} as disposition, ${CDR_SUPERVISION_MODE_SQL} as supervision_mode, c.uniqueid, c.recordingfile, c.channel, c.dstchannel, c.did, c.userfield, COALESCE(u.name, NULLIF(TRIM(c.cnam), ''), 'No Name') as src_name${nodeColumns},
+            SELECT c.calldate, c.src, c.dst, c.dcontext, c.lastdata, c.duration, c.billsec, ${CDR_DISPOSITION_SQL} as disposition, ${CDR_SUPERVISION_MODE_SQL} as supervision_mode, c.uniqueid, c.linkedid, c.recordingfile, c.channel, c.dstchannel, c.did, c.userfield, COALESCE(u.name, NULLIF(TRIM(c.cnam), ''), 'No Name') as src_name${nodeColumns},
             ${directionCase} as direction,
             ${callScopeCase} as call_scope
             FROM ${cdrSource.table} c
@@ -9021,6 +9052,7 @@ app.get('/cdr/export', requireAuth, requireActionPermission('cdr-export'), async
         } catch (_) {}
 
         const contactMap = await getContactPhoneMap();
+        await attachHistoryCallPaths(rows, cdrSource.table, ringGroupSet);
 
         if (XLSX) {
             const headers = ["Date/Time", "Source", "Destination", "DID", "Trunk / Line", "Duration (Sec)", "Billsec (Sec)", "Disposition", "Direction", "Call Scope", "Channel", "Destination Channel", "Unique ID", ...(cdrSource.isUnion ? ["PBX"] : [])];
@@ -9326,6 +9358,7 @@ async function handleCdrSingleRecord(req, res) {
         } catch (_) {}
 
         await refreshSupervisionLabels();
+        attachCallPaths([targetRow], rows, ringGroupSet);
         const formattedDst = formatDestination(targetRow, ringGroupSet);
 
         const legs = rows.map(r => ({
@@ -9474,6 +9507,7 @@ async function handleCdrPhoneSearch(req, res) {
             rgRows.forEach(r => ringGroupSet.add(String(r.grpnum)));
         } catch (_) {}
 
+        await attachHistoryCallPaths(rows, tables.cdr, ringGroupSet);
         const formattedCalls = rows.map(r => {
             const hasRec = Boolean(r.recordingfile && r.recordingfile.trim());
             return {
