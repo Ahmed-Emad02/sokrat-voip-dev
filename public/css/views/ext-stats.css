@@ -374,3 +374,28 @@ html.light-theme #filterForm {
     padding-top: 0;
     padding-bottom: 0;
 }
+
+/* Compact overview summary: dividers between cards instead of boxes */
+.overview-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.overview-stat {
+    padding: 0.5rem 0.75rem;
+}
+.overview-stat + .overview-stat {
+    border-inline-start: 1px solid var(--border-primary);
+}
+@media (min-width: 1024px) {
+    .overview-summary {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@media (max-width: 1023px) {
+    .overview-summary .overview-stat:nth-child(2n+1) {
+        border-inline-start: 0;
+    }
+    .overview-summary .overview-stat:nth-child(n+3) {
+        border-block-start: 1px solid var(--border-primary);
+    }
+}

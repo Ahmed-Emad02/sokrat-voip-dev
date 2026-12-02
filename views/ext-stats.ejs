@@ -975,14 +975,14 @@ const isRtl = currentLang === 'ar';
             const active = list.filter(r => (parseInt(r.onlineSec) || 0) > 0);
             const avail = active.length ? Math.round(active.reduce((sum, r) => sum + (parseFloat(r.availabilityRate) || 0), 0) / active.length) : 0;
             const card = (label, value, sub, tone) => `
-                <div class="rounded-xl border border-[var(--border-primary)] bg-[var(--bg-primary)]/60 px-4 py-3 min-w-0">
-                    <div class="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)] truncate">${label}</div>
-                    <div class="mt-1 text-2xl font-black font-mono ${tone} truncate">${value}</div>
-                    <div class="mt-0.5 text-[11px] leading-snug text-zinc-500">${sub}</div>
+                <div class="overview-stat min-w-0">
+                    <div class="text-[9px] font-black uppercase tracking-wider text-[var(--text-muted)] truncate">${label}</div>
+                    <div class="mt-0.5 text-xl font-black font-mono ${tone} truncate">${value}</div>
+                    <div class="mt-0.5 text-[10px] leading-tight text-zinc-500">${sub}</div>
                 </div>`;
             const rtl = <%= isRtl %>;
             return `
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4 shrink-0">
+                <div class="overview-summary mb-3 shrink-0">
                     ${card(rtl ? 'الموظفون' : 'Employees', list.length, rtl ? `${online} متصل الآن · ${inCall} في مكالمة` : `${online} online now · ${inCall} in a call`, 'text-white')}
                     ${card(rtl ? 'إجمالي المكالمات' : 'Total calls', calls, rtl ? `${inbound} واردة · ${outbound} صادرة` : `${inbound} inbound · ${outbound} outbound`, 'text-white')}
                     ${card(rtl ? 'مدة التحدث' : 'Talk time', fmtHumanDur(talk), rtl ? `متوسط ${calls ? fmtHumanDur(Math.round(talk / calls)) : '0m'} للمكالمة` : `avg ${calls ? fmtHumanDur(Math.round(talk / calls)) : '0m'} per call`, 'text-[var(--accent-color)]')}
