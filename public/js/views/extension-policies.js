@@ -4,8 +4,16 @@
     const FIELDS = ['auto_answer', 'dnd', 'disable_outbound_ringing_cancel', 'show_dongle_number', 'show_recordings'];
     const $ = (id) => document.getElementById(id);
 
-    let rows = [];               // { extension, name, sms_dongles, saved:{...}, current:{...} }
+    // SMS dongle access is root-only; other admins save it back unchanged.
+    const CAN_SMS = Boolean(window.EP_CAN_SMS);
+    const COLS = CAN_SMS ? 10 : 9;
+
+    let rows = [];               // { extension, name, saved:{...}, current:{...} }; sms is null (all) or a list
+    let dongles = [];            // dongle names from the API, lower-case ids
     const selected = new Set();
+
+    const smsKey = (v) => (v === null || v === undefined ? '*' : JSON.stringify([...v].sort()));
+    const copyState = (st) => ({ ...st, sms: st.sms === null ? null : [...st.sms] });
 
     function normalize(p) {
         return {
@@ -16,7 +24,8 @@
             show_recordings: Number(p.show_recordings) ? 1 : 0
         };
     }
-    const isDirty = (r) => FIELDS.some((f) => String(r.saved[f]) !== String(r.current[f]));
+    const isDirty = (r) => FIELDS.some((f) => String(r.saved[f]) !== String(r.current[f]))
+        || (CAN_SMS && smsKey(r.saved.sms) !== smsKey(r.current.sms));
     const isLocked = (r) => r.current.auto_answer !== 'user_choice' || r.current.dnd !== 'user_choice' || r.current.disable_outbound_ringing_cancel === 1;
 
     function esc(s) {
@@ -26,6 +35,12 @@
         return list.map(([v, label]) => `<option value="${v}"${String(v) === String(value) ? ' selected' : ''}>${esc(label)}</option>`).join('');
     }
     const LOCK_OPTS = () => [['user_choice', T.userChoice], ['force_on', T.forceOn], ['force_off', T.forceOff]];
+
+    function smsSummary(sms) {
+        if (sms === null) return T.smsAll;
+        if (!sms.length) return T.smsNone;
+        return sms.join(', ');
+    }
 
     function rowHtml(r) {
         const c = r.current;
@@ -39,6 +54,7 @@
             <td><select class="ep-input no-enhance${c.disable_outbound_ringing_cancel ? ' is-locked' : ''}" data-field="disable_outbound_ringing_cancel">${opts([[0, T.allowCancel], [1, T.blockCancel]], c.disable_outbound_ringing_cancel)}</select></td>
             <td><select class="ep-input no-enhance" data-field="show_dongle_number">${opts([[0, T.hide], [1, T.show]], c.show_dongle_number)}</select></td>
             <td><select class="ep-input no-enhance" data-field="show_recordings">${opts([[0, T.hide], [1, T.show]], c.show_recordings)}</select></td>
+            ${CAN_SMS ? `<td><button type="button" class="ep-input ep-sms-btn${c.sms !== null ? ' is-limited' : ''}" aria-haspopup="dialog" title="${esc(smsSummary(c.sms))}"><span>${esc(smsSummary(c.sms))}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></td>` : ''}
             <td><button type="button" class="ep-btn ep-btn-ghost ep-row-save">${esc(T.save)}</button></td>`;
     }
 
@@ -54,10 +70,11 @@
     }
 
     function render() {
+        closeSmsPop();
         const body = $('epBody');
         const list = visibleRows();
-        if (!rows.length) { body.innerHTML = `<tr><td colspan="9" class="ep-empty">${esc(T.empty)}</td></tr>`; }
-        else if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="ep-empty">${esc(T.noMatch)}</td></tr>`; }
+        if (!rows.length) { body.innerHTML = `<tr><td colspan="${COLS}" class="ep-empty">${esc(T.empty)}</td></tr>`; }
+        else if (!list.length) { body.innerHTML = `<tr><td colspan="${COLS}" class="ep-empty">${esc(T.noMatch)}</td></tr>`; }
         else {
             body.innerHTML = '';
             const frag = document.createDocumentFragment();
@@ -98,13 +115,14 @@
             const res = await fetch('/api/extension-policies', { headers: { Accept: 'application/json' } });
             const data = await res.json();
             if (!data.success) throw new Error(data.error || 'load failed');
+            dongles = (data.dongles || []).map((d) => String(d.dongle_name || '').toLowerCase()).filter(Boolean);
             rows = (data.policies || []).map((p) => {
-                const n = normalize(p);
-                return { extension: String(p.extension), name: p.name || '', sms_dongles: Array.isArray(p.sms_dongles) ? p.sms_dongles : null, saved: { ...n }, current: { ...n } };
+                const n = { ...normalize(p), sms: Array.isArray(p.sms_dongles) ? p.sms_dongles.map((d) => String(d).toLowerCase()) : null };
+                return { extension: String(p.extension), name: p.name || '', saved: copyState(n), current: copyState(n) };
             });
             render();
         } catch (e) {
-            $('epBody').innerHTML = `<tr><td colspan="9" class="ep-empty">${esc(T.loadFail)}</td></tr>`;
+            $('epBody').innerHTML = `<tr><td colspan="${COLS}" class="ep-empty">${esc(T.loadFail)}</td></tr>`;
         }
     }
 
@@ -112,13 +130,13 @@
         const res = await fetch(`/api/extension-policies/${encodeURIComponent(r.extension)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            // Send sms_dongles back unchanged so saving here never resets the
-            // SMS visibility managed on the GSM Dongles page.
-            body: JSON.stringify({ ...r.current, sms_dongles: r.sms_dongles })
+            // Admins who cannot edit SMS access send the saved value back, so
+            // saving here never resets it.
+            body: JSON.stringify({ ...r.current, sms: undefined, sms_dongles: CAN_SMS ? r.current.sms : r.saved.sms })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) throw new Error(data.error || T.saveFail);
-        r.saved = { ...r.current };
+        r.saved = copyState(r.current);
     }
 
     async function saveMany(list, btn) {
@@ -160,7 +178,7 @@
             const pending = new Map(rows.filter(isDirty).map((r) => [r.extension, r.current]));
             await load();
             rows.forEach((r) => {
-                if (pending.has(r.extension) && !(targets ? targets.includes(r.extension) : true)) r.current = { ...pending.get(r.extension) };
+                if (pending.has(r.extension) && !(targets ? targets.includes(r.extension) : true)) r.current = copyState(pending.get(r.extension));
             });
             render();
         } catch (e) {
@@ -171,6 +189,82 @@
     }
 
     const byExt = (ext) => rows.find((r) => r.extension === ext);
+
+    // ── SMS dongle picker ─────────────────────────────────────────────
+    // "All" (null) follows every dongle, including ones added later; an
+    // empty selection means no SMS at all.
+    let smsPopExt = null;
+
+    function closeSmsPop() {
+        const pop = $('epSmsPop');
+        if (pop) pop.hidden = true;
+        smsPopExt = null;
+    }
+
+    function refreshSmsRow(r) {
+        const tr = document.querySelector(`tr[data-ext="${CSS.escape(r.extension)}"]`);
+        if (!tr) return;
+        const btn = tr.querySelector('.ep-sms-btn');
+        if (btn) {
+            btn.querySelector('span').textContent = smsSummary(r.current.sms);
+            btn.title = smsSummary(r.current.sms);
+            btn.classList.toggle('is-limited', r.current.sms !== null);
+        }
+        tr.classList.toggle('is-dirty', isDirty(r));
+        updateSaveBar();
+    }
+
+    function renderSmsPop(r) {
+        const pop = $('epSmsPop');
+        const sms = r.current.sms;
+        if (!dongles.length) {
+            pop.innerHTML = `<p class="ep-sms-hint">${esc(T.smsNoDongles)}</p>`;
+            return;
+        }
+        pop.innerHTML = `
+            <div class="ep-sms-title">${esc(r.extension)}${r.name ? ' · ' + esc(r.name) : ''}</div>
+            <p class="ep-sms-hint">${esc(T.smsHint)}</p>
+            <label class="ep-sms-opt ep-sms-all"><input type="checkbox" data-sms-all ${sms === null ? 'checked' : ''}><span>${esc(T.smsAll)}</span></label>
+            <div class="ep-sms-list">${dongles.map((d) => `
+                <label class="ep-sms-opt"><input type="checkbox" data-sms="${esc(d)}" ${sms === null || sms.includes(d) ? 'checked' : ''} ${sms === null ? 'disabled' : ''}><span>${esc(d)}</span></label>`).join('')}
+            </div>`;
+    }
+
+    function openSmsPop(btn, r) {
+        const pop = $('epSmsPop');
+        if (smsPopExt === r.extension && !pop.hidden) { closeSmsPop(); return; }
+        smsPopExt = r.extension;
+        renderSmsPop(r);
+        pop.hidden = false;
+        const rect = btn.getBoundingClientRect();
+        const width = Math.max(rect.width, 220);
+        const rtl = document.documentElement.dir === 'rtl';
+        let left = rtl ? rect.right - width : rect.left;
+        left = Math.min(Math.max(8, left), window.innerWidth - width - 8);
+        let top = rect.bottom + 6;
+        const height = pop.offsetHeight;
+        if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+        pop.style.width = width + 'px';
+        pop.style.left = left + 'px';
+        pop.style.top = top + 'px';
+        const first = pop.querySelector('input');
+        if (first) first.focus();
+    }
+
+    function onSmsPopChange(ev) {
+        const r = smsPopExt && byExt(smsPopExt);
+        if (!r) return;
+        const pop = $('epSmsPop');
+        if (ev.target.matches('[data-sms-all]')) {
+            r.current.sms = ev.target.checked ? null : [...dongles];
+        } else if (ev.target.matches('[data-sms]')) {
+            r.current.sms = Array.from(pop.querySelectorAll('[data-sms]:checked')).map((el) => el.dataset.sms);
+        }
+        renderSmsPop(r);
+        const again = pop.querySelector(ev.target.matches('[data-sms-all]') ? '[data-sms-all]' : `[data-sms="${CSS.escape(ev.target.dataset.sms || '')}"]`);
+        if (again) again.focus();
+        refreshSmsRow(r);
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
         const body = $('epBody');
@@ -193,6 +287,12 @@
             updateSaveBar();
         });
         body.addEventListener('click', (ev) => {
+            const smsBtn = ev.target.closest('.ep-sms-btn');
+            if (smsBtn) {
+                const r = byExt(smsBtn.closest('tr').dataset.ext);
+                if (r) openSmsPop(smsBtn, r);
+                return;
+            }
             const btn = ev.target.closest('.ep-row-save');
             if (!btn) return;
             const r = byExt(btn.closest('tr').dataset.ext);
@@ -206,8 +306,23 @@
         $('epSearch').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(render, 120); });
         $('epFilter').addEventListener('change', render);
         $('bulkApply').addEventListener('click', applyBulk);
+        if (CAN_SMS) {
+            $('epSmsPop').addEventListener('change', onSmsPopChange);
+            document.addEventListener('mousedown', (ev) => {
+                if (smsPopExt && !ev.target.closest('#epSmsPop') && !ev.target.closest('.ep-sms-btn')) closeSmsPop();
+            });
+            document.addEventListener('keydown', (ev) => {
+                if (ev.key !== 'Escape' || !smsPopExt) return;
+                const ext = smsPopExt;
+                closeSmsPop();
+                const btn = document.querySelector(`tr[data-ext="${CSS.escape(ext)}"] .ep-sms-btn`);
+                if (btn) btn.focus();
+            });
+            $('epSmsPop').closest('main').addEventListener('scroll', closeSmsPop, { passive: true });
+            window.addEventListener('resize', closeSmsPop);
+        }
         $('epSaveAll').addEventListener('click', (ev) => saveMany(rows.filter(isDirty), ev.currentTarget));
-        $('epDiscard').addEventListener('click', () => { rows.forEach((r) => { r.current = { ...r.saved }; }); $('epSaveStatus').textContent = ''; render(); });
+        $('epDiscard').addEventListener('click', () => { closeSmsPop(); rows.forEach((r) => { r.current = copyState(r.saved); }); $('epSaveStatus').textContent = ''; render(); });
         window.addEventListener('beforeunload', (ev) => {
             if (rows.some(isDirty)) { ev.preventDefault(); ev.returnValue = T.leave; return T.leave; }
         });

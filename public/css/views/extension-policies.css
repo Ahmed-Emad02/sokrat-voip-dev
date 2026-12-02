@@ -115,3 +115,27 @@ select.ep-input { font-size: 13px !important; width: auto; }
 .ep-toolbar select.ep-input { flex: 0 0 auto; min-width: 180px; }
 .ep-table td select.ep-input { width: 100%; }
 #epBody select.ep-input.is-locked { color: var(--ep-lock) !important; border-color: color-mix(in srgb, var(--ep-lock) 55%, transparent) !important; }
+
+/* SMS dongle access picker (root only) */
+.ep-sms-btn {
+    display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; min-width: 150px; max-width: 220px; cursor: pointer; text-align: start;
+}
+.ep-sms-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-sms-btn svg { flex-shrink: 0; color: var(--text-muted); }
+.ep-sms-btn.is-limited { border-color: color-mix(in srgb, var(--ep-dirty) 45%, var(--border-primary)); }
+.ep-sms-pop {
+    position: fixed; z-index: 20;
+    background: var(--bg-card); border: 1px solid var(--border-primary); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+    padding: 10px; font-size: 13px;
+}
+.ep-sms-pop[hidden] { display: none; }
+.ep-sms-title { font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 12px; margin-bottom: 2px; }
+.ep-sms-hint { margin: 0 0 8px; font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.ep-sms-opt { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+.ep-sms-opt:hover { background: var(--bg-hover); }
+.ep-sms-opt input { width: 15px; height: 15px; accent-color: var(--accent-color); cursor: pointer; }
+.ep-sms-opt input:disabled { cursor: default; }
+.ep-sms-all { font-weight: 800; border-bottom: 1px solid var(--border-primary); border-radius: 6px 6px 0 0; margin-bottom: 4px; padding-bottom: 8px; }
+.ep-sms-list { max-height: 220px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; }

@@ -1,7 +1,8 @@
 <%
 const L = isRtl ? {
-    title: 'سياسات التحويلات', back: 'الإعدادات', lead: 'قفل الرد التلقائي وعدم الإزعاج وإنهاء الرنين، وإظهار رقم الشريحة وتسجيلات المكالمات في التطبيق لكل تحويلة.',
+    title: 'سياسات التحويلات', back: 'الإعدادات', lead: 'قفل الرد التلقائي وعدم الإزعاج وإنهاء الرنين، وإظهار رقم الشريحة وتسجيلات المكالمات في التطبيق، والشرائح التي ترى وتُرسل منها كل تحويلة رسائلها.',
     search: 'بحث بالرقم أو الاسم…', filterAll: 'كل التحويلات', filterLocked: 'المقفلة فقط', filterChanged: 'غير المحفوظة',
+    sms: 'شرائح الرسائل', smsAll: 'كل الشرائح', smsNone: 'بدون رسائل', smsHint: 'الشرائح التي ترى وتُرسل منها التحويلة رسائلها. الكل = كل الشرائح.', smsNoDongles: 'لا توجد شرائح.',
     ext: 'التحويلة', name: 'الاسم', auto: 'الرد التلقائي', dnd: 'عدم الإزعاج', cancel: 'إنهاء الرنين الصادر', dongle: 'رقم الشريحة في السجل', rec: 'تسجيلات المكالمات في التطبيق',
     bulkTitle: 'تطبيق على', bulkSelected: 'المحددة', bulkNoChange: '— بدون تغيير —', apply: 'تطبيق',
     userChoice: 'اختيار الموظف', forceOn: 'مقفل: مفعل', forceOff: 'مقفل: معطل',
@@ -10,8 +11,9 @@ const L = isRtl ? {
     empty: 'لا توجد تحويلات.', noMatch: 'لا توجد نتائج.', loadFail: 'تعذر تحميل السياسات.', saveFail: 'فشل الحفظ', count: 'تحويلة',
     confirmBulkAll: 'سيتم تطبيق هذه القيم على كل التحويلات. متابعة؟', leave: 'لديك تغييرات غير محفوظة.'
 } : {
-    title: 'Extension Policies', back: 'Configuration', lead: 'Lock auto-answer, DND and outbound ring cancel, and choose whether each extension sees its dongle number and call recordings in the app.',
+    title: 'Extension Policies', back: 'Configuration', lead: 'Lock auto-answer, DND and outbound ring cancel, choose whether each extension sees its dongle number and call recordings in the app, and which dongles it reads and sends SMS from.',
     search: 'Search number or name…', filterAll: 'All extensions', filterLocked: 'Locked only', filterChanged: 'Unsaved only',
+    sms: 'SMS dongles', smsAll: 'All dongles', smsNone: 'No SMS', smsHint: 'Dongles this extension reads and sends SMS from. All = every dongle.', smsNoDongles: 'No dongles configured.',
     ext: 'Extension', name: 'Name', auto: 'Auto answer', dnd: 'Do not disturb', cancel: 'Outbound ring cancel', dongle: 'Dongle number in history', rec: 'Call recordings in app',
     bulkTitle: 'Apply to', bulkSelected: 'selected', bulkNoChange: '— no change —', apply: 'Apply',
     userChoice: 'User controlled', forceOn: 'Locked on', forceOff: 'Locked off',
@@ -95,11 +97,12 @@ const L = isRtl ? {
                             <th><%= L.cancel %></th>
                             <th><%= L.dongle %></th>
                             <th><%= L.rec %></th>
+                            <% if (isRootUser) { %><th><%= L.sms %></th><% } %>
                             <th class="ep-col-act"></th>
                         </tr>
                     </thead>
                     <tbody id="epBody">
-                        <tr><td colspan="9" class="ep-empty"><%= L.loading %></td></tr>
+                        <tr><td colspan="<%= isRootUser ? 10 : 9 %>" class="ep-empty"><%= L.loading %></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -112,9 +115,10 @@ const L = isRtl ? {
             <button id="epSaveAll" type="button" class="ep-btn ep-btn-primary"><%= L.saveAll %></button>
         </div>
         <div id="epToast" class="ep-toast" hidden></div>
+        <div id="epSmsPop" class="ep-sms-pop" role="dialog" aria-label="<%= L.sms %>" hidden></div>
     </main>
 
-    <script>window.EP_I18N = <%- JSON.stringify(L).replace(/</g, '\\u003c') %>;</script>
+    <script>window.EP_I18N = <%- JSON.stringify(L).replace(/</g, '\\u003c') %>; window.EP_CAN_SMS = <%= isRootUser ? 'true' : 'false' %>;</script>
     <script src="/js/views/extension-policies.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
 </body>
 </html>
