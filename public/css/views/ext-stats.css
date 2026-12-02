@@ -57,40 +57,6 @@
         .status-dot-ringing {
             background-color: #a855f7;
         }
-        /* --- AVAILABILITY BADGES (THEME AWARE) --- */
-        .avail-badge-high {
-            background-color: rgba(16, 185, 129, 0.15);
-            color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.25);
-        }
-        .light-theme .avail-badge-high {
-            background-color: #ecfdf5 !important;
-            color: #047857 !important;
-            border-color: #a7f3d0 !important;
-        }
-
-        .avail-badge-mid {
-            background-color: rgba(245, 158, 11, 0.15);
-            color: #fbbf24;
-            border: 1px solid rgba(245, 158, 11, 0.25);
-        }
-        .light-theme .avail-badge-mid {
-            background-color: #fffbeb !important;
-            color: #b45309 !important;
-            border-color: #fde68a !important;
-        }
-
-        .avail-badge-low {
-            background-color: rgba(39, 39, 42, 0.75);
-            color: #a1a1aa;
-            border: 1px solid rgba(63, 63, 70, 0.4);
-        }
-        .light-theme .avail-badge-low {
-            background-color: #f4f4f5 !important;
-            color: #52525b !important;
-            border-color: #e4e4e7 !important;
-        }
-
         .light-theme .recent-disp-fallback {
             background-color: #f4f4f5 !important;
             color: #52525b !important;
