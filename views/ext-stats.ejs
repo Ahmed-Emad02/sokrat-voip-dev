@@ -6,6 +6,7 @@ const words = {
         startTime: "Start Time", endTime: "End Time",
         direction: "Direction", allDir: "All", inbound: "Inbound", outbound: "Outbound",
         apply: "Apply Filters",
+        filters: "Filters", hideFilters: "Hide Filters",
         selectExt: "Select an extension from the list",
         totalCalls: "Total Calls", answered: "Answered", answerRate: "Answer Rate",
         uniqueContacts: "Unique Contacts", avgTalk: "Avg Talk Time",
@@ -91,6 +92,7 @@ const words = {
         startTime: "وقت البداية", endTime: "وقت النهاية",
         direction: "الاتجاه", allDir: "الكل", inbound: "وارد", outbound: "صادر",
         apply: "تطبيق الفلتر",
+        filters: "الفلاتر", hideFilters: "إخفاء الفلاتر",
         selectExt: "اختر وكيل من القائمة",
         totalCalls: "إجمالي المكالمات", answered: "تم الرد", answerRate: "نسبة الرد",
         uniqueContacts: "جهات اتصال فريدة", avgTalk: "متوسط وقت التحدث",
@@ -228,28 +230,30 @@ const isRtl = currentLang === 'ar';
         </div>
 
         <!-- Filter Form -->
-        <form id="filterForm" class="panel-surface p-3 px-4 rounded-xl mb-4 flex flex-col gap-2.5 relative z-30">
+        <form id="filterForm" class="panel-surface p-3 px-3.5 rounded-xl mb-4 flex flex-col relative z-30 filters-collapsed">
             <input type="hidden" name="lang" value="<%= currentLang %>">
 
+            <div id="extFilterBody" class="hidden" inert>
+
             <!-- Extended Filters Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5 items-end">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-2.5 items-end">
                 <div>
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="startDate"><%= t.startTime %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="startDate"><%= t.startTime %></label>
                     <input type="datetime-local" id="startDate" name="startDate" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                 </div>
                 <div>
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="endDate"><%= t.endTime %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="endDate"><%= t.endTime %></label>
                     <input type="datetime-local" id="endDate" name="endDate" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                 </div>
                 <div id="searchFilterCol" class="sm:col-span-2">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="searchNumber"><%= t.searchParty %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="searchNumber"><%= t.searchParty %></label>
                     <div class="relative">
                         <input type="text" id="searchNumber" name="searchNumber" placeholder="<%= t.searchPartyPlaceholder %>" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg ps-8 pe-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)] font-mono">
                         <svg class="w-3.5 h-3.5 absolute start-2.5 top-2.5 text-[var(--text-muted)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
                 </div>
                 <div id="dirFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="direction"><%= t.direction %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="direction"><%= t.direction %></label>
                     <select id="direction" name="direction" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allDir %></option>
                         <option value="inbound"><%= t.inbound %></option>
@@ -258,7 +262,7 @@ const isRtl = currentLang === 'ar';
                     </select>
                 </div>
                 <div id="dispFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="disposition"><%= t.disposition %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="disposition"><%= t.disposition %></label>
                     <select id="disposition" name="disposition" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allDispositions %></option>
                         <option value="ANSWERED"><%= t.answeredDisp %></option>
@@ -268,7 +272,7 @@ const isRtl = currentLang === 'ar';
                     </select>
                 </div>
                 <div id="callTypeFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="callType"><%= t.callType %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="callType"><%= t.callType %></label>
                     <select id="callType" name="callType" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allCallTypes %></option>
                         <option value="external"><%= t.externalCalls %></option>
@@ -276,7 +280,7 @@ const isRtl = currentLang === 'ar';
                     </select>
                 </div>
                 <div id="durFilterCol">
-                    <label class="block text-xs font-black uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="durationFilter"><%= t.duration %></label>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider truncate" for="durationFilter"><%= t.duration %></label>
                     <select id="durationFilter" name="durationFilter" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
                         <option value="all"><%= t.allDurations %></option>
                         <option value="answered"><%= t.durAnswered %></option>
@@ -287,19 +291,8 @@ const isRtl = currentLang === 'ar';
                 </div>
             </div>
 
-            <!-- Action Buttons: Apply & Reset -->
-            <div class="flex items-center justify-end gap-2 pt-1 border-t border-[var(--border-primary)]/40">
-                <button type="button" onclick="resetExtFilters()" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-[var(--bg-primary)] border border-[var(--border-primary)] text-zinc-400 hover:text-white hover:border-[var(--accent-color)] hover:bg-[var(--bg-hover)] transition cursor-pointer flex items-center gap-1.5" title="<%= t.resetFilters %>">
-                    <svg class="w-3.5 h-3.5 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    <span><%= t.resetFilters %></span>
-                </button>
-                <button type="submit" class="btn-primary px-5 py-1.5 text-xs uppercase tracking-wider font-bold cursor-pointer flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                    <span><%= t.apply %></span>
-                </button>
-            </div>
             <!-- Working Hours & Shift Filter -->
-            <div class="pt-2 border-t border-[var(--border-primary)]/60">
+            <div class="pb-2.5">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
                     <div class="flex items-center gap-3">
                         <label class="relative inline-flex items-center cursor-pointer select-none">
@@ -341,6 +334,28 @@ const isRtl = currentLang === 'ar';
                         </div>
                     </div>
                 </div>
+            </div>
+            </div>
+
+            <!-- Bottom Action Bar (same as Overview / Call History) -->
+            <div id="extFilterActionBar" class="filter-action-bar flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3 pt-2 border-t border-[var(--border-primary)]/50">
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <button type="button" id="extToggleMoreBtn" onclick="toggleExtFilters()" class="filter-action-btn flex-1 sm:flex-none h-8 inline-flex items-center justify-center" title="<%= t.filters %>" aria-expanded="false" aria-controls="extFilterBody">
+                        <svg class="w-3.5 h-3.5 shrink-0 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                        </svg>
+                        <span id="extToggleMoreLabel"><%= t.filters %></span>
+                        <svg id="extToggleMoreIcon" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                        <span id="extActiveFilterBadge" class="hidden items-center px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[var(--accent-color)]/20 text-[var(--accent-color)] border border-[var(--accent-color)]/30 ms-0.5"></span>
+                    </button>
+                    <a href="/ext-stats?lang=<%= currentLang %>" role="button" id="extResetFiltersBtn" onclick="event.preventDefault(); resetExtFilters();" class="filter-action-btn flex-1 sm:flex-none h-8 inline-flex items-center justify-center" title="<%= t.resetFilters %>">
+                        <svg class="w-3.5 h-3.5 shrink-0 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span><%= t.resetFilters %></span>
+                    </a>
+                </div>
+                <button type="submit" id="extApplyFiltersBtn" class="btn-primary h-8 px-4 sm:px-5 rounded-lg text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center cursor-pointer w-full sm:w-auto shrink-0"><%= t.apply %></button>
             </div>
         </form>
         <div class="flex flex-col md:flex-row gap-4 md:gap-6 flex-1 min-h-0">
@@ -451,8 +466,12 @@ const isRtl = currentLang === 'ar';
                     }
                 }
             });
+            try {
+                if (localStorage.getItem('ext_filters_expanded') === 'true') toggleExtFilters(true, true);
+            } catch (e) {}
             document.getElementById('filterForm').addEventListener('submit', (e) => {
                 e.preventDefault();
+                updateExtFilterBadge();
                 if (currentExtension) {
                     loadStats(currentExtension);
                 } else {
@@ -584,6 +603,91 @@ const isRtl = currentLang === 'ar';
             };
         }
 
+        // Collapsible filter panel, same behaviour as Overview / Call History:
+        // collapsed by default, remembers whether it was open, and shows how
+        // many filters differ from their defaults.
+        const extFilterLabels = { collapsed: <%- JSON.stringify(t.filters) %>, expanded: <%- JSON.stringify(t.hideFilters) %> };
+
+        function countActiveExtFilters() {
+            let count = 0;
+            ['direction', 'disposition', 'callType', 'durationFilter'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.value && el.value !== 'all') count++;
+            });
+            if ((document.getElementById('searchNumber')?.value || '').trim()) count++;
+            if (document.getElementById('workHoursEnabled')?.checked) count++;
+            return count;
+        }
+
+        function updateExtFilterBadge() {
+            const badge = document.getElementById('extActiveFilterBadge');
+            if (!badge) return;
+            const count = countActiveExtFilters();
+            badge.textContent = count + ' ' + (<%= isRtl %> ? 'نشط' : 'Active');
+            badge.classList.toggle('hidden', count === 0);
+            badge.classList.toggle('inline-flex', count > 0);
+        }
+
+        function setExtFilterUi(expanded) {
+            const form = document.getElementById('filterForm');
+            const body = document.getElementById('extFilterBody');
+            const btn = document.getElementById('extToggleMoreBtn');
+            const label = document.getElementById('extToggleMoreLabel');
+            const icon = document.getElementById('extToggleMoreIcon');
+            if (form) form.classList.toggle('filters-collapsed', !expanded);
+            if (body) {
+                if (expanded) body.removeAttribute('inert');
+                else body.setAttribute('inert', '');
+            }
+            if (btn) {
+                btn.setAttribute('aria-expanded', String(expanded));
+                btn.title = expanded ? extFilterLabels.expanded : extFilterLabels.collapsed;
+            }
+            if (label) label.textContent = expanded ? extFilterLabels.expanded : extFilterLabels.collapsed;
+            if (icon) icon.classList.toggle('rotate-180', expanded);
+        }
+
+        function toggleExtFilters(forcedState, immediate) {
+            const body = document.getElementById('extFilterBody');
+            const btn = document.getElementById('extToggleMoreBtn');
+            if (!body || body.dataset.animating) return;
+            const isHidden = body.classList.contains('hidden');
+            const expand = (typeof forcedState === 'boolean') ? forcedState : isHidden;
+            if (expand === !isHidden) { setExtFilterUi(expand); return; }
+            try { localStorage.setItem('ext_filters_expanded', String(expand)); } catch (e) {}
+            setExtFilterUi(expand);
+
+            const cleanup = () => {
+                delete body.dataset.animating;
+                body.style.transition = body.style.maxHeight = body.style.opacity = body.style.overflow = '';
+                if (!expand) body.classList.add('hidden');
+            };
+            if (immediate) {
+                body.classList.toggle('hidden', !expand);
+                return;
+            }
+            body.dataset.animating = 'true';
+            body.style.overflow = 'hidden';
+            if (expand) {
+                body.classList.remove('hidden');
+                const target = body.scrollHeight;
+                body.style.maxHeight = '0px';
+                body.style.opacity = '0';
+                void body.offsetHeight;
+                body.style.transition = 'max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease-out';
+                requestAnimationFrame(() => { body.style.maxHeight = target + 'px'; body.style.opacity = '1'; });
+            } else {
+                if (body.contains(document.activeElement) && btn) btn.focus();
+                body.style.maxHeight = body.scrollHeight + 'px';
+                body.style.opacity = '1';
+                void body.offsetHeight;
+                body.style.transition = 'max-height 0.26s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease-in';
+                requestAnimationFrame(() => { body.style.maxHeight = '0px'; body.style.opacity = '0'; });
+            }
+            setTimeout(cleanup, 320);
+        }
+        window.toggleExtFilters = toggleExtFilters;
+
         function resetExtFilters() {
             const now = new Date();
             const start = new Date(now);
@@ -613,6 +717,7 @@ const isRtl = currentLang === 'ar';
             if (document.getElementById('searchNumber')) document.getElementById('searchNumber').value = '';
 
             const workHoursCb = document.getElementById('workHoursEnabled');
+            setTimeout(updateExtFilterBadge, 0);
             if (workHoursCb && workHoursCb.checked) {
                 workHoursCb.checked = false;
                 toggleWorkHours(false);
@@ -623,6 +728,7 @@ const isRtl = currentLang === 'ar';
         }
 
         function toggleWorkHours(checked) {
+            updateExtFilterBadge();
             const c = document.getElementById('shiftControls');
             if (c) {
                 if (checked) c.classList.remove('hidden');
