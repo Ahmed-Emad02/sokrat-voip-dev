@@ -42,7 +42,6 @@ const words = {
         partnerParty: "Caller / Dest",
         start: "Start",
         end: "End",
-        interactiveTable: "Click a row to inspect an extension.",
         reportShiftFilter: "Working Hours (Shift)",
         reportShiftFilterDesc: "Calculate stats only during specific working hours and days",
         reportShiftStart: "Shift Start",
@@ -128,7 +127,6 @@ const words = {
         partnerParty: "الطرف الآخر",
         start: "البداية",
         end: "النهاية",
-        interactiveTable: "جدول ملخص أداء الموظفين (انقر فوق أي صف لعرض التحليلات العميقة)",
         reportShiftFilter: "ساعات العمل (الوردية)",
         reportShiftFilterDesc: "حساب الإحصائيات خلال ساعات وأيام عمل الوردية فقط",
         reportShiftStart: "بداية الوردية",
@@ -1006,7 +1004,6 @@ const isRtl = currentLang === 'ar';
                     <div class="mb-4 flex items-center justify-between shrink-0">
                         <div>
                             <h3 class="text-lg font-bold text-white"><%= t.overview %></h3>
-                            <p class="text-xs text-zinc-500 mt-0.5"><%= t.interactiveTable %></p>
                         </div>
                     </div>
                     ${renderOverviewSummary(overviewData)}
