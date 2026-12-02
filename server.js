@@ -121,6 +121,7 @@ const {
 } = require('./lib/webrtc-dial');
 const dialerFollowup = require('./lib/dialer-followup');
 const { resolveRecordingPath, streamRecordingFile, createMediaId } = require('./lib/recordings');
+const extensionRecordings = require('./lib/extension-recordings');
 const { attachHistoryRecordings, historyRecordingUrl, lookupSiteRecordings } = require('./lib/cdr-recordings');
 const { canAccessHistoryAudio, LOOKUP_PATH: HISTORY_RECORDING_LOOKUP, registerHistoryRecordingRoutes } = require('./lib/cdr-recording-routes');
 const gitHistoryService = require('./backend/git-history-service');
@@ -1148,12 +1149,14 @@ async function initAuthDb() {
             dnd ENUM('user_choice', 'force_on', 'force_off') NOT NULL DEFAULT 'user_choice',
             disable_outbound_ringing_cancel TINYINT(1) NOT NULL DEFAULT 0,
             show_dongle_number TINYINT(1) NOT NULL DEFAULT 0,
+            show_recordings TINYINT(1) NOT NULL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
     try { await conn.execute('ALTER TABLE extension_policies ADD COLUMN disable_outbound_ringing_cancel TINYINT(1) NOT NULL DEFAULT 0 AFTER dnd'); } catch (_) {}
     try { await conn.execute('ALTER TABLE extension_policies ADD COLUMN show_dongle_number TINYINT(1) NOT NULL DEFAULT 0 AFTER disable_outbound_ringing_cancel'); } catch (_) {}
+    try { await conn.execute('ALTER TABLE extension_policies ADD COLUMN show_recordings TINYINT(1) NOT NULL DEFAULT 0 AFTER show_dongle_number'); } catch (_) {}
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS dashboard_settings (
             setting_key VARCHAR(100) PRIMARY KEY,
@@ -17556,6 +17559,59 @@ app.get('/api/extension/v1/calls', requireExtensionSignature(pool), async (req, 
     }
 });
 
+// --- Desktop app: call recordings (gated by the show_recordings policy) ---
+// GET  /api/extension/v1/call-recording?time=<ms>&phone=<number>&duration=<s>
+//      -> { success, recording: { id, filename, format, size, duration } | null }
+// GET  /api/extension/v1/call-recording/:id/audio  (Range supported)
+app.get('/api/extension/v1/call-recording', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const extension = String(req.sokratExtension || '').trim();
+        if (!(await extensionRecordings.recordingsAllowed(pool, extension))) {
+            return res.status(403).json({ success: false, error: 'Call recordings are not enabled for this extension.', code: 'recordings_disabled' });
+        }
+        const time = Number(req.query.time);
+        if (!Number.isFinite(time) || time <= 0) return res.status(400).json({ success: false, error: 'time is required' });
+        const rawPhone = String(req.query.phone || '').trim().slice(0, 40);
+        let variants = [];
+        if (rawPhone) {
+            const cleaned = cleanPhoneString(rawPhone) || rawPhone;
+            const digits = cleaned.replace(/\D/g, '');
+            variants = [...new Set([...(getPhoneVariants(rawPhone, '20') || []), cleaned, digits].filter(Boolean))];
+        }
+        const row = await extensionRecordings.findExtensionCall(pool, {
+            extension, time, durationSec: Number(req.query.duration) || 0, variants
+        });
+        const leg = await extensionRecordings.findRecordingLeg(pool, row);
+        if (!leg) return res.json({ success: true, recording: null });
+        const filePath = await resolveRecordingPath(leg.uniqueid, pool, RECORDING_ROOT);
+        if (!filePath || !fs.existsSync(filePath)) return res.json({ success: true, recording: null });
+        const size = fs.statSync(filePath).size;
+        return res.json({ success: true, recording: extensionRecordings.describeRecording(leg, filePath, size) });
+    } catch (error) {
+        console.error('[extension-recording] lookup:', error.message);
+        return res.status(500).json({ success: false, error: 'Recording lookup unavailable' });
+    }
+});
+
+app.get('/api/extension/v1/call-recording/:id/audio', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const extension = String(req.sokratExtension || '').trim();
+        if (!(await extensionRecordings.recordingsAllowed(pool, extension))) {
+            return res.status(403).json({ success: false, error: 'Call recordings are not enabled for this extension.', code: 'recordings_disabled' });
+        }
+        const leg = await extensionRecordings.extensionOwnsRecording(pool, extension, req.params.id);
+        if (!leg) return res.status(404).json({ success: false, error: 'Recording not found' });
+        const filePath = await resolveRecordingPath(leg.uniqueid, pool, RECORDING_ROOT);
+        if (!filePath || !fs.existsSync(filePath)) return res.status(404).json({ success: false, error: 'Recording not found' });
+        return streamRecordingFile(req, res, filePath);
+    } catch (error) {
+        console.error('[extension-recording] audio:', error.message);
+        return res.status(500).json({ success: false, error: 'Recording unavailable' });
+    }
+});
+
 app.post('/api/gsm-dongles/send-sms', requireAuth, requireActionPermission('gsm-sms-send'), async (req, res) => {
     try {
         const { dongleId, simNumber, to, message } = req.body;
@@ -18902,6 +18958,7 @@ app.get('/api/extension-policies', requireAuth, async (req, res) => {
                    COALESCE(ep.dnd, 'user_choice') AS dnd,
                    COALESCE(ep.disable_outbound_ringing_cancel, 0) AS disable_outbound_ringing_cancel,
                    COALESCE(ep.show_dongle_number, 0) AS show_dongle_number,
+                   COALESCE(ep.show_recordings, 0) AS show_recordings,
                    ep.sms_dongles,
                    ep.updated_at
             FROM \`asterisk\`.\`users\` u
@@ -18932,11 +18989,11 @@ app.get('/api/extension-policy/:extension', async (req, res) => {
     const ext = String(req.params.extension || '').trim();
     if (!ext) return res.json({ success: true, policy: { extension: '', auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0, sms_dongles: null } });
     try {
-        const [rows] = await pool.query('SELECT extension, auto_answer, dnd, COALESCE(disable_outbound_ringing_cancel, 0) AS disable_outbound_ringing_cancel, COALESCE(show_dongle_number, 0) AS show_dongle_number FROM `asterisk`.`extension_policies` WHERE extension = ?', [ext]);
+        const [rows] = await pool.query('SELECT extension, auto_answer, dnd, COALESCE(disable_outbound_ringing_cancel, 0) AS disable_outbound_ringing_cancel, COALESCE(show_dongle_number, 0) AS show_dongle_number, COALESCE(show_recordings, 0) AS show_recordings FROM `asterisk`.`extension_policies` WHERE extension = ?', [ext]);
         if (rows.length > 0) {
             return res.json({ success: true, policy: rows[0] });
         }
-        res.json({ success: true, policy: { extension: ext, auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0, sms_dongles: null } });
+        res.json({ success: true, policy: { extension: ext, auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0, show_recordings: 0, sms_dongles: null } });
     } catch (_) {
         res.json({ success: true, policy: { extension: ext, auto_answer: 'user_choice', dnd: 'user_choice', disable_outbound_ringing_cancel: 0, show_dongle_number: 0 } });
     }
@@ -18953,6 +19010,7 @@ app.post('/api/extension-policies/:extension', requireAuth, async (req, res) => 
         const dnd = ['user_choice', 'force_on', 'force_off'].includes(req.body.dnd) ? req.body.dnd : 'user_choice';
         const disable_cancel = (req.body.disable_outbound_ringing_cancel === 1 || req.body.disable_outbound_ringing_cancel === '1' || req.body.disable_outbound_ringing_cancel === true) ? 1 : 0;
         const show_dongle_number = (req.body.show_dongle_number === 1 || req.body.show_dongle_number === '1' || req.body.show_dongle_number === true) ? 1 : 0;
+        const show_recordings = (req.body.show_recordings === 1 || req.body.show_recordings === '1' || req.body.show_recordings === true) ? 1 : 0;
 
         // SMS visibility: null = all dongles (unchanged behaviour), [] = none,
         // otherwise the listed dongle names only.
@@ -18964,12 +19022,12 @@ app.post('/api/extension-policies/:extension', requireAuth, async (req, res) => 
         }
 
         await pool.query(`
-            INSERT INTO \`asterisk\`.\`extension_policies\` (extension, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number, sms_dongles)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE auto_answer = VALUES(auto_answer), dnd = VALUES(dnd), disable_outbound_ringing_cancel = VALUES(disable_outbound_ringing_cancel), show_dongle_number = VALUES(show_dongle_number), sms_dongles = VALUES(sms_dongles)
-        `, [extension, auto_answer, dnd, disable_cancel, show_dongle_number, smsDongles]);
+            INSERT INTO \`asterisk\`.\`extension_policies\` (extension, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number, show_recordings, sms_dongles)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE auto_answer = VALUES(auto_answer), dnd = VALUES(dnd), disable_outbound_ringing_cancel = VALUES(disable_outbound_ringing_cancel), show_dongle_number = VALUES(show_dongle_number), show_recordings = VALUES(show_recordings), sms_dongles = VALUES(sms_dongles)
+        `, [extension, auto_answer, dnd, disable_cancel, show_dongle_number, show_recordings, smsDongles]);
 
-        io.emit('extensionPolicyUpdate', { extension, auto_answer, dnd, disable_outbound_ringing_cancel: disable_cancel, show_dongle_number });
+        io.emit('extensionPolicyUpdate', { extension, auto_answer, dnd, disable_outbound_ringing_cancel: disable_cancel, show_dongle_number, show_recordings });
 
         res.json({ success: true, message: `Policy updated for extension ${extension}` });
     } catch (err) {
@@ -18983,13 +19041,15 @@ app.post('/api/extension-policies-bulk', requireAuth, async (req, res) => {
         if (!isSuperAdmin(req)) {
             return res.status(403).json({ success: false, error: 'Forbidden: Super Admin access required' });
         }
-        const { extensions, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number } = req.body;
+        const { extensions, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number, show_recordings } = req.body;
         const autoAnswerVal = ['user_choice', 'force_on', 'force_off'].includes(auto_answer) ? auto_answer : null;
         const dndVal = ['user_choice', 'force_on', 'force_off'].includes(dnd) ? dnd : null;
         const hasCancel = (disable_outbound_ringing_cancel !== undefined && disable_outbound_ringing_cancel !== null && disable_outbound_ringing_cancel !== '');
         const disableCancelVal = hasCancel ? ((disable_outbound_ringing_cancel === 1 || disable_outbound_ringing_cancel === '1' || disable_outbound_ringing_cancel === true) ? 1 : 0) : null;
         const hasDongleNumber = (show_dongle_number !== undefined && show_dongle_number !== null && show_dongle_number !== '');
         const showDongleNumberVal = hasDongleNumber ? ((show_dongle_number === 1 || show_dongle_number === '1' || show_dongle_number === true) ? 1 : 0) : null;
+        const hasRecordings = (show_recordings !== undefined && show_recordings !== null && show_recordings !== '');
+        const showRecordingsVal = hasRecordings ? ((show_recordings === 1 || show_recordings === '1' || show_recordings === true) ? 1 : 0) : null;
 
         let targetExts = [];
         if (Array.isArray(extensions) && extensions.length > 0) {
@@ -19000,20 +19060,21 @@ app.post('/api/extension-policies-bulk', requireAuth, async (req, res) => {
         }
 
         for (const ext of targetExts) {
-            const [cur] = await pool.query('SELECT auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number FROM `asterisk`.`extension_policies` WHERE extension = ?', [ext]);
+            const [cur] = await pool.query('SELECT auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number, show_recordings FROM `asterisk`.`extension_policies` WHERE extension = ?', [ext]);
             const finalAuto = autoAnswerVal !== null ? autoAnswerVal : (cur[0]?.auto_answer || 'user_choice');
             const finalDnd = dndVal !== null ? dndVal : (cur[0]?.dnd || 'user_choice');
             const finalCancel = disableCancelVal !== null ? disableCancelVal : (cur[0]?.disable_outbound_ringing_cancel || 0);
             const finalDongleNumber = showDongleNumberVal !== null ? showDongleNumberVal : (cur[0]?.show_dongle_number || 0);
+            const finalRecordings = showRecordingsVal !== null ? showRecordingsVal : (cur[0]?.show_recordings || 0);
 
             await pool.query(`
-                INSERT INTO \`asterisk\`.\`extension_policies\` (extension, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number)
-                VALUES (?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE auto_answer = VALUES(auto_answer), dnd = VALUES(dnd), disable_outbound_ringing_cancel = VALUES(disable_outbound_ringing_cancel), show_dongle_number = VALUES(show_dongle_number)
-            `, [ext, finalAuto, finalDnd, finalCancel, finalDongleNumber]);
+                INSERT INTO \`asterisk\`.\`extension_policies\` (extension, auto_answer, dnd, disable_outbound_ringing_cancel, show_dongle_number, show_recordings)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE auto_answer = VALUES(auto_answer), dnd = VALUES(dnd), disable_outbound_ringing_cancel = VALUES(disable_outbound_ringing_cancel), show_dongle_number = VALUES(show_dongle_number), show_recordings = VALUES(show_recordings)
+            `, [ext, finalAuto, finalDnd, finalCancel, finalDongleNumber, finalRecordings]);
         }
 
-        io.emit('extensionPolicyBulkUpdate', { extensions: targetExts, auto_answer: autoAnswerVal, dnd: dndVal, disable_outbound_ringing_cancel: disableCancelVal, show_dongle_number: showDongleNumberVal });
+        io.emit('extensionPolicyBulkUpdate', { extensions: targetExts, auto_answer: autoAnswerVal, dnd: dndVal, disable_outbound_ringing_cancel: disableCancelVal, show_dongle_number: showDongleNumberVal, show_recordings: showRecordingsVal });
 
         res.json({ success: true, count: targetExts.length, message: `Policies updated for ${targetExts.length} extension(s)` });
     } catch (err) {

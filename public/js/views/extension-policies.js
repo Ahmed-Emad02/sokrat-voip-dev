@@ -1,7 +1,7 @@
 (function () {
     'use strict';
     const T = window.EP_I18N || {};
-    const FIELDS = ['auto_answer', 'dnd', 'disable_outbound_ringing_cancel', 'show_dongle_number'];
+    const FIELDS = ['auto_answer', 'dnd', 'disable_outbound_ringing_cancel', 'show_dongle_number', 'show_recordings'];
     const $ = (id) => document.getElementById(id);
 
     let rows = [];               // { extension, name, sms_dongles, saved:{...}, current:{...} }
@@ -12,7 +12,8 @@
             auto_answer: ['user_choice', 'force_on', 'force_off'].includes(p.auto_answer) ? p.auto_answer : 'user_choice',
             dnd: ['user_choice', 'force_on', 'force_off'].includes(p.dnd) ? p.dnd : 'user_choice',
             disable_outbound_ringing_cancel: Number(p.disable_outbound_ringing_cancel) ? 1 : 0,
-            show_dongle_number: Number(p.show_dongle_number) ? 1 : 0
+            show_dongle_number: Number(p.show_dongle_number) ? 1 : 0,
+            show_recordings: Number(p.show_recordings) ? 1 : 0
         };
     }
     const isDirty = (r) => FIELDS.some((f) => String(r.saved[f]) !== String(r.current[f]));
@@ -37,6 +38,7 @@
             <td><select class="ep-input no-enhance${lockCls(c.dnd)}" data-field="dnd">${opts(LOCK_OPTS(), c.dnd)}</select></td>
             <td><select class="ep-input no-enhance${c.disable_outbound_ringing_cancel ? ' is-locked' : ''}" data-field="disable_outbound_ringing_cancel">${opts([[0, T.allowCancel], [1, T.blockCancel]], c.disable_outbound_ringing_cancel)}</select></td>
             <td><select class="ep-input no-enhance" data-field="show_dongle_number">${opts([[0, T.hide], [1, T.show]], c.show_dongle_number)}</select></td>
+            <td><select class="ep-input no-enhance" data-field="show_recordings">${opts([[0, T.hide], [1, T.show]], c.show_recordings)}</select></td>
             <td><button type="button" class="ep-btn ep-btn-ghost ep-row-save">${esc(T.save)}</button></td>`;
     }
 
@@ -54,8 +56,8 @@
     function render() {
         const body = $('epBody');
         const list = visibleRows();
-        if (!rows.length) { body.innerHTML = `<tr><td colspan="8" class="ep-empty">${esc(T.empty)}</td></tr>`; }
-        else if (!list.length) { body.innerHTML = `<tr><td colspan="8" class="ep-empty">${esc(T.noMatch)}</td></tr>`; }
+        if (!rows.length) { body.innerHTML = `<tr><td colspan="9" class="ep-empty">${esc(T.empty)}</td></tr>`; }
+        else if (!list.length) { body.innerHTML = `<tr><td colspan="9" class="ep-empty">${esc(T.noMatch)}</td></tr>`; }
         else {
             body.innerHTML = '';
             const frag = document.createDocumentFragment();
@@ -102,7 +104,7 @@
             });
             render();
         } catch (e) {
-            $('epBody').innerHTML = `<tr><td colspan="8" class="ep-empty">${esc(T.loadFail)}</td></tr>`;
+            $('epBody').innerHTML = `<tr><td colspan="9" class="ep-empty">${esc(T.loadFail)}</td></tr>`;
         }
     }
 
@@ -134,11 +136,12 @@
 
     async function applyBulk() {
         const payload = {};
-        const a = $('bulkAuto').value, d = $('bulkDnd').value, c = $('bulkCancel').value, g = $('bulkDongle').value;
+        const a = $('bulkAuto').value, d = $('bulkDnd').value, c = $('bulkCancel').value, g = $('bulkDongle').value, rc = $('bulkRec').value;
         if (a) payload.auto_answer = a;
         if (d) payload.dnd = d;
         if (c !== '') payload.disable_outbound_ringing_cancel = Number(c);
         if (g !== '') payload.show_dongle_number = Number(g);
+        if (rc !== '') payload.show_recordings = Number(rc);
         if (!Object.keys(payload).length) return;
         const targets = selected.size ? Array.from(selected) : null;
         if (!targets && !window.confirm(T.confirmBulkAll)) return;
@@ -151,7 +154,7 @@
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) throw new Error(data.error || T.saveFail);
-            ['bulkAuto', 'bulkDnd', 'bulkCancel', 'bulkDongle'].forEach((id) => { $(id).value = ''; });
+            ['bulkAuto', 'bulkDnd', 'bulkCancel', 'bulkDongle', 'bulkRec'].forEach((id) => { $(id).value = ''; });
             toast(`${T.saved} · ${data.count}`);
             // Keep local unsaved edits on rows the bulk action did not touch.
             const pending = new Map(rows.filter(isDirty).map((r) => [r.extension, r.current]));
