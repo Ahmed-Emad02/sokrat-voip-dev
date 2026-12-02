@@ -135,7 +135,7 @@ function fmtDur(s) {
             </div>
             <div>
                 <label for="searchCallerid" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.thCallerid %></label>
-                <input type="text" id="searchCallerid" name="searchCallerid" value="<%= filters.searchCallerid %>" placeholder="e.g., 010..." class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
+                <input type="text" dir="ltr" id="searchCallerid" name="searchCallerid" value="<%= filters.searchCallerid %>" placeholder="e.g., 010..." class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
             </div>
             <div>
                 <label for="vmStartDate" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.startTime %></label>
@@ -187,7 +187,7 @@ function fmtDur(s) {
                             <tr class="hover:bg-zinc-900/60 transition">
                                 <td class="p-4 text-slate-400"><%= msg.origtime ? moment(msg.origtime).format('YYYY-MM-DD HH:mm:ss') : '-' %></td>
                                 <td class="p-4 font-bold text-white"><%= msg.mailbox %></td>
-                                <td class="p-4 text-zinc-300"><%= msg.callerid || '-' %></td>
+                                <td class="p-4 text-zinc-300"><bdi class="ltr-num" dir="ltr"><%= msg.callerid || '-' %></bdi></td>
                                 <td class="p-4 text-zinc-400"><%= fmtDur(msg.duration) %></td>
                                 <td class="p-4 text-zinc-500 text-[11px] font-mono"><%= msg.wavFile || '-' %></td>
                                 <td class="p-4 text-end min-w-[340px]">

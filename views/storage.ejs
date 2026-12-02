@@ -606,7 +606,7 @@ const isRtl = currentLang === 'ar';
                                 <select id="exportExtension" class="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-xl px-3.5 py-2 text-sm text-[var(--text-primary)] w-full cursor-pointer">
                                     <option value="" selected><%= t.allExtensions %></option>
                                     <% roster.forEach(emp => { %>
-                                        <option value="<%= emp.extension %>"><%= emp.extension %> - <%= emp.name %></option>
+                                        <option value="<%= emp.extension %>"><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %></option>
                                     <% }) %>
                                 </select>
                             </div>

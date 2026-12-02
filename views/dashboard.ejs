@@ -242,7 +242,7 @@ const isRtl = currentLang === 'ar';
                         <% rosterList.forEach(emp => { 
                             let isSel = isScopedUser || (!isAllExt && selectedExts.includes(emp.extension));
                         %>
-                            <option value="<%= emp.extension %>" <%= isSel ? 'selected' : '' %>><%= emp.extension %> - <%= emp.name %></option>
+                            <option value="<%= emp.extension %>" <%= isSel ? 'selected' : '' %>><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %></option>
                         <% }) %>
                     </select>
 
@@ -263,7 +263,7 @@ const isRtl = currentLang === 'ar';
                         %>
                             <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer text-xs select-none" for="dash_ext_chk_<%= emp.extension %>">
                                 <input type="checkbox" id="dash_ext_chk_<%= emp.extension %>" name="dash_ext_chk" value="<%= emp.extension %>" <%= isSel ? 'checked' : '' %> onchange="onExtChecklistChange(this)" class="dash-ext-chk rounded accent-[var(--accent-color)] cursor-pointer">
-                                <span class="text-zinc-300 font-mono"><%= emp.extension %></span>
+                                <span class="text-zinc-300 font-mono"><bdi class="ltr-num" dir="ltr"><%= emp.extension %></bdi></span>
                                 <span class="text-zinc-400 truncate"><%= emp.name %></span>
                             </label>
                         <% }) %>
@@ -388,19 +388,19 @@ const isRtl = currentLang === 'ar';
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 filter-grid-row3">
                         <div>
                             <label for="dashSearchSrc" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.src %></label>
-                            <input type="text" id="dashSearchSrc" name="searchSrc" value="<%= filters.searchSrc || '' %>" placeholder="e.g., 101" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
+                            <input type="text" dir="ltr" id="dashSearchSrc" name="searchSrc" value="<%= filters.searchSrc || '' %>" placeholder="e.g., 101" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
                         </div>
                         <div>
                             <label for="dashSearchDst" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.dst %></label>
-                            <input type="text" id="dashSearchDst" name="searchDst" value="<%= filters.searchDst || '' %>" placeholder="e.g., 010..." class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
+                            <input type="text" dir="ltr" id="dashSearchDst" name="searchDst" value="<%= filters.searchDst || '' %>" placeholder="e.g., 010..." class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
                         </div>
                         <div>
                             <label for="dashSearchDid" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.did %></label>
-                            <input type="text" id="dashSearchDid" name="searchDid" value="<%= filters.searchDid || '' %>" placeholder="e.g., 01234567" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
+                            <input type="text" dir="ltr" id="dashSearchDid" name="searchDid" value="<%= filters.searchDid || '' %>" placeholder="e.g., 01234567" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
                         </div>
                         <div>
                             <label for="dashSearchUid" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.uid %></label>
-                            <input type="text" id="dashSearchUid" name="searchUniqueId" value="<%= filters.searchUniqueId || '' %>" placeholder="e.g., 1234567890" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
+                            <input type="text" dir="ltr" id="dashSearchUid" name="searchUniqueId" value="<%= filters.searchUniqueId || '' %>" placeholder="e.g., 1234567890" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)]">
                         </div>
                     </div>
                 </div>

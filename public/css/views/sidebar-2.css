@@ -2890,3 +2890,12 @@
         color: #ffffff !important;
         stroke: #ffffff !important;
     }
+
+    /* Phone / SIM / DID / caller-ID values are LTR identifiers. Isolate them so
+       the bidi algorithm cannot move a leading "+" to the end when the value is
+       rendered inside Arabic (RTL) text. */
+    .ltr-num,
+    bdi.ltr-num {
+        direction: ltr;
+        unicode-bidi: isolate;
+    }

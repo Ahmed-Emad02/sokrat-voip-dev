@@ -449,9 +449,12 @@ const t = words[isRtl ? 'ar' : 'en'];
         function itemDate(item) {
             return item.calldate || item.completed_at || item.created_at || '';
         }
+        function ltrIsolate(value) {
+            return value ? ('\u2066' + value + '\u2069') : '';
+        }
         function itemTitle(item) {
-            if (item.kind === 'voicemail') return item.callerid ? (item.callerid + ' → ' + (item.mailbox || '')) : (I18N.voicemailTranscript + ' · ' + (item.mailbox || ''));
-            return (item.src || '?') + ' → ' + (item.dst || '?');
+            if (item.kind === 'voicemail') return item.callerid ? (ltrIsolate(item.callerid) + ' → ' + (item.mailbox || '')) : (I18N.voicemailTranscript + ' · ' + (item.mailbox || ''));
+            return ltrIsolate(item.src || '?') + ' → ' + ltrIsolate(item.dst || '?');
         }
         function statusClass(status) {
             if (status === 'completed') return 'q-badge-pass';
@@ -734,8 +737,8 @@ const t = words[isRtl ? 'ar' : 'en'];
                     <div class="text-[11px] mt-1" style="color:var(--text-muted)">${esc(item.profile_name || '')}</div>
                 </div>` : '';
             const meta = item.kind === 'call'
-                ? `<div class="grid grid-cols-2 gap-2 text-[11px] mt-2"><div><span class="q-kicker">${I18N.from}</span><br>${esc(item.src || '-')}</div><div><span class="q-kicker">${I18N.to}</span><br>${esc(item.dst || '-')}</div><div><span class="q-kicker">${I18N.duration}</span><br>${esc(item.duration_sec == null ? '-' : item.duration_sec + 's')}</div><div><span class="q-kicker">${I18N.call}</span><br><span class="font-mono">${esc(item.uniqueid || '')}</span></div></div>`
-                : `<div class="grid grid-cols-2 gap-2 text-[11px] mt-2"><div><span class="q-kicker">${I18N.mailbox}</span><br>${esc(item.mailbox || '-')}</div><div><span class="q-kicker">${I18N.from}</span><br>${esc(item.callerid || '-')}</div><div><span class="q-kicker">${I18N.file}</span><br><span class="font-mono">${esc(item.msg_file || '')}</span></div><div><span class="q-kicker">${I18N.provider}</span><br>${esc(item.engine || '-')} / ${esc(item.model_used || '-')}</div></div>`;
+                ? `<div class="grid grid-cols-2 gap-2 text-[11px] mt-2"><div><span class="q-kicker">${I18N.from}</span><br><bdi class="ltr-num" dir="ltr">${esc(item.src || '-')}</bdi></div><div><span class="q-kicker">${I18N.to}</span><br><bdi class="ltr-num" dir="ltr">${esc(item.dst || '-')}</bdi></div><div><span class="q-kicker">${I18N.duration}</span><br>${esc(item.duration_sec == null ? '-' : item.duration_sec + 's')}</div><div><span class="q-kicker">${I18N.call}</span><br><span class="font-mono">${esc(item.uniqueid || '')}</span></div></div>`
+                : `<div class="grid grid-cols-2 gap-2 text-[11px] mt-2"><div><span class="q-kicker">${I18N.mailbox}</span><br>${esc(item.mailbox || '-')}</div><div><span class="q-kicker">${I18N.from}</span><br><bdi class="ltr-num" dir="ltr">${esc(item.callerid || '-')}</bdi></div><div><span class="q-kicker">${I18N.file}</span><br><span class="font-mono">${esc(item.msg_file || '')}</span></div><div><span class="q-kicker">${I18N.provider}</span><br>${esc(item.engine || '-')} / ${esc(item.model_used || '-')}</div></div>`;
             target.innerHTML = `
                 <div class="flex items-center justify-between gap-2">
                     <div class="q-kicker">${item.kind === 'voicemail' ? I18N.voicemailTranscript : I18N.callTranscript}</div>

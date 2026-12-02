@@ -452,7 +452,7 @@ const isRtl = activeLang === 'ar';
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="manualLeadPhone"><%= t.phoneNumber %></label>
-                    <input type="text" id="manualLeadPhone" required maxlength="40" class="config-input w-full font-mono" autocomplete="tel">
+                    <input type="text" dir="ltr" id="manualLeadPhone" required maxlength="40" class="config-input w-full font-mono" autocomplete="tel">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1" for="manualLeadCompany"><%= t.company %></label>
@@ -530,7 +530,7 @@ const isRtl = activeLang === 'ar';
             <form onsubmit="addDncNumber(event)" class="space-y-3">
                 <div>
                     <label for="dncPhoneInput" class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1"><%= t.phoneNumber %></label>
-                    <input type="text" id="dncPhoneInput" required class="config-input w-full font-mono text-xs" placeholder="01012345678">
+                    <input type="text" dir="ltr" id="dncPhoneInput" required class="config-input w-full font-mono text-xs" placeholder="01012345678">
                 </div>
                 <div>
                     <label for="dncReasonInput" class="block text-xs font-bold text-[var(--text-secondary)] uppercase mb-1"><%= t.reason %></label>
@@ -1299,7 +1299,7 @@ const isRtl = activeLang === 'ar';
                         : Object.entries(values || {}).map(([key, value]) => `<span class="text-[var(--text-secondary)]">${fuEscape(key)}:</span> ${fuEscape(value)}`).join('<br>');
                     const leadName = [row.first_name, row.last_name].filter(Boolean).join(' ') || row.phone_number || '';
                     return `<tr class="border-b border-[var(--border-primary)] align-top">
-                        <td class="p-2 text-[11px]">${fuEscape(leadName)}<br><span class="text-[var(--text-muted)] font-mono">${fuEscape(row.phone_number || '')}</span></td>
+                        <td class="p-2 text-[11px]">${fuEscape(leadName)}<br><span class="text-[var(--text-muted)] font-mono"><bdi class="ltr-num" dir="ltr">${fuEscape(row.phone_number || '')}</bdi></span></td>
                         <td class="p-2 text-[11px]">${fuEscape(row.agent_name || row.agent_extension || '')}</td>
                         <td class="p-2 text-[11px]">${fuEscape(row.disposition || '')}</td>
                         <td class="p-2 text-[11px] max-w-[420px]">${summary}</td>
@@ -2222,7 +2222,8 @@ const isRtl = activeLang === 'ar';
                 return;
             }
             leads.forEach(l => {
-                const fullName = (l.first_name ? `${l.first_name} ${l.last_name || ''}` : l.phone_number).trim();
+                const hasLeadName = Boolean(l.first_name);
+                const fullName = (hasLeadName ? `${l.first_name} ${l.last_name || ''}` : l.phone_number).trim();
                 const customData = parseLeadCustomData(l.custom_data);
                 const statusColor = l.status === 'connected' ? 'text-emerald-400' : (l.status === 'dialing' ? 'text-blue-400' : (l.status === 'pending' ? 'text-amber-400' : 'text-rose-400'));
                 const statusMap = {
@@ -2239,8 +2240,8 @@ const isRtl = activeLang === 'ar';
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-zinc-900/40';
                 tr.innerHTML = `
-                    <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(fullName)}</td>
-                    <td class="py-2.5 px-3 font-mono text-zinc-300">${escapeHtml(l.phone_number)}</td>
+                    <td class="py-2.5 px-3 font-bold text-white">${hasLeadName ? escapeHtml(fullName) : `<bdi class="ltr-num" dir="ltr">${escapeHtml(fullName)}</bdi>`}</td>
+                    <td class="py-2.5 px-3 font-mono text-zinc-300"><bdi class="ltr-num" dir="ltr">${escapeHtml(l.phone_number)}</bdi></td>
                     ${dynamicCells}
                     <td class="py-2.5 px-3 font-mono text-[10px] font-bold uppercase ${statusColor}">${escapeHtml(displayStatus)}</td>
                     <td class="py-2.5 px-3 text-center font-mono">${l.attempts || 0}</td>
@@ -2305,7 +2306,7 @@ const isRtl = activeLang === 'ar';
                 data.dnc.forEach(d => {
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
-                        <td class="py-2 px-3 font-mono font-bold">${escapeHtml(d.phone_number)}</td>
+                        <td class="py-2 px-3 font-mono font-bold"><bdi class="ltr-num" dir="ltr">${escapeHtml(d.phone_number)}</bdi></td>
                         <td class="py-2 px-3 text-[var(--text-muted)]">${escapeHtml(d.reason || '-')}</td>
                         <td class="py-2 px-3 ${isRtl ? 'text-left' : 'text-right'}"><button onclick="removeDnc('${escapeHtml(d.phone_number)}')" class="text-rose-400 hover:text-rose-300 font-bold">${<%- JSON.stringify(isRtl ? 'حذف' : 'Remove') %>}</button></td>
                     `;
@@ -2378,7 +2379,7 @@ const isRtl = activeLang === 'ar';
                         const nodeLabel = a.nodeName || (a.nodeSite ? ('Site ' + a.nodeSite) : '');
                         div.innerHTML = `
                             <div class="flex items-center gap-1.5 min-w-0">
-                                <span class="font-mono font-bold">${escapeHtml(a.leadPhone || '')}</span>
+                                <span class="font-mono font-bold"><bdi class="ltr-num" dir="ltr">${escapeHtml(a.leadPhone || '')}</bdi></span>
                                 ${nodeLabel && FED_NODES.length > 1 ? `<span class="px-1.5 py-0.2 text-[9px] font-mono font-bold rounded bg-zinc-800 text-zinc-300 border border-zinc-700/60">${escapeHtml(nodeLabel)}</span>` : ''}
                             </div>
                             <span class="text-[10px] text-[var(--text-muted)] font-mono">${escapeHtml(a.dongleId || 'default')}</span>
@@ -2404,7 +2405,7 @@ const isRtl = activeLang === 'ar';
             const div = document.createElement('div');
             div.className = 'p-2 bg-[var(--bg-card)] rounded-lg text-xs flex items-center justify-between border border-[var(--border-primary)]';
             div.innerHTML = `
-                <span class="font-mono font-bold">${escapeHtml(data.leadPhone || '')}</span>
+                <span class="font-mono font-bold"><bdi class="ltr-num" dir="ltr">${escapeHtml(data.leadPhone || '')}</bdi></span>
                 <span class="text-[10px] text-[var(--text-muted)] font-mono">${escapeHtml(data.dongleId || 'default')}</span>
                 <span class="text-[10px] font-bold uppercase ${data.status === 'connected' ? 'text-emerald-400' : (data.status === 'dialing' ? 'text-blue-400' : 'text-amber-400')}">${escapeHtml(displayStatus)}</span>
             `;

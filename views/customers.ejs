@@ -466,7 +466,7 @@ const bt = isRtl ? {
                     </div>
                     <div>
                         <label class="text-[11px] font-bold text-[var(--text-secondary)]" for="customerPhone"><%= t.phone %></label>
-                        <input id="customerPhone" class="config-input" maxlength="40">
+                        <input id="customerPhone" class="config-input" dir="ltr" maxlength="40">
                     </div>
                 </div>
                 <div>
@@ -774,7 +774,7 @@ const bt = isRtl ? {
                 const updated = customer.updated_at ? escapeHtml(String(customer.updated_at).replace('T', ' ').slice(0, 19)) : '';
                 return '<tr>' +
                     '<td><strong>' + escapeHtml(customer.name) + '</strong></td>' +
-                    '<td>' + escapeHtml(customer.phone || '—') + '</td>' +
+                    '<td><bdi class="ltr-num" dir="ltr">' + escapeHtml(customer.phone || '—') + '</bdi></td>' +
                     '<td>' + escapeHtml(customer.email || '—') + '</td>' +
                     owner +
                     '<td>' + updated + '</td>' +

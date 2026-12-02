@@ -1559,7 +1559,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                             <option value="ALL"><%= isRtl ? 'الكل (جميع التحويلات المصرح بها)' : 'ALL (All Allowed Extensions)' %></option>
                             <% if (typeof roster !== 'undefined' && Array.isArray(roster)) { %>
                                 <% roster.forEach(emp => { %>
-                                    <option value="<%= emp.extension %>"><%= emp.extension %> - <%= emp.name %></option>
+                                    <option value="<%= emp.extension %>"><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %></option>
                                 <% }); %>
                             <% } %>
                         </select>
@@ -1622,7 +1622,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                             <option value="ALL"><%= isRtl ? 'الكل (جميع التحويلات المصرح بها)' : 'ALL (All Allowed Extensions)' %></option>
                             <% if (typeof roster !== 'undefined' && Array.isArray(roster)) { %>
                                 <% roster.forEach(emp => { %>
-                                    <option value="<%= emp.extension %>"><%= emp.extension %> - <%= emp.name %></option>
+                                    <option value="<%= emp.extension %>"><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %></option>
                                 <% }); %>
                             <% } %>
                         </select>

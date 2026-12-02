@@ -604,7 +604,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                 </button>
                                 <!-- Teardrop field: expands next to the button -->
                                 <div id="sokrat-new-chat-drop" class="sokrat-new-chat-drop">
-                                    <input id="sokrat-new-chat-input" type="tel" inputmode="tel" autocomplete="off" spellcheck="false" placeholder="<%= isRtl ? 'رقم الهاتف' : 'Phone number' %>" onkeydown="handleNewChatKeydown(event)" aria-label="<%= isRtl ? 'رقم الهاتف' : 'Phone number' %>" />
+                                    <input id="sokrat-new-chat-input" type="tel" dir="ltr" inputmode="tel" autocomplete="off" spellcheck="false" placeholder="<%= isRtl ? 'رقم الهاتف' : 'Phone number' %>" onkeydown="handleNewChatKeydown(event)" aria-label="<%= isRtl ? 'رقم الهاتف' : 'Phone number' %>" />
                                     <button type="button" onclick="submitNewChatNumber()" class="text-[var(--accent-color)] hover:opacity-80 transition cursor-pointer shrink-0" title="<%= isRtl ? 'بدء محادثة' : 'Start chat' %>">
                                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                                     </button>
@@ -646,7 +646,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                     </button>
                                     <div class="min-w-[4.5rem] flex-1">
                                         <div class="flex items-center gap-1.5 min-w-0">
-                                            <span class="font-black text-sm text-[var(--text-primary)] font-mono truncate" id="sms-active-number">-</span>
+                                            <span class="font-black text-sm text-[var(--text-primary)] font-mono truncate ltr-num" dir="ltr" id="sms-active-number">-</span>
                                             <button type="button" id="sms-active-copy-btn" onclick="copyActiveNumber()" class="text-zinc-500 hover:text-[var(--text-primary)] p-0.5 cursor-pointer shrink-0 transition-colors" title="<%= t.smsCopyNumber || 'Copy number' %>">
                                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
                                             </button>
@@ -1258,7 +1258,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     <label class="block text-xs font-bold text-[var(--text-secondary)] mb-1.5" for="smsRecipientInput">
                         <%= isRtl ? 'إلى رقم الهاتف (To)' : 'Recipient Phone Number' %>
                     </label>
-                    <input type="text" id="smsRecipientInput" required placeholder="+201012345678" class="w-full bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-color)]">
+                    <input type="text" dir="ltr" id="smsRecipientInput" required placeholder="+201012345678" class="w-full bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-xl px-3 py-2 text-sm text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-color)]">
                 </div>
 
                 <!-- SMS Body -->
@@ -1309,7 +1309,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="flex items-center gap-2">
                         <span id="sms-modal-dongle" class="bg-[var(--accent-color)] text-white font-mono font-bold px-2 py-0.5 rounded text-[10px] uppercase"></span>
-                        <span id="sms-modal-sender" class="text-[var(--text-primary)] font-bold font-mono text-sm"></span>
+                        <span id="sms-modal-sender" class="text-[var(--text-primary)] font-bold font-mono text-sm ltr-num" dir="ltr"></span>
                         <button id="sms-modal-copy-sender" class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] p-0.5 rounded transition cursor-pointer" title="Copy Number">
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                         </button>
@@ -3457,7 +3457,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             <!-- Col 2: Phone Number (SIM) -->
                             <div class="flex items-center gap-1.5 min-w-0">
                                 <span class="text-[10px] font-extrabold text-[var(--text-muted)] uppercase tracking-wider">${isRtl ? 'الرقم:' : 'SIM:'}</span>
-                                <span id="display-num-${escapeHtml(id)}" dir="ltr" class="bidi-value dongle-phone-value font-mono text-xs text-[var(--text-primary)] font-bold truncate">${escapeHtml(phoneNumber)}</span>
+                                <span id="display-num-${escapeHtml(id)}" dir="ltr" class="bidi-value ltr-num dongle-phone-value font-mono text-xs text-[var(--text-primary)] font-bold truncate">${escapeHtml(phoneNumber)}</span>
                                 ${phoneNumber !== '—' ? `<button type="button" data-dongle-action="copy-number" class="p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0" title="${isRtl ? 'نسخ الرقم' : 'Copy number'}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>` : ''}
                             </div>
 
@@ -3536,7 +3536,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                     <div class="dongle-metric">
                                         <span class="dongle-metric-label">${isRtl ? 'رقم الشريحة' : 'DID / SIM'}</span>
                                         <div class="flex items-center gap-1 min-w-0">
-                                            <span id="display-num-${escapeHtml(id)}" dir="ltr" class="bidi-value dongle-metric-value dongle-phone-value font-mono flex-1 text-xs sm:text-sm truncate">${escapeHtml(phoneNumber)}</span>
+                                            <span id="display-num-${escapeHtml(id)}" dir="ltr" class="bidi-value ltr-num dongle-metric-value dongle-phone-value font-mono flex-1 text-xs sm:text-sm truncate">${escapeHtml(phoneNumber)}</span>
                                             ${phoneNumber !== '—' ? `<button type="button" data-dongle-action="copy-number" class="p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0" title="${isRtl ? 'نسخ الرقم' : 'Copy number'}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>` : ''}
                                             <button type="button" data-dongle-action="edit-number" class="p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0" title="${isRtl ? 'تعديل الرقم' : 'Edit number'}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 113 3L12 15l-4 1 1-4z"/></svg></button>
                                         </div>
@@ -3625,7 +3625,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                             </div>
                                         </div>
                                         <div class="flex items-center min-w-0">
-                                            <span id="display-num-${escapeHtml(id)}" dir="ltr" class="bidi-value dongle-metric-value dongle-phone-value dongle-phone-value-lg font-mono truncate" title="${escapeHtml(phoneNumber)}">${escapeHtml(phoneNumber)}</span>
+                                            <span id="display-num-${escapeHtml(id)}" dir="ltr" class="bidi-value ltr-num dongle-metric-value dongle-phone-value dongle-phone-value-lg font-mono truncate" title="${'\u2066' + escapeHtml(phoneNumber) + '\u2069'}">${escapeHtml(phoneNumber)}</span>
                                         </div>
                                     </div>
                                     <div class="dongle-metric metric-divider-bottom metric-divider-end col-span-5 sm:col-span-1">
@@ -3763,7 +3763,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             const badge = document.createElement('div');
                             const label = String(card.dataset.rawId || draggedDongleKey || 'dongle');
                             const number = String(card.dataset.number || '');
-                            badge.textContent = number ? `${label} · ${number}` : label;
+                            badge.textContent = number ? `${label} · ${'\u2066' + number + '\u2069'}` : label;
                             badge.style.cssText = `position:fixed;left:${donglePointerX}px;top:${donglePointerY}px;transform:translate(-50%,-50%);z-index:2147483647;pointer-events:none;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;padding:5px 9px;border:1px solid rgba(255,255,255,.28);border-radius:8px;background:#111827;color:#fff;font:700 11px/1.2 ui-monospace,SFMono-Regular,monospace;box-shadow:0 8px 24px rgba(0,0,0,.45)`;
                             document.body.appendChild(badge);
                             const rect = badge.getBoundingClientRect();
@@ -4064,7 +4064,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         <span class="text-[var(--accent-color)] font-bold uppercase tracking-wider font-mono">${isRtl ? 'رسالة جديدة' : 'New SMS'}</span>
                         <span class="text-[var(--text-muted)] font-mono text-[10px]">${sms.dongleId}</span>
                     </div>
-                    <div class="text-xs font-bold text-[var(--text-primary)]">${sms.sender}</div>
+                    <div class="text-xs font-bold text-[var(--text-primary)]"><bdi class="ltr-num" dir="ltr">${sms.sender}</bdi></div>
                     <p class="text-xs text-[var(--text-secondary)] truncate">${sms.content}</p>
                 `;
                 
@@ -4129,6 +4129,8 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
             window.showSmsModal = function(dongleId, sender, content, timestamp) {
                 smsModalDongle.textContent = dongleId;
                 smsModalSender.textContent = sender;
+                smsModalSender.dir = 'ltr';
+                smsModalSender.classList.add('ltr-num');
                 smsModalTime.textContent = new Date(timestamp).toLocaleString();
                 smsModalContent.textContent = content;
                 
@@ -4169,7 +4171,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         const optionKey = devKey(d);
                         const nodePrefix = FED_NODES.length > 1 ? `${d.nodeName || fedNodeName(d.nodeSite)} · ` : '';
                         opt.value = optionKey;
-                        const numText = simNum ? ` (${simNum})` : '';
+                        const numText = simNum ? ` (${'\u2066' + simNum + '\u2069'})` : '';
                         opt.textContent = `${nodePrefix}${dongleId}${numText}${provider ? ' - ' + provider : ''}`;
                         if (prefillDongle && (optionKey === prefillDongle || dongleId === prefillDongle || (simNum && simNum === prefillDongle))) {
                             opt.selected = true;
@@ -4941,10 +4943,10 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         <div class="px-3 py-2.5 cursor-pointer border rounded-xl transition-colors select-none text-start ${isActive ? 'bg-[var(--bg-hover)] border-[var(--accent-color)] shadow-sm' : 'border-transparent hover:bg-[var(--bg-hover)]/60'}" onclick="selectSmsThread('${escapeHtml(t.key)}', true)">
                             <div class="min-w-0">
                                 <div class="flex items-baseline justify-between gap-2">
-                                    <span class="font-bold text-[12px] ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-primary)]'} font-mono truncate">${escapeHtml(t.contactName || t.displayNumber)}</span>
+                                    <span class="font-bold text-[12px] ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-primary)]'} font-mono truncate">${t.contactName ? escapeHtml(t.contactName) : `<bdi class="ltr-num" dir="ltr">${escapeHtml(t.displayNumber)}</bdi>`}</span>
                                     <span class="text-[9px] text-[var(--text-muted)] font-mono shrink-0">${escapeHtml(timeStr)}</span>
                                 </div>
-                                ${t.contactName ? `<p class="text-[10px] text-[var(--text-muted)] font-mono truncate">${escapeHtml(t.displayNumber)}</p>` : ''}
+                                ${t.contactName ? `<p class="text-[10px] text-[var(--text-muted)] font-mono truncate"><bdi class="ltr-num" dir="ltr">${escapeHtml(t.displayNumber)}</bdi></p>` : ''}
                                 <p class="text-[11px] text-[var(--text-muted)] truncate mt-0.5">${escapeHtml(previewText)}</p>
                             </div>
                         </div>`;
@@ -4988,7 +4990,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 const endpoint = activeThread ? activeThread.endpoint : normalizePhoneEndpoint(key.split('|').pop());
                 activeThreadEndpoint = endpoint;
 
-                if (numberEl) numberEl.textContent = activeThread ? activeThread.displayNumber : endpoint;
+                if (numberEl) { numberEl.textContent = activeThread ? activeThread.displayNumber : endpoint; numberEl.dir = 'ltr'; numberEl.classList.add('ltr-num'); }
                 if (nameEl) {
                     nameEl.textContent = activeThread
                         ? [activeThread.contactName, FED_NODES.length > 1 ? activeThread.nodeName : ''].filter(Boolean).join(' · ')

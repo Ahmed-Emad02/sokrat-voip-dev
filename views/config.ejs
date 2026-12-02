@@ -2210,7 +2210,7 @@ function isTabAllowed(tabName) {
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                             <div>
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="extNum"><%= isRtl ? 'رقم التحويلة *' : 'User Extension ID *' %></label>
-                                <input type="text" id="extNum" required placeholder="e.g. 105" class="config-input w-full font-mono text-xs">
+                                <input type="text" dir="ltr" id="extNum" required placeholder="e.g. 105" class="config-input w-full font-mono text-xs">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="extName"><%= isRtl ? 'الاسم الظاهر *' : 'Display Name *' %></label>
@@ -2427,7 +2427,7 @@ function isTabAllowed(tabName) {
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                             <div>
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="bulkExtStart"><%= isRtl ? 'أول تحويلة *' : 'Start Extension *' %></label>
-                                <input type="text" id="bulkExtStart" required placeholder="e.g. 200" oninput="updateBulkExtensionPreview()" class="config-input w-full font-mono text-xs">
+                                <input type="text" dir="ltr" id="bulkExtStart" required placeholder="e.g. 200" oninput="updateBulkExtensionPreview()" class="config-input w-full font-mono text-xs">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="bulkExtCount"><%= isRtl ? 'العدد *' : 'Count *' %></label>
@@ -2954,7 +2954,7 @@ function isTabAllowed(tabName) {
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                             <div>
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="trunkOutcid"><%= isRtl ? 'رقم هوية المتصل الخارجي' : 'Outbound CallerID' %></label>
-                                <input type="text" id="trunkOutcid" placeholder='e.g. "Vodafone" <01027826232>' class="config-input w-full font-mono text-xs">
+                                <input type="text" dir="ltr" id="trunkOutcid" placeholder='e.g. "Vodafone" <01027826232>' class="config-input w-full font-mono text-xs">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="trunkKeepCid"><%= isRtl ? 'خيارات هوية المتصل' : 'CID Options' %></label>
@@ -3069,7 +3069,7 @@ function isTabAllowed(tabName) {
                                 </div>
                                 <div>
                                     <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="trunkUsername"><%= isRtl ? 'اسم المستخدم' : 'Username' %></label>
-                                    <input type="text" id="trunkUsername" placeholder="e.g. 01027826232" class="config-input w-full font-mono text-xs">
+                                    <input type="text" dir="ltr" id="trunkUsername" placeholder="e.g. 01027826232" class="config-input w-full font-mono text-xs">
                                 </div>
                                 <div>
                                     <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="trunkSecret"><%= isRtl ? 'كلمة السر (Secret)' : 'Secret / Password' %></label>
@@ -3312,7 +3312,7 @@ function isTabAllowed(tabName) {
                             </div>
                             <div class="relative">
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="inExtension"><%= isRtl ? 'رقم DID (المستهدف)' : 'DID Number' %></label>
-                                <input type="text" id="inExtension" placeholder="e.g. 01012345678, _01., +20... (blank = ANY)" class="config-input w-full font-mono text-xs" autocomplete="off">
+                                <input type="text" dir="ltr" id="inExtension" placeholder="e.g. 01012345678, _01., +20... (blank = ANY)" class="config-input w-full font-mono text-xs" autocomplete="off">
 
                                 <!-- DONGLE DID FLOATING POPUP FOR INBOUND ROUTES -->
                                 <div id="inboundDongleInfoPopup" class="fixed bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-xl p-4 z-[999999] hidden space-y-2 max-h-[320px] flex flex-col">
@@ -3328,7 +3328,7 @@ function isTabAllowed(tabName) {
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="inCidNum"><%= isRtl ? 'رقم هوية المتصل (CallerID Number)' : 'CallerID Number' %></label>
-                            <input type="text" id="inCidNum" placeholder="e.g. 01012345678 or pattern (blank = ANY)" class="config-input w-full font-mono text-xs" autocomplete="off">
+                            <input type="text" dir="ltr" id="inCidNum" placeholder="e.g. 01012345678 or pattern (blank = ANY)" class="config-input w-full font-mono text-xs" autocomplete="off">
                             <p class="text-[10px] text-[var(--text-muted)] mt-1"><%= isRtl ? 'تحديد رقم المتصل لتوجيه مخصص (اختياري - اتركه فارغاً لأي متصل)' : 'Route calls from a specific caller number (optional - leave blank for ANY)' %></p>
                         </div>
                     </div>
@@ -3400,7 +3400,7 @@ function isTabAllowed(tabName) {
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                             <div class="sm:col-span-2">
                                 <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="outCid"><%= isRtl ? 'رقم هوية المتصل للمسار (Route CID - اختياري)' : 'Route CID (Optional)' %></label>
-                                <input type="text" id="outCid" placeholder='<%= isRtl ? "اختياري - اتركه فارغاً لاستخدام هوية كل تحويلة" : "e.g. \"Company\" <01012345678> (blank = use extension CID)" %>' class="config-input w-full text-xs font-mono">
+                                <input type="text" dir="ltr" id="outCid" placeholder='<%= isRtl ? "اختياري - اتركه فارغاً لاستخدام هوية كل تحويلة" : "e.g. \"Company\" <01012345678> (blank = use extension CID)" %>' class="config-input w-full text-xs font-mono">
                                 <p class="text-[10px] text-[var(--text-muted)] mt-1"><%= isRtl ? 'اتركه فارغاً للسماح لجميع التحويلات بالاتصال باستخدام هويتها الخاصة.' : 'Optional. Leave blank to allow all extensions to send their own Caller ID.' %></p>
                             </div>
                             <div class="flex flex-col justify-center pt-2 sm:pt-4">
@@ -3442,7 +3442,7 @@ function isTabAllowed(tabName) {
                             </div>
                             <div>
                                 <label class="block text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="patCid" title="<%= isRtl ? 'اتركه فارغاً لجميع التحويلات' : 'Leave blank for all extensions' %>"><%= isRtl ? 'معرف المتصل (اختياري)' : 'CallerID (Optional)' %></label>
-                                <input type="text" id="patCid" class="config-input w-full text-xs font-mono py-1 px-2.5">
+                                <input type="text" dir="ltr" id="patCid" class="config-input w-full text-xs font-mono py-1 px-2.5">
                             </div>
                         </div>
                         <p class="text-[10px] text-[var(--text-muted)] px-1"><%= isRtl ? 'ملاحظة: اترك حقل CallerID فارغاً دائماً لتمكين جميع التحويلات من استخدام هذا المسار. تحديده يقصر المسار على رقم محدد فقط.' : 'Note: Leave CallerID blank so all extensions can use this route. Specifying a CID restricts this pattern exclusively to that caller.' %></p>
@@ -4514,9 +4514,9 @@ function isTabAllowed(tabName) {
                 <div id="localExtRangeFields" class="hidden">
                     <label class="block text-xs font-bold text-amber-400 uppercase mb-1" for="localExtRangeStart"><%= isRtl ? 'نطاق تحويلات هذا السيرفر *' : 'This PBX Extension Range *' %></label>
                     <div class="flex items-center gap-2">
-                        <input type="text" id="localExtRangeStart" inputmode="numeric" maxlength="6" placeholder="1000" class="config-input w-full font-mono text-xs">
+                        <input type="text" dir="ltr" id="localExtRangeStart" inputmode="numeric" maxlength="6" placeholder="1000" class="config-input w-full font-mono text-xs">
                         <span class="text-xs text-[var(--text-muted)]">–</span>
-                        <input type="text" id="localExtRangeEnd" inputmode="numeric" maxlength="6" placeholder="1999" class="config-input w-full font-mono text-xs">
+                        <input type="text" dir="ltr" id="localExtRangeEnd" inputmode="numeric" maxlength="6" placeholder="1999" class="config-input w-full font-mono text-xs">
                     </div>
                     <span class="text-[10px] text-[var(--text-muted)] block mt-1 leading-relaxed"><%= isRtl
                         ? 'من 3 إلى 6 أرقام، لا يبدأ بـ 0 أو 9، ولا يتداخل مع أكواد الخدمات (مثل 555 و666 و7777 و888) أو أماكن الانتظار 70-78 أو نطاقات السيرفرات الأخرى. حدد نطاق كل سيرفر مرتبط من زر التعديل.'

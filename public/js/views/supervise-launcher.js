@@ -43,7 +43,7 @@
         badge().classList.remove('hidden');
         var time = active.startedAt ? fmt(Date.now() - active.startedAt) : '00:00';
         var prefix = isRtl ? 'مراقبة' : 'Supervising';
-        badgeText().textContent = prefix + ' ' + active.target + ' \u00b7 ' + modeLabel(active.mode) + ' \u00b7 ' + time;
+        badgeText().textContent = prefix + ' ' + '\u2066' + active.target + '\u2069' + ' \u00b7 ' + modeLabel(active.mode) + ' \u00b7 ' + time;
     }
 
     function startTicking() {

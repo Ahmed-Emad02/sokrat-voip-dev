@@ -160,7 +160,7 @@ const canExportLogs = typeof canExport !== 'undefined' && canExport;
             return (n / (1024 * 1024)).toFixed(1) + ' MB';
         }
         function participantText(conversation) {
-            return (conversation.participants || []).map((p) => p.extension).join(' · ');
+            return (conversation.participants || []).map((p) => '\u2066' + String(p.extension || '') + '\u2069').join(' · ');
         }
         function lastPreview(conversation) {
             const last = conversation.last_message;
@@ -253,7 +253,7 @@ const canExportLogs = typeof canExport !== 'undefined' && canExport;
                     const c = message.metadata;
                     const contactLine = c.extension
                         ? escapeHtml(labels.contactExtension) + ': ' + escapeHtml(c.extension) + (c.phone ? ' · ' + escapeHtml(c.phone) : '')
-                        : (c.phone ? escapeHtml(labels.contactPhone) + ': ' + escapeHtml(c.phone) : '');
+                        : (c.phone ? escapeHtml(labels.contactPhone) + ': <bdi class="ltr-num" dir="ltr">' + escapeHtml(c.phone) + '</bdi>' : '');
                     contactCard = '<div class="contact-card">' +
                         '<div class="contact-name" dir="auto">' + escapeHtml(c.name || c.extension || c.phone || '') + '</div>' +
                         (c.company ? '<div class="contact-meta" dir="auto">' + escapeHtml(c.company) + '</div>' : '') +

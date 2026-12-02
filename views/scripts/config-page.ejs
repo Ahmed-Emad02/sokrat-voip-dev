@@ -389,7 +389,7 @@
                                 ` : isExternal ? `
                                     <div class="space-y-1.5">
                                         <div>
-                                            <input type="tel" id="${externalInputId}" autocomplete="tel" value="${escapeHtml(this.selectedTarget && this.selectedTarget !== 'external' ? this.selectedTarget : '')}" placeholder="${this.isRtl ? 'مثال: 01012345678 أو +201012345678' : 'e.g. 01012345678 or +201012345678'}" class="dest-external-input config-input w-full font-mono text-xs py-1.5">
+                                            <input type="tel" dir="ltr" id="${externalInputId}" autocomplete="tel" value="${escapeHtml(this.selectedTarget && this.selectedTarget !== 'external' ? this.selectedTarget : '')}" placeholder="${this.isRtl ? 'مثال: 01012345678 أو +201012345678' : 'e.g. 01012345678 or +201012345678'}" class="dest-external-input config-input w-full font-mono text-xs py-1.5">
                                         </div>
                                         <div class="space-y-0.5 w-full min-w-0">
                                             <label for="dest-dongle-${this.instanceId}" class="block text-[10px] text-[var(--text-muted)] font-bold">
@@ -868,13 +868,13 @@
 
                     const perDongleEnabled = m.dynamicEnabled === true;
                     const configuredDidDisplay = safePhoneNumber
-                        ? `<div class="font-mono font-bold text-emerald-400 text-sm">${safePhoneNumber}</div>
+                        ? `<div class="font-mono font-bold text-emerald-400 text-sm"><bdi class="ltr-num" dir="ltr">${safePhoneNumber}</bdi></div>
                            <div class="text-[10px] ${perDongleEnabled ? 'text-cyan-400' : 'text-amber-400'} font-bold uppercase tracking-wider">${perDongleEnabled
                                ? (isRtl ? 'الخريطة الديناميكية مفعلة' : 'Dynamic mapping enabled')
                                : (isRtl ? 'الخريطة الديناميكية معطلة' : 'Dynamic mapping disabled')}</div>`
                         : `<span class="text-[var(--text-muted)] italic text-[11px]">${isRtl ? 'غير مهيأ' : 'Unconfigured'}</span>`;
                     const simReportDisplay = (m.simNumber && m.simNumber !== 'Unknown' && m.simNumber !== '-')
-                        ? `<span class="font-mono text-[var(--text-primary)]">${safeSimNumber}</span>`
+                        ? `<span class="font-mono text-[var(--text-primary)]"><bdi class="ltr-num" dir="ltr">${safeSimNumber}</bdi></span>`
                         : (m.phoneNumber
                             ? `<span class="text-[10px] font-mono ${perDongleEnabled ? 'text-cyan-300' : 'text-amber-400'}">${perDongleEnabled
                                 ? (isRtl ? 'غير مسجلة؛ الخريطة المهيأة مفعلة' : 'Unregistered; configured mapping enabled')
@@ -1694,7 +1694,7 @@
                             ? `<div class="flex flex-col gap-0.5"><span class="ext-tech-badge ext-tech-webrtc">WebRTC Softphone</span>${policyBadges}</div>`
                             : `<span class="ext-tech-badge ext-tech-sip">Generic SIP Device</span>`;
                         tr.innerHTML = `
-                            <td class="py-3 px-4 font-mono font-bold text-[var(--text-primary)]">${escapeHtml(ext.extension)}</td>
+                            <td class="py-3 px-4 font-mono font-bold text-[var(--text-primary)]"><bdi class="ltr-num" dir="ltr">${escapeHtml(ext.extension)}</bdi></td>
                             <td class="py-3 px-4 font-bold text-[var(--text-primary)]">${escapeHtml(ext.name || '-')}</td>
                             <td class="py-3 px-4">
                                 <div class="min-w-[12rem] flex flex-col">${titleText}${groupText}</div>
@@ -2108,7 +2108,10 @@
                 closeModal('extensionModal');
                 fetchExtensions();
                 if (tech === 'webrtc' && !wasEdit) {
-                    document.getElementById('credExt').textContent = extNum;
+                    const credExtEl = document.getElementById('credExt');
+                    credExtEl.textContent = extNum;
+                    credExtEl.dir = 'ltr';
+                    credExtEl.classList.add('ltr-num');
                     document.getElementById('credName').textContent = name;
                     document.getElementById('credSecret').textContent = secret;
                     document.getElementById('credWsUrl').textContent = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.hostname + (location.protocol === 'https:' ? ':8089/ws' : ':8088/ws');
@@ -3040,7 +3043,7 @@
                         const maxWaitText = q.maxwait === '0' || !q.maxwait ? 'Unlimited' : q.maxwait + 's';
 
                         tr.innerHTML = `
-                            <td class="py-3 px-4 font-mono font-bold text-amber-400">${escapeHtml(q.extension)}</td>
+                            <td class="py-3 px-4 font-mono font-bold text-amber-400"><bdi class="ltr-num" dir="ltr">${escapeHtml(q.extension)}</bdi></td>
                             <td class="py-3 px-4 font-bold text-[var(--text-primary)]">${escapeHtml(q.descr || '-')}</td>
                             <td class="py-3 px-4 font-mono text-xs text-[var(--text-secondary)]">${escapeHtml(q.strategy || 'rrmemory')}</td>
                             <td class="py-3 px-4 font-mono text-xs text-[var(--text-secondary)]">${escapeHtml(staticStr || '-')}</td>
@@ -4224,7 +4227,7 @@
                         <option value="">== choose target ==</option>
                     </select>
                     <div id="ivr_external_wrap_${rowId}" class="ivr-entry-external-wrap hidden space-y-1">
-                        <input type="tel" autocomplete="tel" id="ivr_ext_phone_${rowId}" placeholder="${isRtl ? 'رقم الهاتف (مثال: 010...)' : 'Phone number (e.g. 010...)'}" oninput="updateIvrEntryDestValue('${rowId}')" class="ivr-entry-external-phone config-input w-full py-1 text-xs font-mono font-bold">
+                        <input type="tel" dir="ltr" autocomplete="tel" id="ivr_ext_phone_${rowId}" placeholder="${isRtl ? 'رقم الهاتف (مثال: 010...)' : 'Phone number (e.g. 010...)'}" oninput="updateIvrEntryDestValue('${rowId}')" class="ivr-entry-external-phone config-input w-full py-1 text-xs font-mono font-bold">
                         <div class="flex items-center gap-1">
                             <label for="ivr_ext_dongle_${rowId}" class="text-[10px] text-[var(--text-muted)] font-bold shrink-0">${isRtl ? 'الشريحة:' : 'SIM:'}</label>
                             <select id="ivr_ext_dongle_${rowId}" onchange="updateIvrEntryDestValue('${rowId}')" class="ivr-entry-external-dongle config-input w-full py-0.5 text-[11px] font-mono">
@@ -5071,13 +5074,13 @@
                         const destText = formatDestination(r.destination);
 
                         const cidBadge = r.cidnum
-                            ? `<div class="text-[10px] font-mono text-amber-400 font-semibold mt-0.5">CID: ${escapeHtml(r.cidnum)}</div>`
+                            ? `<div class="text-[10px] font-mono text-amber-400 font-semibold mt-0.5">CID: <bdi class="ltr-num" dir="ltr">${escapeHtml(r.cidnum)}</bdi></div>`
                             : `<div class="text-[10px] font-mono text-[var(--text-muted)] mt-0.5">CID: ANY</div>`;
 
                         tr.innerHTML = `
                             <td class="py-3 px-4 font-bold text-[var(--text-primary)]">${escapeHtml(r.description || '')}</td>
                             <td class="py-3 px-4 font-mono">
-                                <div class="font-bold text-emerald-400">${escapeHtml(extText)}</div>
+                                <div class="font-bold text-emerald-400"><bdi class="ltr-num" dir="ltr">${escapeHtml(extText)}</bdi></div>
                                 ${cidBadge}
                             </td>
                             <td class="py-3 px-4 font-mono text-xs text-blue-400 font-semibold">${escapeHtml(destText)}</td>
@@ -5546,7 +5549,7 @@
                     <td class="py-3 px-4 font-mono font-bold text-[var(--text-muted)]">${r.route_id}</td>
                     <td class="py-3 px-4 font-bold text-[var(--text-primary)]">
                         <div>${escapeHtml(r.name)}</div>
-                        ${r.outcid ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-400 border border-violet-500/30 text-[10px] font-mono font-normal">CID: ${escapeHtml(r.outcid)}</span>` : '<span class="text-[10px] text-[var(--text-muted)] font-normal italic">All Extensions (Ext CID)</span>'}
+                        ${r.outcid ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-400 border border-violet-500/30 text-[10px] font-mono font-normal">CID: <bdi class="ltr-num" dir="ltr">${escapeHtml(r.outcid)}</bdi></span>` : '<span class="text-[10px] text-[var(--text-muted)] font-normal italic">All Extensions (Ext CID)</span>'}
                     </td>
                     <td class="py-3 px-4">${patHtml}</td>
                     <td class="py-3 px-4">${trunkHtml}</td>
@@ -6360,7 +6363,7 @@
                         label.innerHTML = `
                             <span class="flex items-center gap-2 font-mono min-w-0 truncate">
                                 <input type="checkbox" name="vm_mailbox" value="${escapeHtml(ext.extension)}" class="tab-checkbox vm-ext-chk">
-                                <span class="font-bold text-[var(--text-primary)] shrink-0">${escapeHtml(ext.extension)}</span>
+                                <span class="font-bold text-[var(--text-primary)] shrink-0"><bdi class="ltr-num" dir="ltr">${escapeHtml(ext.extension)}</bdi></span>
                                 <span class="text-[var(--text-muted)] truncate">- ${escapeHtml(ext.name || '')}</span>
                             </span>
                             ${greetingBadge}
@@ -10406,7 +10409,7 @@
             tbody.innerHTML = list.map(ext => `
                 <tr class="border-b border-[var(--border-primary)]/40 hover:bg-zinc-900/30 text-xs">
                     <td class="py-2.5 px-3 font-mono font-bold text-white">
-                        <span>${escapeHtml(ext.extension)}</span>
+                        <span><bdi class="ltr-num" dir="ltr">${escapeHtml(ext.extension)}</bdi></span>
                         <span class="text-[10px] text-[var(--text-muted)] font-normal ms-1">(${escapeHtml(ext.name || ext.extension)})</span>
                     </td>
                     <td class="py-2.5 px-3">
@@ -10708,7 +10711,7 @@
                         donglesHTML += `
                             <tr class="hover:bg-[var(--bg-hover)] transition-colors">
                                 <td class="py-3 px-4 font-bold text-white">${escapeHtml(d.dongle_name)}</td>
-                                <td class="py-3 px-4 text-blue-400 font-bold">${escapeHtml(d.sim_number || '-')}</td>
+                                <td class="py-3 px-4 text-blue-400 font-bold"><bdi class="ltr-num" dir="ltr">${escapeHtml(d.sim_number || '-')}</bdi></td>
                                 <td class="py-3 px-4">
                                     <div class="flex items-center gap-1.5">
                                         <span class="text-emerald-400 font-bold">${free.formatted}</span>

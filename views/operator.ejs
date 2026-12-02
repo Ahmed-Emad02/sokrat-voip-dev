@@ -401,14 +401,15 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                                             <%= emp.name %>
                                         </a>
                                         <a href="/ext-stats?ext=<%= emp.extension %>&lang=<%= currentLang %>"
-                                           class="extension-number text-xs font-mono font-black text-[var(--accent-color)] hover:underline shrink-0 cursor-pointer"
-                                           title="<%= emp.isRemote ? emp.dialAlias : emp.extension %>"
+                                           class="extension-number ltr-num text-xs font-mono font-black text-[var(--accent-color)] hover:underline shrink-0 cursor-pointer"
+                                           dir="ltr"
+                                           title="<%= '\u2066' + (emp.isRemote ? emp.dialAlias : emp.extension) + '\u2069' %>"
                                            onclick="event.stopPropagation()">
                                             <%= emp.isRemote ? emp.dialAlias : emp.extension %>
                                         </a>
                                         <% } else { %>
                                         <span class="text-base font-bold text-white truncate" title="<%= emp.name %>"><%= emp.name %></span>
-                                        <span class="extension-number text-xs font-mono font-black text-[var(--accent-color)] shrink-0"><%= emp.isRemote ? emp.dialAlias : emp.extension %></span>
+                                        <span class="extension-number ltr-num text-xs font-mono font-black text-[var(--accent-color)] shrink-0" dir="ltr"><%= emp.isRemote ? emp.dialAlias : emp.extension %></span>
                                         <% } %>
                                         <% if (hasConnectedPbxs) { %>
                                         <span class="fed-server-pill <%= emp.isRemote ? 'is-remote' : 'is-local' %> px-1.5 py-0.5 rounded text-[9px] font-mono font-bold">
@@ -881,7 +882,8 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                 if (!data || !data.lead) return;
                 activeDialerPopData = data;
                 document.getElementById('dialerLeadName').textContent = (data.lead.first_name || '') + ' ' + (data.lead.last_name || data.lead.phone_number || '');
-                document.getElementById('dialerLeadPhone').textContent = data.lead.phone_number || '';
+                const dialerLeadPhoneEl = document.getElementById('dialerLeadPhone');
+                if (dialerLeadPhoneEl) { dialerLeadPhoneEl.textContent = data.lead.phone_number || ''; dialerLeadPhoneEl.dir = 'ltr'; dialerLeadPhoneEl.classList.add('ltr-num'); }
                 document.getElementById('dialerLeadCompany').textContent = data.lead.company || 'N/A';
 
                 const customFieldsContainer = document.getElementById('dialerLeadCustomFields');
@@ -952,8 +954,11 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
 
                 if (callData) {
                     if (selectEl) selectEl.removeAttribute('disabled');
-                    partner.textContent = callData.partner || '';
-                    partner.setAttribute('title', callData.partner || '');
+                    const partnerText = callData.partner || '';
+                    partner.textContent = partnerText;
+                    partner.dir = 'ltr';
+                    partner.classList.add('ltr-num');
+                    partner.setAttribute('title', partnerText ? ('\u2066' + partnerText + '\u2069') : '');
                     partner.classList.remove('hidden');
 
                     if (callData.state === 'In Call') {
@@ -2432,7 +2437,7 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                 </label>
                 <select id="intercomCallerSelect" onchange="onIntercomHostChange()" class="bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg text-xs font-bold px-3 py-1.5 text-[var(--text-primary)] focus:outline-none focus:border-emerald-500 flex-1 max-w-[220px]">
                     <% roster.forEach(emp => { %>
-                        <option value="<%= emp.extension %>"><%= emp.name %> (<%= emp.extension %>)</option>
+                        <option value="<%= emp.extension %>"><%= emp.name %> (<%= '\u2066' + emp.extension + '\u2069' %>)</option>
                     <% }) %>
                 </select>
             </div>
@@ -2603,7 +2608,7 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-2">
                                     <span class="text-xs font-bold truncate ${isAvailable ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}">${emp.name}</span>
-                                    <span class="text-[11px] font-mono font-black text-amber-400">#${emp.extension}</span>
+                                    <span class="text-[11px] font-mono font-black text-amber-400">#<bdi class="ltr-num" dir="ltr">${emp.extension}</bdi></span>
                                 </div>
                             </div>
                         </div>
@@ -2704,11 +2709,11 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
             <div class="mb-4 bg-[var(--bg-card)] p-3 rounded-xl border border-[var(--border-primary)] flex flex-col gap-1 text-xs">
                 <div class="flex items-center justify-between">
                     <span class="text-[var(--text-muted)]"><%= t.transferSourceLabel %></span>
-                    <span id="transferSourceExtDisplay" class="font-mono font-bold text-sky-400 text-sm">--</span>
+                    <span id="transferSourceExtDisplay" class="ltr-num font-mono font-bold text-sky-400 text-sm" dir="ltr">--</span>
                 </div>
                 <div class="flex items-center justify-between">
                     <span class="text-[var(--text-muted)]"><%= t.connectedWith %></span>
-                    <span id="transferPartnerDisplay" class="font-mono font-bold text-emerald-400 truncate max-w-[200px]">--</span>
+                    <span id="transferPartnerDisplay" class="ltr-num font-mono font-bold text-emerald-400 truncate max-w-[200px]" dir="ltr">--</span>
                 </div>
             </div>
 
@@ -2719,7 +2724,7 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                     <span class="text-[10px] text-[var(--text-muted)] font-normal"><%= isRtl ? 'تحويلة، طابور، مجموعة رنين أو رقم خارجي' : 'Extension, Queue, Ring Group, or PSTN' %></span>
                 </label>
                 <div class="relative">
-                    <input type="text" id="transferTargetInput"
+                    <input type="text" dir="ltr" id="transferTargetInput"
                            placeholder="<%= t.transferCustomInputPlaceholder %>"
                            class="w-full bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-[var(--text-primary)] placeholder:[var(--text-muted)] focus:outline-none focus:border-sky-500 transition"
                            autocomplete="off" />
@@ -2868,7 +2873,7 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
                             <div class="min-w-0">
                                 <div class="text-xs font-bold text-[var(--text-primary)] truncate">${emp.name || emp.extension}</div>
                                 <div class="text-[10px] font-mono text-[var(--text-muted)] flex items-center gap-1.5">
-                                    <span>ext: ${emp.extension}</span>
+                                    <span>ext: <bdi class="ltr-num" dir="ltr">${emp.extension}</bdi></span>
                                     ${emp.emp_group && emp.emp_group !== '___ungrouped___' ? `<span class="text-[var(--text-muted)]">&bull;</span><span class="truncate">${formatGroupName(emp.emp_group, isRtl)}</span>` : ''}
                                 </div>
                             </div>

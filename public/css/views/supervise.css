@@ -75,3 +75,10 @@ dialog { width: min(330px, calc(100% - 32px)); color: var(--text-primary); text-
 dialog::backdrop { background: var(--backdrop); }
 dialog h2, #insecureNotice h2 { font-size: 15px; margin: 0; }
 dialog p, #insecureNotice p { color: var(--text-secondary); }
+
+/* Phone numbers are LTR identifiers; isolate them inside RTL prose. */
+.ltr-num,
+bdi.ltr-num {
+    direction: ltr;
+    unicode-bidi: isolate;
+}

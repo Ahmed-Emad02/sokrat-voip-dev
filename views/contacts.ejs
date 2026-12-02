@@ -205,7 +205,7 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
                                         <% } %>
                                     </td>
                                     <td class="p-4 text-zinc-300 font-lastname"><%= contact.last_name || '' %></td>
-                                    <td class="p-4 text-zinc-400 font-mono font-phone"><%= contact.telefono || '' %></td>
+                                    <td class="p-4 text-zinc-400 font-mono font-phone"><bdi class="ltr-num" dir="ltr"><%= contact.telefono || '' %></bdi></td>
                                     <% columnFieldDefs.forEach(def => { %>
                                     <td class="p-4 text-zinc-300" data-field-column="<%= def.key %>"><%= (contact.fields && contact.fields[def.key]) || '' %></td>
                                     <% }); %>
@@ -268,7 +268,7 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
                     </div>
                     <div>
                         <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="editContactPhone"><%= isRtl ? 'رقم الهاتف' : 'Phone Number' %></label>
-                        <input type="text" id="editContactPhone" required class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                        <input type="text" dir="ltr" id="editContactPhone" required class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
                     </div>
                     <% allFieldDefs.forEach(def => { %>
                     <div>
@@ -309,7 +309,7 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
                     </div>
                     <div>
                         <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="contactPhone"><%= isRtl ? 'رقم الهاتف' : 'Phone Number' %></label>
-                        <input type="text" id="contactPhone" required placeholder="e.g. 010..." class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
+                        <input type="text" dir="ltr" id="contactPhone" required placeholder="e.g. 010..." class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[var(--accent-color)]">
                     </div>
                     <% allFieldDefs.forEach(def => { %>
                     <div>
@@ -1105,12 +1105,12 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
                     const auditRows = [];
                     if (Array.isArray(data.duplicates)) {
                         for (const d of data.duplicates) {
-                            auditRows.push({ type: 'dupe', text: `<%= isRtl ? "صف" : "Row" %> ${d.row}: ${d.name || d.phone} — ${d.reason}` });
+                            auditRows.push({ type: 'dupe', text: `<%= isRtl ? "صف" : "Row" %> ${d.row}: ${d.name || ('\u2066' + (d.phone || '') + '\u2069')} — ${d.reason}` });
                         }
                     }
                     if (Array.isArray(data.errors)) {
                         for (const errItem of data.errors) {
-                            auditRows.push({ type: 'error', text: `<%= isRtl ? "صف" : "Row" %> ${errItem.row}: ${errItem.name || errItem.phone || ""} — ${errItem.reason}` });
+                            auditRows.push({ type: 'error', text: `<%= isRtl ? "صف" : "Row" %> ${errItem.row}: ${errItem.name || ('\u2066' + (errItem.phone || '') + '\u2069')} — ${errItem.reason}` });
                         }
                     }
 
@@ -1229,7 +1229,7 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
                 <input type="hidden" id="blEditId" value="">
                 <div>
                     <label class="block text-[10px] font-black uppercase text-zinc-400 mb-1.5 tracking-wider" for="blPhone"><%= isRtl ? 'رقم الهاتف / النمط *' : 'Phone Number / Pattern *' %></label>
-                    <input type="text" id="blPhone" required placeholder="e.g. 01012345678 or +2010..." class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-rose-500">
+                    <input type="text" dir="ltr" id="blPhone" required placeholder="e.g. 01012345678 or +2010..." class="w-full bg-[#09090b] border border-[#27272a] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-rose-500">
                     <p class="text-[10px] text-zinc-500 mt-1"><%= isRtl ? 'أدخل الرقم بالتنسيق المحلي أو الدولي.' : 'Enter phone number in local or E.164 format.' %></p>
                 </div>
                 <div>
@@ -1368,7 +1368,7 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
 
                 return `
                     <tr class="hover:bg-zinc-900/60 transition" data-phone="${(item.phone_number || '').toLowerCase()}" data-desc="${(item.description || '').toLowerCase()}">
-                        <td class="p-3 font-mono font-bold text-white">${escapeHtml(item.phone_number)}</td>
+                        <td class="p-3 font-mono font-bold text-white"><bdi class="ltr-num" dir="ltr">${escapeHtml(item.phone_number)}</bdi></td>
                         <td class="p-3 text-zinc-300">${escapeHtml(item.description || '-')}</td>
                         <td class="p-3 font-mono">${actionBadge}</td>
                         <td class="p-3">${statusBadge}</td>
