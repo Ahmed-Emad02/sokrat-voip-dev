@@ -376,7 +376,7 @@ const isRtl = currentLang === 'ar';
                 <span id="extRosterCount" title="<%= t.footerRight %>" class="h-8 min-w-8 px-2 inline-flex items-center justify-center text-[11px] font-mono font-bold rounded-lg bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-primary)] shrink-0"><%= roster.length %></span>
             </div>
 
-            <div id="extList" class="ext-strip flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+            <div id="extList" class="ext-strip flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pb-2">
                 <button type="button" id="btnOverview" class="ext-card ext-chip active shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs font-black tracking-wide text-[var(--accent-color)] whitespace-nowrap" onclick="selectOverview()">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7"/></svg>
                     <span><%= t.overview %></span>
