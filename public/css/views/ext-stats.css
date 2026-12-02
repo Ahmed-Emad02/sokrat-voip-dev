@@ -366,15 +366,6 @@ html.light-theme #filterForm {
     opacity: 1;
 }
 
-/* Align the department picker with the 32px controls and chips in this row */
-#extListCol .custom-select-trigger {
-    box-sizing: border-box;
-    height: 2rem;
-    min-height: 2rem;
-    padding-top: 0;
-    padding-bottom: 0;
-}
-
 /* Compact overview summary: dividers between cards instead of boxes */
 .overview-summary {
     display: grid;
@@ -398,4 +389,13 @@ html.light-theme #filterForm {
     .overview-summary .overview-stat:nth-child(n+3) {
         border-block-start: 1px solid var(--border-primary);
     }
+}
+
+/* Extension strip: mouse-wheel and pointer drag scrolling */
+.ext-strip {
+    cursor: grab;
+}
+.ext-strip.ext-strip-dragging {
+    cursor: grabbing;
+    user-select: none;
 }
