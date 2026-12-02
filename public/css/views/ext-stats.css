@@ -366,6 +366,14 @@ html.light-theme #filterForm {
     opacity: 1;
 }
 
+/* Divider colour for the summary and detail report rules */
+:root {
+    --divider-color: #52525b;
+}
+.light-theme {
+    --divider-color: #94a3b8;
+}
+
 /* Compact overview summary: dividers between cards instead of boxes */
 .overview-summary {
     display: grid;
@@ -375,7 +383,7 @@ html.light-theme #filterForm {
     padding: 0.5rem 0.75rem;
 }
 .overview-stat + .overview-stat {
-    border-inline-start: 1px solid var(--border-primary);
+    border-inline-start: 1px solid var(--divider-color);
 }
 @media (min-width: 1024px) {
     .overview-summary {
@@ -387,7 +395,7 @@ html.light-theme #filterForm {
         border-inline-start: 0;
     }
     .overview-summary .overview-stat:nth-child(n+3) {
-        border-block-start: 1px solid var(--border-primary);
+        border-block-start: 1px solid var(--divider-color);
     }
 }
 
@@ -398,4 +406,82 @@ html.light-theme #filterForm {
 .ext-strip.ext-strip-dragging {
     cursor: grabbing;
     user-select: none;
+}
+
+.report-kpi-grid,
+.report-telemetry-grid,
+.report-split-grid,
+.report-charts-grid {
+    gap: 0 !important;
+}
+
+.report-kpi-grid > * + *,
+.report-telemetry-grid > * + *,
+.report-split-grid > * + * {
+    border-inline-start: 1px solid var(--divider-color);
+}
+
+@media (max-width: 767px) {
+    .report-kpi-grid > *:nth-child(2n+1),
+    .report-telemetry-grid > *:nth-child(2n+1) {
+        border-inline-start: 0;
+    }
+    .report-kpi-grid > *:nth-child(n+3),
+    .report-telemetry-grid > *:nth-child(n+3) {
+        border-block-start: 1px solid var(--divider-color);
+    }
+}
+
+.report-charts-grid > * + * {
+    border-block-start: 1px solid var(--divider-color);
+}
+
+@media (min-width: 768px) {
+    .report-charts-grid > * + * {
+        border-block-start: 0;
+    }
+    .report-charts-grid > *:nth-child(2n) {
+        border-inline-start: 1px solid var(--divider-color);
+    }
+    .report-charts-grid > *:nth-child(n+3) {
+        border-block-start: 1px solid var(--divider-color);
+    }
+}
+
+@media (min-width: 1024px) {
+    .report-charts-grid > * {
+        border-block-start: 0;
+        border-inline-start: 0;
+    }
+    .report-charts-grid > *:nth-child(2n) {
+        border-inline-start: 0;
+    }
+    .report-charts-grid > *:nth-child(n+3) {
+        border-block-start: 0;
+    }
+    .report-charts-grid > *:nth-child(3n+2),
+    .report-charts-grid > *:nth-child(3n+3) {
+        border-inline-start: 1px solid var(--divider-color);
+    }
+    .report-charts-grid > *:nth-child(n+4) {
+        border-block-start: 1px solid var(--divider-color);
+    }
+}
+
+@media (min-width: 768px) {
+    .report-kpi-grid > *:nth-child(n+3) {
+        border-block-start: 0;
+    }
+    .report-kpi-grid > *:nth-child(5n+1) {
+        border-inline-start: 0;
+    }
+    .report-kpi-grid > *:nth-child(n+6) {
+        border-block-start: 1px solid var(--divider-color);
+    }
+}
+
+/* Separate stacked report sections with dividers instead of card borders */
+#detailPanel .print-block > div:not(:first-child):not(.report-kpi-grid):not(.report-split-grid) {
+    border-block-start: 1px solid var(--divider-color);
+    padding-block-start: 1.25rem;
 }

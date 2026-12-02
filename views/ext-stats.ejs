@@ -1169,48 +1169,48 @@ const isRtl = currentLang === 'ar';
             </div>`;
 
             // Live Status & Presence Telemetry Cards
-            html += '<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4 shrink-0">';
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40">
+            html += '<div class="report-kpi-grid grid grid-cols-2 md:grid-cols-5 mb-4 shrink-0">';
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.liveStatus %></p>
                 <div class="mt-2.5">${renderStatusBadge(data.liveStatus?.status)}</div>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.availability %></p>
                 <p class="text-2xl font-black text-emerald-400 mt-1 font-mono">${data.availabilityRate || 0}%</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.onlineDuration %></p>
                 <p class="text-2xl font-black text-emerald-400 mt-1 font-mono">${fmtHumanDur(data.totalOnlineSec)}</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.idleDuration %></p>
                 <p class="text-2xl font-black text-amber-400 mt-1 font-mono">${fmtHumanDur(data.totalIdleSec)}</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.incallDuration %></p>
                 <p class="text-2xl font-black text-white mt-1 font-mono">${fmtHumanDur(data.totalIncallSec)}</p>
             </div>`;
             html += '</div>';
 
             // Stat Cards Grid
-            html += '<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6 shrink-0">';
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/30">
+            html += '<div class="report-kpi-grid grid grid-cols-2 md:grid-cols-5 mb-6 shrink-0">';
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.totalCalls %></p>
                 <p class="text-2xl font-black text-white mt-1">${data.totalCalls}</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.answered %></p>
                 <p class="text-2xl font-black text-white mt-1">${data.answeredCalls}</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.answerRate %></p>
                 <p class="text-2xl font-black text-[var(--accent-color)] mt-1">${data.answerRate}%</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.uniqueContacts %></p>
                 <p class="text-2xl font-black text-zinc-300 mt-1">${data.uniqueContactCount}</p>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-4">
                 <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= t.avgTalk %></p>
                 <p class="text-2xl font-black text-zinc-400 mt-1">${data.avgTalkSec}<span class="text-xs text-[var(--accent-color)] ml-0.5">s</span></p>
             </div>`;
@@ -1218,8 +1218,8 @@ const isRtl = currentLang === 'ar';
 
             // Split metrics
             if (data.hasDirectionData) {
-                html += '<div class="grid grid-cols-2 gap-3 mb-6 shrink-0">';
-                html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40 flex items-center justify-between">
+                html += '<div class="report-split-grid grid grid-cols-2 mb-6 shrink-0">';
+                html += `<div class="rounded-xl p-4 flex items-center justify-between">
                     <div>
                         <p class="text-[10px] font-black uppercase text-white tracking-wider"><%= t.inboundLabel %></p>
                         <p class="text-3xl font-black text-white mt-1">${data.inboundCalls}</p>
@@ -1229,7 +1229,7 @@ const isRtl = currentLang === 'ar';
                         <span class="text-base font-black text-white">${data.inboundMin} <%= t.min %></span>
                     </div>
                 </div>`;
-                html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/40 flex items-center justify-between">
+                html += `<div class="rounded-xl p-4 flex items-center justify-between">
                     <div>
                         <p class="text-[10px] font-black uppercase text-[var(--accent-color)] tracking-wider"><%= t.outboundLabel %></p>
                         <p class="text-3xl font-black text-white mt-1">${data.outboundCalls}</p>
@@ -1245,7 +1245,7 @@ const isRtl = currentLang === 'ar';
             // Agent Custom Statuses Report (Presence, Meetings, Training, etc.)
             if (hasAgentStatusTotals) {
                 const rep = agentReport;
-                html += `<div id="agentStatusKpiCard" class="panel-surface rounded-xl border border-[#27272a]/30 p-5 mb-6 flex flex-col gap-4 shrink-0">
+                html += `<div id="agentStatusKpiCard" class="rounded-xl p-5 mb-6 flex flex-col gap-4 shrink-0">
                     <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#27272a]/40">
                         <div class="flex items-center gap-2.5">
                             <svg class="w-4 h-4 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
@@ -1259,7 +1259,7 @@ const isRtl = currentLang === 'ar';
                         ${rep.totals.map(st => {
                             const lbl = <%= isRtl %> ? (st.label_ar || st.label_en || st.key) : (st.label_en || st.label_ar || st.key);
                             return `
-                                <div class="panel-surface rounded-xl p-3 border border-[#27272a]/30">
+                                <div class="rounded-xl p-3 ">
                                     <div class="flex items-center justify-between gap-1">
                                         <span class="inline-flex items-center gap-1.5 text-[10px] font-bold font-mono uppercase truncate" style="color: ${st.color};">
                                             <span class="w-2 h-2 rounded-full shrink-0" style="background: ${st.color};"></span>
@@ -1289,23 +1289,23 @@ const isRtl = currentLang === 'ar';
                     </span>
                     <span class="text-[11px] font-bold text-zinc-500 font-mono">${tel.count} <%= isRtl ? 'جلسة مسجلة' : 'sessions tracked' %></span>
                 </div>`;
-                html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3">';
-                html += `<div class="panel-surface rounded-xl p-3.5 border border-[#27272a]/30">
+                html += '<div class="report-telemetry-grid grid grid-cols-2 md:grid-cols-4">';
+                html += `<div class="rounded-xl p-3.5">
                     <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= isRtl ? 'متوسط وقت المعالجة (AHT)' : 'Avg Handling Time (AHT)' %></p>
                     <p class="text-xl font-black text-amber-400 mt-1 font-mono">${fmtHumanDur(tel.ahtSec)}</p>
                     <p class="text-[10px] text-zinc-500 mt-0.5"><%= isRtl ? 'تحدث + انتظار + تدوين' : 'Talk + Hold + Wrap-Up' %></p>
                 </div>`;
-                html += `<div class="panel-surface rounded-xl p-3.5 border border-[#27272a]/30">
+                html += `<div class="rounded-xl p-3.5">
                     <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= isRtl ? 'وقت الانتظار (Hold)' : 'Customer Hold Time' %></p>
                     <p class="text-xl font-black text-sky-400 mt-1 font-mono">${fmtHumanDur(tel.totalHoldSec)}</p>
                     <p class="text-[10px] text-zinc-500 mt-0.5">${tel.totalHoldCount} <%= isRtl ? 'مرات انتظار (معدل ' : 'holds (avg ' %>${tel.avgHoldSec}s)</p>
                 </div>`;
-                html += `<div class="panel-surface rounded-xl p-3.5 border border-[#27272a]/30">
+                html += `<div class="rounded-xl p-3.5">
                     <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= isRtl ? 'تدوين ما بعد المكالمة (ACW)' : 'After-Call Work (Wrap-Up)' %></p>
                     <p class="text-xl font-black text-purple-400 mt-1 font-mono">${fmtHumanDur(tel.totalWrapUpSec)}</p>
                     <p class="text-[10px] text-zinc-500 mt-0.5"><%= isRtl ? 'معدل التدوين: ' : 'Avg wrap-up: ' %>${tel.avgWrapUpSec}s</p>
                 </div>`;
-                html += `<div class="panel-surface rounded-xl p-3.5 border border-[#27272a]/30">
+                html += `<div class="rounded-xl p-3.5">
                     <p class="text-[9px] font-black uppercase text-zinc-500 tracking-wider"><%= isRtl ? 'جودة شبكة الصوت' : 'WebRTC Quality / MOS' %></p>
                     <p class="text-xl font-black text-emerald-400 mt-1 font-mono">${tel.avgRttMs ? tel.avgRttMs + ' ms' : 'Good'}</p>
                     <p class="text-[10px] text-zinc-500 mt-0.5"><%= isRtl ? 'التذبذب: ' : 'Jitter: ' %>${tel.avgJitterMs}ms • <%= isRtl ? 'الفقد: ' : 'Loss: ' %>${tel.avgPacketLossPct}%</p>
@@ -1314,30 +1314,30 @@ const isRtl = currentLang === 'ar';
             }
 
             // Charts Grid
-            html += '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6 shrink-0">';
+            html += '<div class="report-charts-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 mb-6 shrink-0">';
             if (hasAgentStatusTotals) {
-                html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
+                html += `<div class="rounded-xl p-5 ">
                     <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.agentStatusAllocation %></h4>
                     <div id="agentStatusChart" class="w-full h-72 min-h-[280px]"></div>
                 </div>`;
             }
-            html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-5 ">
                 <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.statusAllocation %></h4>
                 <div id="statusChart" class="w-full h-72 min-h-[280px]"></div>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-5 ">
                 <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.disposition %></h4>
                 <div id="dispositionChart" class="w-full h-72 min-h-[280px]"></div>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-5 ">
                 <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.daily %></h4>
                 <div id="dailyChart" class="w-full h-72 min-h-[280px]"></div>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-5 ">
                 <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.hourly %></h4>
                 <div id="hourlyChart" class="w-full h-72 min-h-[280px]"></div>
             </div>`;
-            html += `<div class="panel-surface rounded-xl p-5 border border-[#27272a]/30">
+            html += `<div class="rounded-xl p-5 ">
                 <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-4"><%= t.duration %></h4>
                 <div id="durationChart" class="w-full h-72 min-h-[280px]"></div>
             </div>`;
@@ -1345,7 +1345,7 @@ const isRtl = currentLang === 'ar';
 
             // Tag Cloud
             if (data.contacts.length) {
-                html += `<div class="panel-surface rounded-xl p-4 border border-[#27272a]/30 mb-6 shrink-0">
+                html += `<div class="rounded-xl p-4 mb-6 shrink-0">
                     <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider mb-3"><%= t.uniqueContacts %> (${data.uniqueContactCount})</h4>
                     <div class="flex flex-wrap gap-1.5">`;
                 data.contacts.forEach(c => {
@@ -1356,7 +1356,7 @@ const isRtl = currentLang === 'ar';
 
             // Recent Calls Table
             if (data.recentCalls && data.recentCalls.length) {
-                html += `<div class="panel-surface rounded-xl border border-[#27272a]/30 overflow-hidden flex-1 flex flex-col min-h-0">
+                html += `<div class="rounded-xl overflow-hidden flex-1 flex flex-col min-h-0">
                     <div class="px-4 py-3 border-b border-[#27272a] bg-black/25 shrink-0">
                         <h4 class="text-xs font-black uppercase text-zinc-400 tracking-wider"><%= t.recentCalls %></h4>
                     </div>
@@ -1398,7 +1398,7 @@ const isRtl = currentLang === 'ar';
             if (hasAgentStatusHistory) {
                 const rep = agentReport;
                 const distinctKeys = [...new Set(rep.history.map(h => h.status))];
-                html += `<div id="agentStatusLogsCard" class="panel-surface rounded-xl border border-[#27272a]/30 overflow-hidden flex flex-col shrink-0 mt-6">
+                html += `<div id="agentStatusLogsCard" class="rounded-xl overflow-hidden flex flex-col shrink-0 mt-6">
                     <div class="px-4 py-3 border-b border-[#27272a] bg-black/25 shrink-0 flex items-center justify-between flex-wrap gap-2">
                         <div class="flex items-center gap-2">
                             <svg class="w-4 h-4 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -1431,7 +1431,7 @@ const isRtl = currentLang === 'ar';
             }
 
             // Status Transition History Log Table (Telephony Device State)
-            html += `<div class="panel-surface rounded-xl border border-[#27272a]/30 overflow-hidden flex flex-col shrink-0 mt-6">
+            html += `<div class="rounded-xl overflow-hidden flex flex-col shrink-0 mt-6">
                 <div class="px-4 py-3 border-b border-[#27272a] bg-black/25 shrink-0 flex items-center justify-between flex-wrap gap-2">
                     <div class="flex items-center gap-2">
                         <svg class="w-4 h-4 text-[var(--accent-color)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
