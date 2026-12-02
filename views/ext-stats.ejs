@@ -847,7 +847,7 @@ const isRtl = currentLang === 'ar';
                 label = '<%= t.stateOffline %>';
             }
             if (plain) {
-                return `<span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap" style="color:${color}"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${color}"></span>${label}</span>`;
+                return `<span class="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap" style="color:${color}">${label}</span>`;
             }
             return `<span class="status-badge ${badgeClass} inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>${label}</span>`;
         }
@@ -922,7 +922,7 @@ const isRtl = currentLang === 'ar';
             const color = customColor || stdColors[statusKey] || '#8b5cf6';
             const label = customLabel || statusKey.toUpperCase();
             if (plain) {
-                return `<span class="inline-flex items-center gap-1.5 text-[10px] font-bold font-mono uppercase tracking-wider whitespace-nowrap" style="color:${color}"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${color}"></span>${escapeHtml(label)}</span>`;
+                return `<span class="text-[10px] font-bold font-mono uppercase tracking-wider whitespace-nowrap" style="color:${color}">${escapeHtml(label)}</span>`;
             }
             return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono tracking-wider uppercase whitespace-nowrap" style="background: ${color}20; color: ${color}; border: 1px solid ${color}40;"><span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: ${color};"></span>${escapeHtml(label)}</span>`;
         }
