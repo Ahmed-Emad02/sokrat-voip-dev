@@ -1,0 +1,116 @@
+<%
+const L = isRtl ? {
+    title: 'سياسات التحويلات', back: 'الإعدادات', lead: 'قفل الرد التلقائي وعدم الإزعاج وإنهاء الرنين، وإظهار رقم الشريحة في سجل المكالمات لكل تحويلة.',
+    search: 'بحث بالرقم أو الاسم…', filterAll: 'كل التحويلات', filterLocked: 'المقفلة فقط', filterChanged: 'غير المحفوظة',
+    ext: 'التحويلة', name: 'الاسم', auto: 'الرد التلقائي', dnd: 'عدم الإزعاج', cancel: 'إنهاء الرنين الصادر', dongle: 'رقم الشريحة في السجل',
+    bulkTitle: 'تطبيق على', bulkSelected: 'المحددة', bulkNoChange: '— بدون تغيير —', apply: 'تطبيق',
+    userChoice: 'اختيار الموظف', forceOn: 'مقفل: مفعل', forceOff: 'مقفل: معطل',
+    allowCancel: 'مسموح', blockCancel: 'مقفل: ممنوع', hide: 'مخفي', show: 'ظاهر',
+    unsaved: 'تغييرات غير محفوظة', saveAll: 'حفظ الكل', discard: 'تراجع', save: 'حفظ', saved: 'تم الحفظ', loading: 'جارٍ التحميل…',
+    empty: 'لا توجد تحويلات.', noMatch: 'لا توجد نتائج.', loadFail: 'تعذر تحميل السياسات.', saveFail: 'فشل الحفظ', count: 'تحويلة',
+    confirmBulkAll: 'سيتم تطبيق هذه القيم على كل التحويلات. متابعة؟', leave: 'لديك تغييرات غير محفوظة.'
+} : {
+    title: 'Extension Policies', back: 'Configuration', lead: 'Lock auto-answer, DND and outbound ring cancel, and choose whether each extension sees its dongle number in call history.',
+    search: 'Search number or name…', filterAll: 'All extensions', filterLocked: 'Locked only', filterChanged: 'Unsaved only',
+    ext: 'Extension', name: 'Name', auto: 'Auto answer', dnd: 'Do not disturb', cancel: 'Outbound ring cancel', dongle: 'Dongle number in history',
+    bulkTitle: 'Apply to', bulkSelected: 'selected', bulkNoChange: '— no change —', apply: 'Apply',
+    userChoice: 'User controlled', forceOn: 'Locked on', forceOff: 'Locked off',
+    allowCancel: 'Allowed', blockCancel: 'Locked: blocked', hide: 'Hidden', show: 'Shown',
+    unsaved: 'unsaved changes', saveAll: 'Save all', discard: 'Discard', save: 'Save', saved: 'Saved', loading: 'Loading…',
+    empty: 'No extensions found.', noMatch: 'No matching extensions.', loadFail: 'Could not load policies.', saveFail: 'Save failed', count: 'extensions',
+    confirmBulkAll: 'Apply these values to every extension?', leave: 'You have unsaved changes.'
+};
+%>
+<!DOCTYPE html>
+<html lang="<%= currentLang %>" dir="<%= isRtl ? 'rtl' : 'ltr' %>" class="h-full">
+<head>
+    <script>
+        (function() {
+            const theme = localStorage.getItem('theme') || 'dark';
+            if (theme === 'light') document.documentElement.classList.add('light-theme');
+        })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sokrat VOIP - <%= L.title %></title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/tailwind3.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/views/extension-policies.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+</head>
+<body class="h-full flex overflow-hidden">
+    <%- include('sidebar') %>
+
+    <main class="ep-main">
+        <div class="ep-wrap">
+            <header class="ep-head">
+                <a class="ep-back" href="/config?tab=extensions&lang=<%= currentLang %>">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="ep-flip"><path d="M15 18l-6-6 6-6"/></svg>
+                    <%= L.back %>
+                </a>
+                <h1><%= L.title %> <span id="epCount" class="ep-count"></span></h1>
+                <p><%= L.lead %></p>
+            </header>
+
+            <section class="ep-toolbar">
+                <input id="epSearch" type="search" class="ep-input ep-search" placeholder="<%= L.search %>" autocomplete="off">
+                <select id="epFilter" class="ep-input no-enhance">
+                    <option value="all"><%= L.filterAll %></option>
+                    <option value="locked"><%= L.filterLocked %></option>
+                    <option value="changed"><%= L.filterChanged %></option>
+                </select>
+            </section>
+
+            <section class="ep-bulk" aria-label="Bulk">
+                <span class="ep-bulk-label"><%= L.bulkTitle %> <strong id="epBulkTarget"></strong></span>
+                <label><span><%= L.auto %></span>
+                    <select id="bulkAuto" class="ep-input no-enhance"><option value=""><%= L.bulkNoChange %></option><option value="user_choice"><%= L.userChoice %></option><option value="force_on"><%= L.forceOn %></option><option value="force_off"><%= L.forceOff %></option></select>
+                </label>
+                <label><span><%= L.dnd %></span>
+                    <select id="bulkDnd" class="ep-input no-enhance"><option value=""><%= L.bulkNoChange %></option><option value="user_choice"><%= L.userChoice %></option><option value="force_on"><%= L.forceOn %></option><option value="force_off"><%= L.forceOff %></option></select>
+                </label>
+                <label><span><%= L.cancel %></span>
+                    <select id="bulkCancel" class="ep-input no-enhance"><option value=""><%= L.bulkNoChange %></option><option value="0"><%= L.allowCancel %></option><option value="1"><%= L.blockCancel %></option></select>
+                </label>
+                <label><span><%= L.dongle %></span>
+                    <select id="bulkDongle" class="ep-input no-enhance"><option value=""><%= L.bulkNoChange %></option><option value="0"><%= L.hide %></option><option value="1"><%= L.show %></option></select>
+                </label>
+                <button id="bulkApply" type="button" class="ep-btn ep-btn-ghost"><%= L.apply %></button>
+            </section>
+
+            <div class="ep-table-wrap">
+                <table class="ep-table">
+                    <thead>
+                        <tr>
+                            <th class="ep-col-check"><input id="epCheckAll" type="checkbox" aria-label="Select all"></th>
+                            <th><%= L.ext %></th>
+                            <th><%= L.name %></th>
+                            <th><%= L.auto %></th>
+                            <th><%= L.dnd %></th>
+                            <th><%= L.cancel %></th>
+                            <th><%= L.dongle %></th>
+                            <th class="ep-col-act"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="epBody">
+                        <tr><td colspan="8" class="ep-empty"><%= L.loading %></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="epSaveBar" class="ep-savebar" hidden>
+            <span><strong id="epDirtyCount">0</strong> <%= L.unsaved %></span>
+            <span id="epSaveStatus" class="ep-status"></span>
+            <button id="epDiscard" type="button" class="ep-btn ep-btn-ghost"><%= L.discard %></button>
+            <button id="epSaveAll" type="button" class="ep-btn ep-btn-primary"><%= L.saveAll %></button>
+        </div>
+        <div id="epToast" class="ep-toast" hidden></div>
+    </main>
+
+    <script>window.EP_I18N = <%- JSON.stringify(L).replace(/</g, '\\u003c') %>;</script>
+    <script src="/js/views/extension-policies.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
+</body>
+</html>

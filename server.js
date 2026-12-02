@@ -18154,6 +18154,20 @@ app.get('/config', requireAuth, (req, res) => {
     });
 });
 
+app.get('/config/extension-policies', requireAuth, (req, res) => {
+    const currentLang = res.locals.currentLang || 'en';
+    if (getTenantId(req) || !isSuperAdmin(req)) {
+        return res.status(403).render('403', { currentLang, isRtl: currentLang === 'ar' });
+    }
+    res.render('extension-policies', {
+        currentPage: '/config',
+        currentLang,
+        isRtl: currentLang === 'ar',
+        isSuperAdmin: true,
+        isRootUser: hasRootAccess(req)
+    });
+});
+
 app.get('/config/canvas', requireAuth, (req, res) => {
     const currentLang = res.locals.currentLang || 'en';
     if (getTenantId(req)) {
