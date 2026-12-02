@@ -3429,6 +3429,16 @@ async function syncDonglePhoneNumbers() {
     return changed;
 }
 
+/** SIM number of a modem right now, from the cached gsm_dongles table. */
+function smsSimNumberNow(dongleId) {
+    const map = dongleNumberCache.map || {};
+    if (!dongleNumberCache.map || (Date.now() - dongleNumberCache.at) >= DONGLE_NUMBER_CACHE_TTL) {
+        void readDongleNumbersCached();
+    }
+    const number = map[String(dongleId || '').trim().toLowerCase()];
+    return number ? String(number) : null;
+}
+
 async function readDongleNumbersCached() {
     const now = Date.now();
     if (dongleNumberCache.map && (now - dongleNumberCache.at) < DONGLE_NUMBER_CACHE_TTL) {
@@ -3447,6 +3457,10 @@ async function readDongleNumbersCached() {
         return dongleNumberCache.map || {};
     }
 }
+
+// Warm the modem->SIM number cache so the first SMS after a restart is
+// already tagged with its SIM number.
+setTimeout(() => { void readDongleNumbersCached(); }, 5000).unref?.();
 
 // Resolve the FreePBX voicemail dialplan target for an extension. FreePBX
 // creates `vmu<ext>` in `ext-local` only for extensions with a mailbox.
@@ -12868,6 +12882,10 @@ function startUssdLogMonitor() {
             const newSms = {
                 id: 'in-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
                 dongleId,
+                // Modem names (dongle0, dongle1...) move when USB devices
+                // re-enumerate; the SIM number at arrival time is what tells
+                // users which SIM actually received the message.
+                simNumber: smsSimNumberNow(dongleId),
                 sender: cleanSender,
                 recipient: '',
                 endpoint: cleanSender,
@@ -17446,6 +17464,7 @@ async function deliverSms({ dongleId, simNumber, to, message, allowedDongles = n
     const sentSms = {
         id: 'out-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         dongleId: targetDongle,
+        simNumber: smsSimNumberNow(targetDongle),
         sender: 'me',
         recipient: cleanTo,
         endpoint: cleanTo,
@@ -17498,6 +17517,9 @@ app.get('/api/extension/v1/sms', requireExtensionSignature(pool), async (req, re
                 name: String(row.dongle_name),
                 sim_number: row.phone_number || null
             }));
+        // sim_number: the SIM that received/sent the message, recorded at the
+        // time (older messages predate this and carry only the modem name).
+        messages = messages.map((msg) => ({ ...msg, sim_number: msg.simNumber || null }));
         return res.json({
             success: true,
             extension,
