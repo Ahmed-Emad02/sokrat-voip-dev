@@ -130,6 +130,11 @@
         top: -1px;
     }
 
+    .nav-item .sidebar-text {
+        position: relative;
+        top: 1px;
+    }
+
     /* Make the active border line under tabs thicker and prominent */
     .nav-item .absolute {
         height: 3px !important;
