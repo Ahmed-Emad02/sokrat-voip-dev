@@ -1953,6 +1953,8 @@ async function initAuthDb() {
     try {
         await loadWebhookConfigFromDb();
     } catch (_) {}
+    await syncDonglePhoneNumbers();
+    setInterval(() => { void syncDonglePhoneNumbers(); }, 5 * 60 * 1000).unref();
     try {
         await syncFederationAsteriskConfig(pool, decrypt);
     } catch (fedSyncErr) {
@@ -3359,6 +3361,36 @@ async function redirectChannelViaAmi(channel, context, exten, priority = 1, time
 // SIM phone numbers as the GSM Dongles page knows them (gsm_dongles.phone_number).
 let dongleNumberCache = { at: 0, map: null };
 const DONGLE_NUMBER_CACHE_TTL = 30000;
+
+/**
+ * Fill an empty gsm_dongles.phone_number with the SIM number Asterisk reports,
+ * so call history can show it without anyone typing it in. A number entered
+ * by hand is never overwritten. Runs at boot and every 5 min.
+ */
+async function syncDonglePhoneNumbers() {
+    let changed = 0;
+    try {
+        const output = await execFileAsync(ASTERISK_BIN, ['-rx', 'dongle show devices']);
+        const devices = parseDevicesOutput(String(output || ''));
+        for (const device of devices) {
+            const name = String(device.ID || '').trim().toLowerCase();
+            const number = String(device.Number || '').trim();
+            if (!name || !number || number === '-' || number === 'Unknown') continue;
+            const [result] = await asteriskPool.query(
+                'UPDATE `asterisk`.`gsm_dongles` SET phone_number = ? WHERE LOWER(dongle_name) = ? AND (phone_number IS NULL OR phone_number = \'\')',
+                [number, name]
+            );
+            if (result && result.affectedRows) changed += 1;
+        }
+        if (changed) {
+            dongleNumberCache = { at: 0, map: null };
+            console.log('[dongle-numbers] synced', changed, 'SIM number(s) from Asterisk');
+        }
+    } catch (err) {
+        console.error('[dongle-numbers] sync failed:', err.message);
+    }
+    return changed;
+}
 
 async function readDongleNumbersCached() {
     const now = Date.now();
