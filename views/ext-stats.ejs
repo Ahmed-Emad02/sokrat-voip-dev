@@ -1011,24 +1011,24 @@ const isRtl = currentLang === 'ar';
                     </div>
                     ${renderOverviewSummary(overviewData)}
 
-                    <div class="overflow-x-auto overflow-y-auto flex-1 border border-[#27272a]/50 rounded-xl bg-black/10">
+                    <div class="overflow-x-auto overflow-y-auto flex-1 rounded-2xl bg-transparent">
                         <table class="w-full text-start border-collapse">
                             <thead>
-                                <tr class="sticky top-0 z-10 bg-[var(--bg-card)] text-zinc-400 text-xs font-black uppercase border-b border-[#27272a]">
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('extension')"><%= t.extension %> ${sortIndicator('extension')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('name')"><%= t.employee %> ${sortIndicator('name')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('liveStatus')"><%= t.liveStatus %> ${sortIndicator('liveStatus')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('agentStatus')"><%= t.agentStatus %> ${sortIndicator('agentStatus')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('onlineSec')"><%= t.onlineDuration %> ${sortIndicator('onlineSec')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('idleSec')"><%= t.idleDuration %> ${sortIndicator('idleSec')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalCalls')"><%= t.totalCalls %> ${sortIndicator('totalCalls')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('inboundCalls')"><%= t.inboundLabel %> ${sortIndicator('inboundCalls')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('outboundCalls')"><%= t.outboundLabel %> ${sortIndicator('outboundCalls')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-end cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalTalkSec')"><%= t.totalDuration %> ${sortIndicator('totalTalkSec')}</th>
-                                    <th class="p-3.5 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('availabilityRate')"><%= t.availability %> ${sortIndicator('availabilityRate')}</th>
+                                <tr class="bg-black/40 text-zinc-400 text-xs font-bold uppercase border-b border-[#27272a]">
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('extension')"><%= t.extension %> ${sortIndicator('extension')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-start cursor-pointer hover:text-white transition select-none" onclick="sortOverview('name')"><%= t.employee %> ${sortIndicator('name')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('liveStatus')"><%= t.liveStatus %> ${sortIndicator('liveStatus')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('agentStatus')"><%= t.agentStatus %> ${sortIndicator('agentStatus')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('onlineSec')"><%= t.onlineDuration %> ${sortIndicator('onlineSec')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('idleSec')"><%= t.idleDuration %> ${sortIndicator('idleSec')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalCalls')"><%= t.totalCalls %> ${sortIndicator('totalCalls')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('inboundCalls')"><%= t.inboundLabel %> ${sortIndicator('inboundCalls')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('outboundCalls')"><%= t.outboundLabel %> ${sortIndicator('outboundCalls')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-end cursor-pointer hover:text-white transition select-none" onclick="sortOverview('totalTalkSec')"><%= t.totalDuration %> ${sortIndicator('totalTalkSec')}</th>
+                                    <th class="p-4 whitespace-nowrap tracking-wider text-center cursor-pointer hover:text-white transition select-none" onclick="sortOverview('availabilityRate')"><%= t.availability %> ${sortIndicator('availabilityRate')}</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-[#27272a]/20 text-sm font-mono">
+                            <tbody class="divide-y divide-zinc-800/30 text-sm font-mono">
             `;
 
             if (sorted.length === 0) {
