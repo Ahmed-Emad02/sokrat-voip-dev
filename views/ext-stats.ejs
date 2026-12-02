@@ -214,13 +214,13 @@ const isRtl = currentLang === 'ar';
             <!-- Header Actions -->
             <div class="flex items-center gap-2.5 flex-wrap">
 
-                <button id="exportPdfBtn" onclick="exportReportPdf()" class="hidden bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)] hover:border-[var(--border-accent)] text-[var(--text-primary)] px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center gap-2" title="<%= isRtl ? 'حفظ التقارير بتنسيق PDF' : 'Save PDF Report' %>">
+                <button id="exportPdfBtn" onclick="exportReportPdf()" class="invisible bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)] hover:border-[var(--border-accent)] text-[var(--text-primary)] px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition cursor-pointer flex items-center gap-2" title="<%= isRtl ? 'حفظ التقارير بتنسيق PDF' : 'Save PDF Report' %>">
                     <svg class="w-4 h-4 text-[var(--accent-color)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
                     <span><%= t.exportPdf %></span>
                 </button>
 
                 <!-- Back to Overview Button in Title Bar -->
-                <button id="overviewHeaderBtn" onclick="selectOverview()" class="hidden bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)] hover:border-[var(--border-accent)] text-[var(--accent-color)] hover:text-[var(--accent-hover)] px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer flex items-center gap-2">
+                <button id="overviewHeaderBtn" onclick="selectOverview()" class="invisible bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-primary)] hover:border-[var(--border-accent)] text-[var(--accent-color)] hover:text-[var(--accent-hover)] px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7"/></svg>
                     <span><%= t.overview %></span>
                 </button>
@@ -525,8 +525,8 @@ const isRtl = currentLang === 'ar';
             currentExtension = null;
             document.querySelectorAll('.ext-card').forEach(c => c.classList.remove('active'));
             document.getElementById('btnOverview').classList.add('active');
-            document.getElementById('overviewHeaderBtn').classList.add('hidden');
-            document.getElementById('exportPdfBtn')?.classList.add('hidden');
+            document.getElementById('overviewHeaderBtn').classList.add('invisible');
+            document.getElementById('exportPdfBtn')?.classList.add('invisible');
             const extListCol = document.getElementById('extListCol');
             if (extListCol) extListCol.classList.remove('hidden');
             loadOverview();
@@ -538,8 +538,8 @@ const isRtl = currentLang === 'ar';
             document.getElementById('btnOverview').classList.remove('active');
             const card = document.querySelector(`.ext-card[data-ext="${ext}"]`);
             if (card) card.classList.add('active');
-            document.getElementById('overviewHeaderBtn').classList.remove('hidden');
-            document.getElementById('exportPdfBtn')?.classList.remove('hidden');
+            document.getElementById('overviewHeaderBtn').classList.remove('invisible');
+            document.getElementById('exportPdfBtn')?.classList.remove('invisible');
             if (card) card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
             loadStats(ext);
         }
