@@ -1543,7 +1543,7 @@
         /* Collapsed state rules */
         html.sidebar-collapsed #appSidebar,
         #appSidebar.sidebar-collapsed {
-            width: 76px !important;
+            width: 56px !important;
             padding-left: 0.5rem !important;
             padding-right: 0.5rem !important;
         }
