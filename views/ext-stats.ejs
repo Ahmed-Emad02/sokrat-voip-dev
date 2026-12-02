@@ -353,7 +353,7 @@ const isRtl = currentLang === 'ar';
             </div>
         </form>
         <!-- Extension selector: compact horizontal strip below the filters -->
-        <div id="extListCol" class="mb-3 shrink-0 flex">
+        <div id="extListCol" class="mb-3 shrink-0 flex relative">
             <div id="extList" class="ext-strip flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pb-2">
                 <button type="button" id="btnOverview" class="ext-card ext-chip active shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-primary)] bg-[var(--bg-primary)] text-xs font-black tracking-wide text-[var(--accent-color)] whitespace-nowrap" onclick="selectOverview()">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7"/></svg>
@@ -370,6 +370,12 @@ const isRtl = currentLang === 'ar';
                     </button>
                 <% }) %>
             </div>
+            <button type="button" id="extScrollLeft" class="ext-scroll-btn" data-dir="left" aria-label="Scroll extensions left" title="Scroll left">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <button type="button" id="extScrollRight" class="ext-scroll-btn" data-dir="right" aria-label="Scroll extensions right" title="Scroll right">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+            </button>
         </div>
 
         <div class="flex flex-col flex-1 min-h-0">
@@ -568,6 +574,19 @@ const isRtl = currentLang === 'ar';
             strip.addEventListener('pointerup', endDrag);
             strip.addEventListener('pointercancel', endDrag);
             strip.addEventListener('pointerleave', endDrag);
+
+            const col = strip.closest('#extListCol');
+            const updateHints = () => {
+                if (!col) return;
+                const max = strip.scrollWidth - strip.clientWidth;
+                col.classList.toggle('can-scroll-left', strip.scrollLeft > 2);
+                col.classList.toggle('can-scroll-right', strip.scrollLeft < max - 2);
+            };
+            strip.addEventListener('scroll', updateHints, { passive: true });
+            window.addEventListener('resize', updateHints);
+            document.getElementById('extScrollLeft')?.addEventListener('click', () => strip.scrollBy({ left: -strip.clientWidth * 0.8, behavior: 'smooth' }));
+            document.getElementById('extScrollRight')?.addEventListener('click', () => strip.scrollBy({ left: strip.clientWidth * 0.8, behavior: 'smooth' }));
+            updateHints();
         }
 
         function getFilterQueryParams() {
