@@ -187,6 +187,9 @@ const APP_VERSION = require('./package.json').version;
 let federationHub = null;
 const { syncFeatureCodeHandOff } = require('./lib/feature-code-hand-off');
 const { STATUS_PALETTE, STATUS_ORDER, getStatusStyle, statusTextClass, statusChipClass } = require('./lib/status-palette');
+const { ensureUserActionAudit, createUserActionAudit, listUserActionAudit } = require('./lib/user-action-audit');
+const { canViewUserActionAudit, createUserActionAuditPage } = require('./lib/user-action-audit-page');
+const { capturePbxAuditSnapshot } = require('./lib/pbx-audit-snapshots');
 const { deliver: deliverWebhook, resolveSavedSecret } = require('./lib/webhook-delivery');
 const {
     DEFAULT_CALL_CODES,
@@ -1115,6 +1118,7 @@ async function initAuthDb() {
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
+    await ensureUserActionAudit(conn).catch(logUserActionAuditError);
     // Ensure critical table structures are intact before DDL operations
     await ensureTableIntegrity(conn);
 
@@ -2955,6 +2959,18 @@ app.use((req, res, next) => {
     requireAuth(req, res, next);
 });
 
+function logUserActionAuditError(err) {
+    const code = typeof err?.code === 'string' && /^[A-Z_0-9]{1,64}$/.test(err.code) ? err.code : 'UNKNOWN';
+    console.error('User action audit error:', code);
+}
+
+app.use(createUserActionAudit({
+    getPool: () => asteriskPool,
+    captureSnapshot: req => capturePbxAuditSnapshot(asteriskPool, req),
+    isAuditedGet: req => req.path === '/logout' || /^\/api\/admin\/api-keys\/[^/]+\/reveal\/?$/i.test(req.path),
+    onError: logUserActionAuditError
+}));
+
 // --- TAB PERMISSION MIDDLEWARE ---
 app.use(async (req, res, next) => {
     const tenantId = getTenantId(req);
@@ -2966,6 +2982,7 @@ app.use(async (req, res, next) => {
     }
     res.locals.isSuperAdmin = isSuperAdmin(req);
     res.locals.isRootUser = hasRootAccess(req);
+    res.locals.canViewAuditLog = canViewUserActionAudit(req);
     res.locals.tenantId = req.session && req.session.tenantId ? Number(req.session.tenantId) : null;
     res.locals.tenantName = (req.session && req.session.tenantName) || null;
     const scopedExts = getUserScopedExtensions(req);
@@ -30583,6 +30600,12 @@ app.delete('/api/admin/api-keys/:id', requireAuth, async (req, res) => {
         res.status(500).json({ success: false, error: err.message });
     }
 });
+
+// Local root only; the page handler excludes API keys and federation peers.
+app.get('/admin/audit-log', requireAuth, createUserActionAuditPage({
+    list: filters => listUserActionAudit(asteriskPool, filters),
+    onError: logUserActionAuditError
+}));
 
 // ==========================================
 // ROOT-ONLY GIT REPOSITORY HISTORY INSPECTOR

@@ -98,7 +98,10 @@ curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/u
 | 🤖 **AI Speech-to-Text** | Background transcription daemon transcribing recorded calls and indexing transcripts for instant full-text search across the CDR database. |
 | 🎯 **Outbound Campaign Dialer** | Create progressive/predictive calling campaigns, import contact lists from Excel/CSV, track lead attempts, agent allocations, and export call disposition reports. |
 | 🧭 **Visual PBX Canvas** | Drag-and-drop graph editor for inbound/outbound routes, IVRs, ring groups, queues, announcements, time conditions, time groups, music-on-hold categories, extensions, and trunks. Changes are drafted visually and applied through the existing PBX APIs. |
+| **Audit Log** | The local Sokrat VOIP `root` account can review who submitted a change, when, its target and outcome, and safe configuration details. Passwords, tokens and private request bodies are not shown. |
 | 🌗 **Dark / Light & Arabic RTL** | Full bilingual support with automated RTL layout for Arabic (`Cairo` typography) and dark/light OLED theme switching saved in local storage. |
+
+Audit history starts when the feature is enabled. It tracks authenticated Sokrat VOIP requests, not direct edits in Issabel, Asterisk, SQL, or a shell. Where a configuration diff is shown, it reflects values read around the request; submitted values alone do not prove the PBX applied them.
 
 ---
 
