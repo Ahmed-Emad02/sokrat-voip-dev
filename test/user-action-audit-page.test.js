@@ -47,7 +47,11 @@ test('local root gets the filtered page and a cursor without caching', async () 
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers['Cache-Control'], 'no-store');
     assert.equal(res.view, 'audit-log');
-    assert.deepEqual(res.data, { entries, nextCursor: '2', filters: { before: '3', actor: 'alice' }, error: false });
+    const { entries: rendered, ...rest } = res.data;
+    assert.deepEqual(rest, { nextCursor: '2', filters: { before: '3', actor: 'alice' }, error: false });
+    assert.equal(rendered.length, 1);
+    assert.equal(rendered[0].id, '2');
+    assert.equal(typeof rendered[0].summary.verb, 'string', 'each entry carries a plain-language summary');
 });
 
 test('audit storage failures render a generic unavailable state', async () => {

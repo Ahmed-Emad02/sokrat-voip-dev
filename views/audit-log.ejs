@@ -284,6 +284,13 @@
                 gap: 0.2rem;
             }
         }
+        .audit-sentence { margin: 0.45rem 0 0; font-size: 0.92rem; color: var(--text-secondary); line-height: 1.45; }
+        .audit-sentence strong { color: var(--text-primary); font-weight: 800; }
+        .audit-changes { list-style: none; margin: 0.4rem 0 0.6rem; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; }
+        .audit-change-label { color: var(--text-muted); font-weight: 700; }
+        .audit-change-old { color: var(--text-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+        .audit-change-new { color: var(--text-primary); font-weight: 700; }
+        .audit-change-more { color: var(--text-muted); font-size: 0.75rem; }
     </style>
 </head>
 <body class="flex flex-col md:flex-row min-h-screen m-0 p-0 bg-[var(--bg-primary)]">
@@ -297,7 +304,7 @@
         const auditWords = {
             en: {
                 title: 'Audit Log',
-                subtitle: 'Recent recorded mutations across the Sokrat VOIP panel, with the authenticated actor, route, outcome, timing and submitted fields.',
+                subtitle: 'Every change made in Sokrat VOIP: who did it, when, to what, and what changed.',
                 rootOnly: 'ROOT ONLY',
                 filters: 'Filters',
                 actor: 'Actor',
@@ -337,6 +344,14 @@
                 observedAfter: 'Observed after',
                 observedNote: 'Observed before/after values are non-atomic point-in-time observations from the request path. They may not represent a complete or consistent database state.',
                 details: 'Details',
+                technical: 'Technical details',
+                method: 'Method',
+                route: 'Route',
+                httpStatus: 'HTTP status',
+                changedTo: 'changed',
+                removedNote: 'The item no longer exists after this change.',
+                submittedTitle: 'Submitted',
+                moreFields: 'more',
                 noFields: 'No submitted fields recorded.',
                 noTarget: 'No target recorded.',
                 unknown: 'Unknown',
@@ -384,6 +399,14 @@
                 observedAfter: 'القيمة المرصودة بعد',
                 observedNote: 'القيم المرصودة قبل/بعد هي ملاحظات لحظية غير ذرّية من مسار الطلب، وقد لا تمثل حالة قاعدة بيانات كاملة أو متسقة.',
                 details: 'التفاصيل',
+                technical: 'التفاصيل التقنية',
+                method: 'الطريقة',
+                route: 'المسار',
+                httpStatus: 'حالة HTTP',
+                changedTo: 'تغيّر',
+                removedNote: 'لم يعد العنصر موجوداً بعد هذا التغيير.',
+                submittedTitle: 'المرسل',
+                moreFields: 'أخرى',
                 noFields: 'لا توجد حقول مرسلة مسجلة.',
                 noTarget: 'لا يوجد هدف مسجل.',
                 unknown: 'غير معروف',
@@ -476,6 +499,15 @@
             const pad = function(n) { return String(n).padStart(2, '0'); };
             return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
                 ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+        }
+
+        // Value for the date-time picker ("YYYY-MM-DDTHH:mm", server-local),
+        // accepting the older typed forms "YYYY-MM-DD HH:mm[:ss]" and "YYYY-MM-DD".
+        function auditPickerValue(value, endOfDay) {
+            const raw = String(value || '').trim();
+            const m = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/);
+            if (!m) return '';
+            return m[1] + 'T' + (m[2] || (endOfDay ? '23:59' : '00:00'));
         }
 
         function auditIsoDate(value) {
@@ -585,11 +617,11 @@
                         </div>
                         <div>
                             <label class="audit-label" for="auditFrom"><%= auditT.from %></label>
-                            <input class="audit-input" id="auditFrom" name="from" type="text" value="<%= auditParam(auditFilters.from) %>" placeholder="<%= auditT.timePlaceholder %>" autocomplete="off">
+                            <input class="audit-input" id="auditFrom" name="from" type="datetime-local" value="<%= auditPickerValue(auditFilters.from, false) %>" aria-label="<%= auditT.from %>" autocomplete="off">
                         </div>
                         <div>
                             <label class="audit-label" for="auditTo"><%= auditT.to %></label>
-                            <input class="audit-input" id="auditTo" name="to" type="text" value="<%= auditParam(auditFilters.to) %>" placeholder="<%= auditT.timePlaceholder %>" autocomplete="off">
+                            <input class="audit-input" id="auditTo" name="to" type="datetime-local" value="<%= auditPickerValue(auditFilters.to, true) %>" aria-label="<%= auditT.to %>" autocomplete="off">
                         </div>
                         <div>
                             <label class="audit-label" for="auditLimit"><%= auditT.limit %></label>
@@ -652,26 +684,59 @@
                         const targetKeys = targetObject ? Object.keys(targetObject) : [];
                         const outcomeClass = auditOutcomeClass(entry);
                     %>
+                    <%
+                        const sum = entry && entry.summary ? entry.summary : null;
+                        const shownSubmitted = sum ? sum.submitted.slice(0, 4) : [];
+                        const hiddenSubmitted = sum ? Math.max(0, sum.submitted.length - shownSubmitted.length) : 0;
+                    %>
                     <article class="audit-entry">
                         <div class="audit-entry-head">
                             <time class="audit-time" datetime="<%= auditIsoDate(entry && entry.createdAt) %>"><%= auditDate(entry && entry.createdAt) %></time>
-                            <span class="audit-method"><%= methodValue %></span>
-                            <span class="audit-status <%= outcomeClass %>">HTTP <%= statusValue %></span>
-                            <span class="audit-outcome <%= outcomeClass %> px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-wider"><%= outcomeValue %></span>
-                            <% if (entry && entry.category) { %><span class="audit-chip"><%= auditT.category %>: <%= categoryValue %></span><% } %>
-                            <span class="audit-chip"><%= auditT.duration %>: <%= auditDuration(entry && entry.durationMs) %></span>
+                            <span class="audit-outcome <%= outcomeClass %> px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-wider"><%= sum ? sum.outcome.label : outcomeValue %></span>
                         </div>
-                        <div class="audit-route"><%= routeValue %></div>
-                        <div class="audit-meta">
-                            <span><%= auditT.actor %>: <strong><%= actorName %></strong> <span class="audit-mono">(<%= actorTypeValue %> #<%= actorIdValue %>)</span></span>
-                            <span><%= auditT.target %>: <strong class="audit-mono"><%= auditSummary(targetValue) %></strong></span>
-                            <span class="audit-mono"><%= auditT.entryId %>: <%= entry && entry.id !== undefined && entry.id !== null ? entry.id : '—' %></span>
-                        </div>
+                        <p class="audit-sentence">
+                            <strong><%= sum ? sum.actor : actorName %></strong>
+                            <%= sum ? sum.verb : methodValue %>
+                            <% if (sum && sum.subject) { %><strong><%= sum.subject %></strong><% } else if (!sum) { %><span class="audit-mono"><%= routeValue %></span><% } %>
+                        </p>
+                        <% if (sum && sum.diff.length) { %>
+                        <ul class="audit-changes">
+                            <% sum.diff.forEach(function(change) { %>
+                            <li><span class="audit-change-label"><%= change.label %>:</span> <span class="audit-change-old"><%= change.before %></span> <span aria-hidden="true"><%= auditIsRtl ? '←' : '→' %></span><span class="sr-only"><%= auditT.changedTo %></span> <span class="audit-change-new"><%= change.after %></span></li>
+                            <% }); %>
+                        </ul>
+                        <% if (sum.removed) { %><p class="audit-note mt-1"><%= auditT.removedNote %></p><% } %>
+                        <% } else if (shownSubmitted.length) { %>
+                        <ul class="audit-changes">
+                            <% shownSubmitted.forEach(function(field) { %>
+                            <li><span class="audit-change-label"><%= field.label %>:</span> <span class="audit-change-new"><%= field.value %></span></li>
+                            <% }); %>
+                            <% if (hiddenSubmitted) { %><li class="audit-change-more">+<%= hiddenSubmitted %> <%= auditT.moreFields %></li><% } %>
+                        </ul>
+                        <% } %>
 
                         <details class="audit-disclosure">
-                            <summary><%= auditT.details %> · <%= auditT.submittedFields %></summary>
+                            <summary><%= auditT.technical %></summary>
                             <div class="audit-disclosure-body">
                                 <dl class="audit-field-list">
+                                    <div class="audit-field">
+                                        <dt><%= auditT.method %> · <%= auditT.route %></dt>
+                                        <dd><span class="text-xs text-[var(--text-secondary)] audit-mono"><%= methodValue %> <%= routeValue %></span></dd>
+                                    </div>
+                                    <div class="audit-field">
+                                        <dt><%= auditT.httpStatus %></dt>
+                                        <dd><span class="text-xs text-[var(--text-secondary)] audit-mono">HTTP <%= statusValue %> · <%= outcomeValue %></span></dd>
+                                    </div>
+                                    <div class="audit-field">
+                                        <dt><%= auditT.duration %></dt>
+                                        <dd><span class="text-xs text-[var(--text-secondary)] audit-mono"><%= auditDuration(entry && entry.durationMs) %></span></dd>
+                                    </div>
+                                    <% if (entry && entry.category) { %>
+                                    <div class="audit-field">
+                                        <dt><%= auditT.category %></dt>
+                                        <dd><span class="text-xs text-[var(--text-secondary)] audit-mono"><%= categoryValue %></span></dd>
+                                    </div>
+                                    <% } %>
                                     <div class="audit-field">
                                         <dt><%= auditT.createdAt %></dt>
                                         <dd><span class="text-xs text-[var(--text-secondary)]"><%= auditDate(entry && entry.createdAt) %></span></dd>
@@ -732,7 +797,8 @@
                                     </dl>
                                 </div>
                                 <% } %>
-                                <p class="audit-note mt-3"><%= auditT.submittedNote %></p>
+                                <p class="audit-change-label mt-3 text-xs"><%= auditT.submittedFields %></p>
+                                <p class="audit-note"><%= auditT.submittedNote %></p>
                                 <% if (submittedKeys.length > 0) { %>
                                 <dl class="audit-field-list">
                                     <% submittedKeys.forEach(function(key) { %>
@@ -775,5 +841,33 @@
             </section>
         </div>
     </main>
+    <script>
+        // Same date-time picker as Call History and the other filters.
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof flatpickr !== 'function') return;
+            flatpickr('#auditFrom, #auditTo', {
+                enableTime: true,
+                dateFormat: "Y-m-d\\TH:i",
+                altInput: true,
+                altFormat: "m/d/Y h:i K",
+                time_24hr: false,
+                allowInput: true,
+                scrollInputIntoView: false,
+                appendTo: document.body,
+                monthSelectorType: "dropdown",
+                onReady: function (selectedDates, dateStr, instance) {
+                    if (!instance.altInput) return;
+                    // The visible box takes the label's id; the hidden input
+                    // keeps name="from"/"to" for the form.
+                    const id = instance.input.id;
+                    instance.input.id = id + '_raw';
+                    instance.altInput.id = id;
+                    instance.altInput.removeAttribute('name');
+                    instance.altInput.setAttribute('autocomplete', 'off');
+                    instance.altInput.setAttribute('aria-label', instance.input.getAttribute('aria-label') || id);
+                }
+            });
+        });
+    </script>
 </body>
 </html>

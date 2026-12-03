@@ -166,8 +166,10 @@ test('Call History view renders source(name) and destination(name) without stand
     // 1. Name column is NOT present in thead
     assert.ok(!html.includes('data-col="name"'), 'Standalone data-col="name" must not exist in table');
 
-    // 2. Source renders 101 (Ahmed)
-    assert.ok(html.includes('101 (Ahmed)'), 'Source column must merge name into source(name)');
+    // 2. Source renders 101 (Ahmed). Numbers sit in a <bdi dir="ltr"> so Arabic
+    //    pages keep them intact; compare the visible text.
+    const visible = html.replace(/<[^>]+>/g, '');
+    assert.ok(visible.includes('101 (Ahmed)'), 'Source column must merge name into source(name)');
 
     // 3. Destination renders Ring Group + answered extension + display name
     assert.ok(html.includes('600 (102 - WebRTC 102)'), 'Destination must render ring group, extension id and display name');
