@@ -728,6 +728,21 @@ ALTER TABLE \`extension_policies\` ADD COLUMN IF NOT EXISTS \`disable_outbound_r
 ALTER TABLE \`extension_policies\` ADD COLUMN IF NOT EXISTS \`show_dongle_number\` TINYINT(1) NOT NULL DEFAULT 0 AFTER \`disable_outbound_ringing_cancel\`;
 ALTER TABLE \`extension_policies\` ADD COLUMN IF NOT EXISTS \`show_recordings\` TINYINT(1) NOT NULL DEFAULT 0 AFTER \`show_dongle_number\`;
 
+CREATE TABLE IF NOT EXISTS \`sokrat_help_requests\` (
+  \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  \`extension\` VARCHAR(20) NOT NULL,
+  \`admins\` VARCHAR(512) DEFAULT NULL,
+  \`message\` VARCHAR(300) NOT NULL,
+  \`call_peer\` VARCHAR(40) DEFAULT NULL,
+  \`call_since\` BIGINT DEFAULT NULL,
+  \`status\` ENUM('open','handled','dismissed','cancelled','expired') NOT NULL DEFAULT 'open',
+  \`handled_by\` VARCHAR(20) DEFAULT NULL,
+  \`handled_action\` VARCHAR(16) DEFAULT NULL,
+  \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  \`closed_at\` TIMESTAMP NULL DEFAULT NULL,
+  KEY \`idx_help_extension_status\` (\`extension\`, \`status\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS \`sokrat_queue_agents\` (
   \`queue\` VARCHAR(45) NOT NULL,
   \`extension\` VARCHAR(45) NOT NULL,

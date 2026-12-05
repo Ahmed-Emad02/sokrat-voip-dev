@@ -91,6 +91,7 @@ const { CustomerService } = require('./lib/customers');
 const { isRootSession, isAiCampaignRow, canAccessAiCampaign } = require('./lib/ai/access');
 const agentStatusService = require('./lib/agent-status');
 const { attachChatSocket } = require('./lib/chat/socket');
+const helpRequestsLib = require('./lib/help-requests');
 const chatStore = require('./lib/chat/store');
 const registerCrmLiveSocket = require('./socket/crm-live');
 const { getPhoneVariants, cleanPhoneString } = require('./lib/phone-normalization');
@@ -3660,6 +3661,182 @@ app.get('/api/extension/v1/app-features', requireExtensionSignature(pool), async
     } catch (err) {
         console.error('[app-features] extension read:', err.message);
         return res.status(503).json({ success: false, code: 'app_features_unavailable' });
+    }
+});
+
+// --- Request help (agent -> Group Admins) ----------------------------------
+// An agent asks the Group Admins of their employee group for help; admins get
+// the request in the desktop app and Live Panel with listen/whisper/barge/
+// hijack/call/chat/dismiss. Logic lives in lib/help-requests.js.
+const helpRequests = helpRequestsLib.createHelpService({
+    pool,
+    getActiveCall: (extension) => {
+        const call = activeCalls[String(extension || '').trim()];
+        if (!call) return null;
+        const peer = call.partner && call.partner !== 'Connecting...' ? String(call.partner) : null;
+        const since = Number(call.start);
+        if (!peer && !(Number.isFinite(since) && since > 0)) return null;
+        return { peer: peer ? peer.slice(0, 40) : null, since: Number.isFinite(since) && since > 0 ? since : null };
+    },
+    supervise: async ({ supervisorExt, targetExt, mode }) => {
+        const { executeCallSpy, executeCallHijack } = require('./lib/call-control');
+        if (mode === 'hijack') {
+            await executeCallHijack(pool, amiClient, ASTERISK_BIN, {
+                supervisorExt,
+                targetExt,
+                activeCallsObj: activeCalls
+            });
+        } else {
+            await executeCallSpy(pool, amiClient, ASTERISK_BIN, { supervisorExt, targetExt, mode });
+        }
+    },
+    onCreated: (request) => {
+        chatSocket.emitToExtensions(request.admins, 'help:request', { request });
+        for (const ext of request.admins) io.to(dialerAgentRoom(ext)).emit('helpRequest', { request });
+        io.to(DIALER_MONITOR_ROOM).emit('helpRequest', { request });
+    },
+    onUpdated: (request) => {
+        const recipients = Array.from(new Set([...(request.admins || []), request.extension].filter(Boolean)));
+        chatSocket.emitToExtensions(recipients, 'help:update', { request });
+        for (const ext of request.admins || []) io.to(dialerAgentRoom(ext)).emit('helpRequestUpdate', { request });
+        io.to(DIALER_MONITOR_ROOM).emit('helpRequestUpdate', { request });
+    },
+    onJoined: ({ admin, admin_name, mode, agent }) => {
+        chatSocket.emitToExtensions([agent], 'help:joined', { admin, admin_name, mode });
+    }
+});
+void helpRequestsLib.ensureSchema(pool).catch((error) => console.error('[help-requests] schema:', error.message));
+// Open requests expire after 30 minutes; the sweep tells both sides.
+setInterval(() => {
+    helpRequests.sweep().catch((error) => console.error('[help-requests] sweep:', error.message));
+}, 60 * 1000).unref();
+
+app.get('/api/extension/v1/help/config', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const config = await helpRequests.config(req.sokratExtension);
+        return res.json({ success: true, ...config });
+    } catch (error) {
+        console.error('[help-requests] config:', error.message);
+        return res.status(503).json({ success: false, code: 'help_unavailable' });
+    }
+});
+
+app.post('/api/extension/v1/help', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await helpRequests.create(req.sokratExtension, req.body && req.body.message);
+        if (!result.ok) {
+            const body = { success: false, code: result.code, error: result.error };
+            if (result.request) body.request = result.request;
+            return res.status(result.status).json(body);
+        }
+        return res.status(201).json({ success: true, request: result.request });
+    } catch (error) {
+        console.error('[help-requests] create:', error.message);
+        return res.status(500).json({ success: false, code: 'help_failed', error: 'Could not send the help request.' });
+    }
+});
+
+app.post('/api/extension/v1/help/:id/cancel', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await helpRequests.cancel(req.sokratExtension, req.params.id);
+        if (!result.ok) {
+            return res.status(result.status).json({ success: false, code: result.code, error: result.error });
+        }
+        return res.json({ success: true, request: result.request, already_handled: result.already_handled });
+    } catch (error) {
+        console.error('[help-requests] cancel:', error.message);
+        return res.status(500).json({ success: false, code: 'help_failed', error: 'Could not cancel the help request.' });
+    }
+});
+
+app.get('/api/extension/v1/help/inbox', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const requests = await helpRequests.inbox(req.sokratExtension);
+        return res.json({ success: true, requests });
+    } catch (error) {
+        console.error('[help-requests] inbox:', error.message);
+        return res.status(503).json({ success: false, code: 'help_unavailable' });
+    }
+});
+
+app.post('/api/extension/v1/help/:id/act', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await helpRequests.act(req.sokratExtension, req.params.id, req.body && req.body.action);
+        if (!result.ok) {
+            return res.status(result.status).json({ success: false, code: result.code, error: result.error });
+        }
+        return res.json({ success: true, request: result.request, already_handled: result.already_handled });
+    } catch (error) {
+        console.error('[help-requests] act:', error.message);
+        return res.status(400).json({ success: false, code: 'help_action_failed', error: error.message });
+    }
+});
+
+// Group Admins may supervise their own agents at any time, request or not.
+app.post('/api/extension/v1/supervise', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const result = await helpRequests.superviseExtension(
+            req.sokratExtension,
+            req.body && req.body.target,
+            req.body && req.body.mode
+        );
+        if (!result.ok) {
+            return res.status(result.status).json({ success: false, code: result.code, error: result.error });
+        }
+        return res.json({ success: true, mode: result.mode, target: result.target });
+    } catch (error) {
+        console.error('[help-requests] supervise:', error.message);
+        return res.status(400).json({ success: false, code: 'supervise_failed', error: error.message });
+    }
+});
+
+// Live Panel (local dashboard session only).
+function requireLocalDashboardSession(req, res, next) {
+    if (!req.session || !req.session.userId || getTenantId(req) || req.isApiKeyAuthenticated ||
+        req.embedSession || req.isFederationAuthenticated) {
+        return res.status(403).json({ success: false, error: 'A local dashboard session is required.', code: 'local_session_required' });
+    }
+    return next();
+}
+
+app.get('/api/help-requests', requireAuth, requireLocalDashboardSession, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        // Super admins see every open request; everyone else only those whose
+        // admins include one of their linked extensions (none linked = none).
+        const scope = isSuperAdmin(req) ? null : (getUserScopedExtensions(req) || []);
+        const requests = await helpRequests.dashboardList(scope);
+        return res.json({ success: true, requests });
+    } catch (error) {
+        console.error('[help-requests] dashboard list:', error.message);
+        return res.status(500).json({ success: false, error: 'Help requests unavailable.' });
+    }
+});
+
+app.post('/api/help-requests/:id/close', requireAuth, requireLocalDashboardSession, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        // Only a super admin acts without a linked admin extension.
+        const label = isSuperAdmin(req)
+            ? `dashboard:${req.session.username || req.session.userId}`.slice(0, 20)
+            : null;
+        const result = await helpRequests.dashboardClose(req.params.id, req.body && req.body.action, {
+            extensions: getUserScopedExtensions(req),
+            label
+        });
+        if (!result.ok) {
+            return res.status(result.status).json({ success: false, code: result.code, error: result.error });
+        }
+        return res.json({ success: true, request: result.request, already_handled: result.already_handled });
+    } catch (error) {
+        console.error('[help-requests] dashboard close:', error.message);
+        return res.status(500).json({ success: false, error: 'Could not update the help request.' });
     }
 });
 
