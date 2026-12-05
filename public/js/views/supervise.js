@@ -309,6 +309,7 @@
     function finish(state, message, isError) {
         if (finished) return;
         finished = true;
+        activationQueue = null;
         showRetry(false);
         teardownCall();
         releaseLease();
@@ -481,15 +482,48 @@
         });
     }
 
+    var activationQueue = null;
+
     function activateLease(leaseData) {
         if (!leaseData || !leaseData.lease_id || !leaseData.password) return;
         // A replay of the same instruction must not restart the live call.
-        if (lease?.call_token === leaseData.call_token) {
-            return;
-        }
-        if (hijackDialog.open) hijackDialog.close();
-        showRetry(false);
-        startRegistration(leaseData);
+        if (lease?.call_token === leaseData.call_token) return;
+        // Settle the microphone first: a rejected permission then costs no
+        // REGISTER, and the browser prompt happens before anything is set up.
+        if (micPending) { activationQueue = leaseData; return; }
+        micPending = true;
+        var settleMic = window.sokratMic && window.sokratMic.ensure
+            ? window.sokratMic.ensure(true)
+            : Promise.resolve('granted');
+        settleMic.then(function (result) {
+            micPending = false;
+            // A newer lease arrived while the browser was asking: it wins.
+            var next = activationQueue || leaseData;
+            activationQueue = null;
+            if (result === 'denied') {
+                lease = next;
+                activeMode = next.mode || '';
+                activeTarget = next.target || '';
+                renderTarget();
+                handleMicFailure({ name: 'NotAllowedError' });
+                return;
+            }
+            if (result && /Error$/.test(String(result))) {
+                lease = next;
+                activeMode = next.mode || '';
+                activeTarget = next.target || '';
+                renderTarget();
+                handleMicFailure({ name: result });
+                return;
+            }
+            if (hijackDialog.open) hijackDialog.close();
+            showRetry(false);
+            startRegistration(next);
+        }, function () {
+            micPending = false;
+            activationQueue = null;
+            handleMicFailure({});
+        });
     }
 
     function onLeaseMessage(leaseData) {
