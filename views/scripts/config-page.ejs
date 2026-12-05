@@ -1184,9 +1184,6 @@
             else if (tabId === 'announcements') { fetchAnnouncements(); ensureAllConfigListsLoaded(); }
             else if (tabId === 'voicemail') fetchVoicemailExtensions();
             else if (tabId === 'terminal') initTtyTerminal();
-            else if (tabId === 'desktopapp') {
-                if (typeof window.initDesktopAppFeaturesTab === 'function') window.initDesktopAppFeaturesTab();
-            }
             else if (tabId === 'diagram') { sizeDiagramCanvas(); fetchDiagramData(); }
             else if (tabId === 'inbound') { fetchInboundRoutes(); fetchDongleMappingsTab(); ensureAllConfigListsLoaded(); }
             else if (tabId === 'federation') { fetchFederationSettings(); fetchFederationPeers(); }
@@ -6006,7 +6003,7 @@
             const embedMode = document.documentElement.classList.contains('config-embed');
             initTopPillBarWheelScroll();
             window.setPbxNavLayout(localStorage.getItem('pbx_nav_layout') || 'topbar');
-            const tabButtons = ['extensions', 'ringgroups', 'inbound', 'trunks', 'outbound', 'queues', 'timegroups', 'timeconditions', 'voicemail', 'ivr', 'recordings', 'diagram', 'announcements', 'callcodes', 'dongles', 'terminal', 'desktopapp'];
+            const tabButtons = ['extensions', 'ringgroups', 'inbound', 'trunks', 'outbound', 'queues', 'timegroups', 'timeconditions', 'voicemail', 'ivr', 'recordings', 'diagram', 'announcements', 'callcodes', 'dongles', 'terminal'];
             let defaultTab = null;
             for (const t of tabButtons) {
                 if (document.getElementById('tab-btn-' + t)) {

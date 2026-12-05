@@ -3,40 +3,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    defaultAppFeatures,
-    parseAppFeatures,
+    APP_FEATURES,
     computePresenceState,
     mailboxEnabled,
-    AppFeaturesError
+    hasVoicemail
 } = require('../lib/app-features');
 const { parseDndOutput } = require('../lib/app-presence');
 
-test('app features defaults match the desktop app contract', () => {
-    assert.deepEqual(defaultAppFeatures(), {
+test('the extension app-features contract is presence, always on', () => {
+    assert.deepEqual(APP_FEATURES, {
         presence: { enabled: true, show_away_reason: true }
     });
-    assert.deepEqual(parseAppFeatures({}), defaultAppFeatures());
-});
-
-test('app features parse keeps explicit values', () => {
-    const parsed = parseAppFeatures({ presence: { enabled: false, show_away_reason: false } });
-    assert.deepEqual(parsed, { presence: { enabled: false, show_away_reason: false } });
-});
-
-test('a stored row that still carries call waiting parses to presence only', () => {
-    const parsed = parseAppFeatures({
-        presence: { enabled: true, show_away_reason: false },
-        call_waiting: { enabled: true, extensions: ['101'], actions: { transfer: false } },
-        managed_cw: ['101']
-    });
-    assert.deepEqual(parsed, { presence: { enabled: true, show_away_reason: false } });
-});
-
-test('app features reject non-boolean values', () => {
-    assert.throws(
-        () => parseAppFeatures({ presence: { enabled: 'maybe' } }),
-        (error) => error instanceof AppFeaturesError && error.code === 'invalid_app_features'
-    );
 });
 
 test('presence precedence is offline > on_call > ringing > dnd > away > available', () => {
@@ -67,6 +44,23 @@ test('mailboxEnabled treats novm and empty as no mailbox', () => {
     assert.equal(mailboxEnabled(null), false);
     assert.equal(mailboxEnabled('default'), true);
     assert.equal(mailboxEnabled('enabled'), true);
+});
+
+test('hasVoicemail reads the extension mailbox and refuses non-digit extensions', async () => {
+    const asked = [];
+    const pool = {
+        query: async (sql, params) => {
+            asked.push(params[0]);
+            return [[{ voicemail: params[0] === '101' ? 'default' : 'novm' }]];
+        }
+    };
+    assert.equal(await hasVoicemail(pool, '101'), true);
+    assert.equal(await hasVoicemail(pool, '102'), false);
+    assert.equal(await hasVoicemail(pool, '10a'), false, 'never queries an invalid extension');
+    assert.deepEqual(asked, ['101', '102']);
+
+    const failing = { query: async () => { throw new Error('db down'); } };
+    assert.equal(await hasVoicemail(failing, '101'), false, 'a database error is "no mailbox"');
 });
 
 test('DND AstDB output parses only the DND family', () => {

@@ -56,7 +56,7 @@ const { ContactFieldService } = require('./lib/contact-fields');
 const { requireExtensionSignature } = require('./lib/extension-auth');
 const { parseCallStateLines, getEndpointExtensionFromChannel, readEndpointCallSnapshot } = require('./lib/call-state');
 const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle, buildVoicemailRedirect } = require('./lib/call-deflect');
-const { AppFeaturesService, AppFeaturesError } = require('./lib/app-features');
+const { APP_FEATURES, hasVoicemail } = require('./lib/app-features');
 const { AppPresenceService } = require('./lib/app-presence');
 const {
     findDongle,
@@ -3516,7 +3516,7 @@ app.post('/api/extension/v1/call/deflect', requireExtensionSignature(pool), asyn
             if (!targetRows || targetRows.length === 0) {
                 return res.status(400).json({ success: false, code: 'invalid_target' });
             }
-        } else if (!(await appFeaturesService.hasVoicemail(extension))) {
+        } else if (!(await hasVoicemail(pool, extension))) {
             return res.status(400).json({ success: false, code: 'no_voicemail' });
         }
 
@@ -3596,11 +3596,6 @@ app.use('/api/extension/v1', createExtensionContactsRouter(pool, {
 }));
 
 // Internal extension-to-extension chat (HMAC, server-side transcript).
-const appFeaturesService = new AppFeaturesService({
-    pool,
-    execFileAsync,
-    asteriskBin: ASTERISK_BIN
-});
 const chatSocket = attachChatSocket(io, pool, {
     presenceEnabled: () => Boolean(appPresenceService && appPresenceService.enabled()),
     presenceSnapshot: () => (appPresenceService ? appPresenceService.snapshotPayload() : Promise.resolve(null))
@@ -3611,12 +3606,14 @@ appPresenceService = new AppPresenceService({
     asteriskBin: ASTERISK_BIN,
     getPeerStatus: () => peerStatus,
     getActiveCalls: () => activeCalls,
-    getSettings: () => appFeaturesService.getCached(),
+    getSettings: () => APP_FEATURES,
     broadcast: (payload) => chatSocket.broadcastPresence(payload)
 });
-void appFeaturesService.start()
-    .then(() => appPresenceService.reset())
-    .catch((err) => console.error('[app-features] init:', err.message));
+try {
+    appPresenceService.reset();
+} catch (err) {
+    console.error('[app-presence] init:', err.message);
+}
 // DND/agent-status changes can happen without an AMI event we track; refresh
 // the computed state periodically so the desktop app still converges.
 setInterval(() => {
@@ -3638,13 +3635,11 @@ app.use('/api/extension-agent-status/v1', createExtensionAgentStatusRouter(pool,
 app.get('/api/extension/v1/app-features', requireExtensionSignature(pool), async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-        const extension = String(req.sokratExtension || '').trim();
-        const settings = appFeaturesService.getCached();
         return res.json({
             success: true,
             presence: {
-                enabled: Boolean(settings.presence && settings.presence.enabled),
-                show_away_reason: Boolean(settings.presence && settings.presence.show_away_reason)
+                enabled: APP_FEATURES.presence.enabled,
+                show_away_reason: APP_FEATURES.presence.show_away_reason
             }
         });
     } catch (err) {
@@ -3850,39 +3845,6 @@ function requireRootApi(req, res, next) {
     }
     return next();
 }
-
-app.get('/api/root/app-features', requireAuth, requireRootApi, async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    try {
-        const features = await appFeaturesService.load();
-        return res.json({ success: true, features });
-    } catch (err) {
-        console.error('[app-features] root read:', err.message);
-        return res.status(503).json({ success: false, code: 'app_features_unavailable' });
-    }
-});
-
-app.put('/api/root/app-features', requireAuth, requireRootApi, async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    try {
-        const result = await appFeaturesService.update(req.body || {});
-        if (appPresenceService) {
-            appPresenceService.reset();
-            appPresenceService.scheduleBroadcast();
-        }
-        return res.json({
-            success: true,
-            features: result.settings,
-            warnings: result.warnings
-        });
-    } catch (err) {
-        if (err instanceof AppFeaturesError) {
-            return res.status(err.statusCode || 400).json({ success: false, error: err.message, code: err.code });
-        }
-        console.error('[app-features] root update:', err.message);
-        return res.status(503).json({ success: false, code: 'app_features_unavailable' });
-    }
-});
 
 // AI call-quality evaluation and configuration.
 app.use('/api/ai', createAiEvaluationRouter({
