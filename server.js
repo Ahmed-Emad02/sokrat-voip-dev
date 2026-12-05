@@ -3640,22 +3640,11 @@ app.get('/api/extension/v1/app-features', requireExtensionSignature(pool), async
     try {
         const extension = String(req.sokratExtension || '').trim();
         const settings = appFeaturesService.getCached();
-        const cw = settings.call_waiting || {};
-        const actions = cw.actions || {};
-        const hasMailbox = await appFeaturesService.hasVoicemail(extension);
         return res.json({
             success: true,
             presence: {
                 enabled: Boolean(settings.presence && settings.presence.enabled),
                 show_away_reason: Boolean(settings.presence && settings.presence.show_away_reason)
-            },
-            call_waiting: {
-                enabled: Boolean(cw.enabled) && Array.isArray(cw.extensions) && cw.extensions.includes(extension),
-                actions: {
-                    transfer: Boolean(actions.transfer),
-                    decline: Boolean(actions.decline),
-                    voicemail: Boolean(actions.voicemail) && hasMailbox
-                }
             }
         });
     } catch (err) {
@@ -3884,7 +3873,6 @@ app.put('/api/root/app-features', requireAuth, requireRootApi, async (req, res) 
         return res.json({
             success: true,
             features: result.settings,
-            applied: { put: result.plan.put, del: result.plan.del },
             warnings: result.warnings
         });
     } catch (err) {

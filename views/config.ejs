@@ -1742,7 +1742,7 @@ function isTabAllowed(tabName) {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4">
+                <div class="grid grid-cols-1 gap-6 pt-4">
                     <div class="space-y-5">
                         <div class="space-y-3">
                             <h3 class="text-sm font-bold text-[var(--text-primary)]"><%= isRtl ? 'الحضور المباشر' : 'Live presence' %></h3>
@@ -1754,28 +1754,6 @@ function isTabAllowed(tabName) {
                                 <span class="text-xs text-[var(--text-primary)]"><%= isRtl ? 'إظهار سبب الغياب' : 'Show away reason' %></span>
                                 <input id="daPresenceAwayReason" type="checkbox" class="w-4 h-4 accent-emerald-500">
                             </label>
-                        </div>
-
-                        <div class="space-y-3">
-                            <h3 class="text-sm font-bold text-[var(--text-primary)]"><%= isRtl ? 'انتظار المكالمات' : 'Call waiting' %></h3>
-                            <label class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border-primary)] bg-[var(--bg-secondary)] cursor-pointer">
-                                <span class="text-xs text-[var(--text-primary)]"><%= isRtl ? 'تفعيل شريط انتظار المكالمات' : 'Call-waiting banner on/off' %></span>
-                                <input id="daCwEnabled" type="checkbox" class="w-4 h-4 accent-emerald-500">
-                            </label>
-                            <div class="space-y-2">
-                                <p class="text-xs font-bold text-[var(--text-primary)]"><%= isRtl ? 'الإجراءات المسموحة' : 'Allowed actions' %></p>
-                                <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer"><input id="daActionTransfer" type="checkbox" class="w-4 h-4 accent-emerald-500"><%= isRtl ? 'تحويل' : 'Transfer' %></label>
-                                <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer"><input id="daActionDecline" type="checkbox" class="w-4 h-4 accent-emerald-500"><%= isRtl ? 'رفض' : 'Decline' %></label>
-                                <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer"><input id="daActionVoicemail" type="checkbox" class="w-4 h-4 accent-emerald-500"><%= isRtl ? 'بريد صوتي' : 'Voicemail' %></label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="space-y-3">
-                        <h3 class="text-sm font-bold text-[var(--text-primary)]"><%= isRtl ? 'التحويلات التي تستقبل انتظار المكالمات' : 'Call-waiting extensions' %></h3>
-                        <input id="daCwSearch" type="search" class="config-input w-full text-xs" placeholder="<%= isRtl ? 'بحث بالرقم أو الاسم...' : 'Search by extension or name...' %>">
-                        <div id="daCwList" class="max-h-72 overflow-y-auto rounded-xl border border-[var(--border-primary)] bg-[var(--bg-secondary)] p-2 space-y-1">
-                            <p class="text-xs text-[var(--text-muted)] italic p-2"><%= isRtl ? 'جاري تحميل التحويلات...' : 'Loading extensions...' %></p>
                         </div>
                     </div>
                 </div>
