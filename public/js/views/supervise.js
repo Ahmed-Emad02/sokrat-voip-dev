@@ -44,6 +44,7 @@
     var hijackBtn = document.getElementById('hijackBtn');
     var hijackDialog = document.getElementById('hijackDialog');
     var hijackLease = null;
+    var retryBtn = document.getElementById('retryBtn');
     var hijackPending = false;
     var micDevice = document.getElementById('micDevice');
     var speakerDevice = document.getElementById('speakerDevice');
@@ -186,6 +187,30 @@
             speakerDevice.disabled = false;
         }
     });
+    // A microphone failure must not cost the admin the line: the popup stays
+    // registered and leased, so allowing the mic and pressing Retry works
+    // without going back to the panel.
+    function micErrorKey(error) {
+        var name = String((error && error.name) || '');
+        if (name === 'NotAllowedError' || name === 'SecurityError') return 'micDenied';
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'micMissing';
+        if (name === 'NotReadableError' || name === 'AbortError' || name === 'TrackStartError') return 'micBusy';
+        return 'failed';
+    }
+
+    function showRetry(visible) {
+        if (!retryBtn) return;
+        retryBtn.hidden = !visible;
+        retryBtn.disabled = !visible;
+    }
+
+    function handleMicFailure(error) {
+        var key = micErrorKey(error);
+        setStatus(t(key), true);
+        showRetry(true);
+        postStatus('failed', { reason: key });
+    }
+
     function setStatus(text, isError) {
         statusEl.textContent = text || '';
         statusEl.classList.toggle('error', Boolean(isError));
@@ -284,6 +309,7 @@
     function finish(state, message, isError) {
         if (finished) return;
         finished = true;
+        showRetry(false);
         teardownCall();
         releaseLease();
         lease = null;
@@ -351,7 +377,7 @@
             if (lease === pendingLease) {
                 if (!mic && stream) stopStream(stream);
                 if (!mic && context) void context.close();
-                finish('failed', t(error.name === 'NotAllowedError' ? 'micDenied' : 'failed'), true);
+                handleMicFailure(error);
             }
             return;
         } finally {
@@ -369,6 +395,7 @@
         });
         rtcSession.on('confirmed', function () {
             finished = false;
+            showRetry(false);
             setStatus(t('connected'));
             startTimer();
             hangupBtn.disabled = false;
@@ -381,8 +408,10 @@
         });
         rtcSession.on('failed', function (event) {
             var cause = String((event && event.cause) || '');
+            var status = Number(event && event.response && event.response.status_code) || 0;
             var msg = t('failed');
             if (/denied media|permission/i.test(cause)) msg = t('micDenied');
+            else if (status) msg = t('pbxRefused') + ' (' + status + ')';
             finish('failed', msg, true);
         });
     }
@@ -459,6 +488,7 @@
             return;
         }
         if (hijackDialog.open) hijackDialog.close();
+        showRetry(false);
         startRegistration(leaseData);
     }
 
@@ -494,6 +524,16 @@
 
     hangupBtn.addEventListener('click', function () {
         finish('ended', t('ended'));
+    });
+
+    retryBtn?.addEventListener('click', function () {
+        if (!lease || rtcSession || micPending) return;
+        showRetry(false);
+        setStatus(t('connecting'));
+        // The line is still registered after a mic failure; only a dropped
+        // socket needs a fresh registration.
+        if (!ua || !ua.isConnected()) startRegistration(lease);
+        else void placeCall();
     });
 
 

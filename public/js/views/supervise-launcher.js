@@ -11,6 +11,21 @@
     var tickTimer = null;
     var pendingLease = null;
 
+    // Why a supervision attempt failed, for the panel toast (the popup shows
+    // the same reason in place).
+    var REASON_LABEL = {
+        en: {
+            micDenied: 'Microphone access is blocked for this site. Allow it in the address bar, then Retry in the supervisor window.',
+            micMissing: 'No microphone was found. Connect one, then Retry in the supervisor window.',
+            micBusy: 'The microphone is in use by another app. Close it, then Retry in the supervisor window.'
+        },
+        ar: {
+            micDenied: 'تم حجب الوصول إلى الميكروفون لهذا الموقع. اسمح به من شريط العنوان ثم اضغط إعادة المحاولة.',
+            micMissing: 'لم يتم العثور على ميكروفون. وصّل واحدًا ثم اضغط إعادة المحاولة.',
+            micBusy: 'الميكروفون مستخدم في تطبيق آخر. أغلقه ثم اضغط إعادة المحاولة.'
+        }
+    };
+
     var MODE_LABEL = {
         en: { listen: 'Listen', whisper: 'Whisper', barge: 'Barge', hijack: 'Hijack' },
         ar: { listen: 'استماع', whisper: 'همس', barge: 'تدخل', hijack: 'سحب' }
@@ -66,6 +81,10 @@
             // The call is over: a reloaded popup must not replay its lease.
             if (msg.state === 'ended' || msg.state === 'failed') pendingLease = null;
             hideBadge();
+            if (msg.state === 'failed') {
+                var why = msg.extra && msg.extra.reason && REASON_LABEL[isRtl ? 'ar' : 'en'][msg.extra.reason];
+                if (why && typeof window.showToast === 'function') window.showToast(why, 'error');
+            }
         }
     }
 

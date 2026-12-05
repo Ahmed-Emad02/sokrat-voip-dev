@@ -62,6 +62,7 @@ button:disabled, select:disabled { cursor: default; opacity: .5; }
 .chip.active, #muteBtn.is-muted, .danger-outline { color: var(--accent-color); border-color: var(--accent-color); background: var(--bg-selected); }
 button.danger { color: #fff; background: #b91c1c; border-color: #b91c1c; }
 button.danger:hover:not(:disabled) { background: #991b1b; }
+#retryBtn { grid-column: 1 / -1; color: var(--accent-color); border-color: var(--accent-color); background: var(--bg-selected); }
 #hijackBtn { grid-column: 1 / -1; }
 details summary { cursor: pointer; font-weight: 700; }
 details[open] summary { margin-bottom: 10px; }

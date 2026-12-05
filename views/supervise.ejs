@@ -52,6 +52,7 @@
                 <button type="button" id="muteBtn" aria-pressed="false" disabled><%= isRtl ? 'كتم' : 'Mute' %></button>
                 <button type="button" id="hangupBtn" class="danger" disabled><%= isRtl ? 'إنهاء المكالمة' : 'End call' %></button>
                 <button type="button" id="hijackBtn" class="danger-outline" hidden><%= isRtl ? 'سحب المكالمة' : 'Hijack call' %></button>
+                <button type="button" id="retryBtn" hidden><%= isRtl ? 'إعادة المحاولة' : 'Retry' %></button>
             </div>
             <details class="surface" open>
                 <summary><%= isRtl ? 'إعدادات الصوت' : 'Audio settings' %></summary>
@@ -80,7 +81,10 @@
             labels: {
                 en: {
                     connecting: 'Connecting…', ringing: 'Ringing…', connected: 'Connected', ended: 'Call ended', failed: 'Call failed',
-                    micDenied: 'Microphone permission was denied.', mute: 'Mute', unmute: 'Unmute', waiting: 'Waiting for a call…',
+                    micDenied: 'Microphone permission was denied.',
+                    micMissing: 'No microphone was found. Connect one, then press Retry.',
+                    micBusy: 'The microphone is in use by another app. Close it, then press Retry.',
+                    pbxRefused: 'The PBX refused the supervision call', mute: 'Mute', unmute: 'Unmute', waiting: 'Waiting for a call…',
                     listen: 'Listen', whisper: 'Whisper', barge: 'Barge', hijack: 'Hijack', hijackFailed: 'Could not take over this call.',
                     defaultDevice: 'System default', micDevice: 'Microphone', speakerDevice: 'Speaker',
                     audioFailed: 'Could not use that audio device.', speakerUnsupported: 'Use system settings to change speakers in this browser.',
@@ -89,7 +93,10 @@
                 },
                 ar: {
                     connecting: 'جارٍ الاتصال…', ringing: 'يرنّ…', connected: 'متصل', ended: 'انتهت المكالمة', failed: 'فشل الاتصال',
-                    micDenied: 'تم رفض إذن الميكروفون.', mute: 'كتم', unmute: 'إلغاء الكتم', waiting: 'بانتظار مكالمة…',
+                    micDenied: 'تم رفض إذن الميكروفون.',
+                    micMissing: 'لم يتم العثور على ميكروفون. وصّل واحدًا ثم اضغط إعادة المحاولة.',
+                    micBusy: 'الميكروفون مستخدم في تطبيق آخر. أغلقه ثم اضغط إعادة المحاولة.',
+                    pbxRefused: 'رفض السنترال مكالمة الإشراف', mute: 'كتم', unmute: 'إلغاء الكتم', waiting: 'بانتظار مكالمة…',
                     listen: 'استماع', whisper: 'همس', barge: 'تدخل', hijack: 'سحب المكالمة', hijackFailed: 'تعذّر سحب هذه المكالمة.',
                     defaultDevice: 'إعداد النظام الافتراضي', micDevice: 'ميكروفون', speakerDevice: 'سماعة',
                     audioFailed: 'تعذّر استخدام جهاز الصوت هذا.', speakerUnsupported: 'لتغيير السماعة في هذا المتصفح، استخدم إعدادات النظام.',
