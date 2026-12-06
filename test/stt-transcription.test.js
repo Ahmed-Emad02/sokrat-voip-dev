@@ -180,7 +180,7 @@ test('views/voicemails.ejs renders cleanly without STT buttons or transcript fil
     }
 });
 
-test('views/config.ejs renders AI Speech-to-Text Transcription Engine Card and parses scripts cleanly', async () => {
+test('speech-to-text settings live only in Call Quality; Configuration and the sidebar carry none', async () => {
     const configEjsPath = path.join(__dirname, '../views/config.ejs');
     const html = await ejs.renderFile(configEjsPath, {
         currentPage: '/config',
@@ -190,27 +190,16 @@ test('views/config.ejs renders AI Speech-to-Text Transcription Engine Card and p
         isRoot: true,
         user: { username: 'admin', isRoot: true },
         currentUser: { username: 'admin', isRoot: true },
-        allowedTabs: ['modem', 'extensions'],
+        allowedTabs: ['extensions'],
         isTabAllowed: () => true
     });
-    assert.ok(html.includes('id="sttApiKeyModal"'), 'config.ejs must render sttApiKeyModal popup');
-    assert.ok(html.includes('openSttApiKeyModal'), 'config.ejs must wire openSttApiKeyModal button handler');
-    assert.ok(html.includes('id="sttOverviewStatusBadge"'), 'config.ejs must render sttOverviewStatusBadge');
-    assert.ok(html.includes('id="sttOverviewProvider"'), 'config.ejs must render sttOverviewProvider');
-    assert.ok(html.includes('id="sttEnabled"'), 'config.ejs must render sttEnabled select');
-    assert.ok(html.includes('id="sttProvider"'), 'config.ejs must render sttProvider select');
-    assert.ok(html.includes('id="sttApiKey"'), 'config.ejs must render sttApiKey input');
-    assert.ok(html.includes('id="sttModel"'), 'config.ejs must render sttModel input');
-    assert.ok(html.includes('id="sttApiUrl"'), 'config.ejs must render sttApiUrl input');
-    assert.ok(html.includes('id="sttLanguage"'), 'config.ejs must render sttLanguage select');
-    assert.ok(html.includes('id="sttPrompt"'), 'config.ejs must render sttPrompt input');
-    assert.ok(html.includes('id="sttTranscribeCalls"'), 'config.ejs must render sttTranscribeCalls select');
-    assert.ok(html.includes('id="sttTranscribeVoicemails"'), 'config.ejs must render sttTranscribeVoicemails select');
-    assert.ok(html.includes('saveSttSettings'), 'config.ejs must wire saveSttSettings handler');
-    assert.ok(html.includes('testSttApiConnection'), 'config.ejs must wire testSttApiConnection handler');
-    assert.ok(html.includes('scanAndTranscribeQueue'), 'config.ejs must wire scanAndTranscribeQueue handler');
+    // The old Configuration STT tab and the sidebar STT popup are gone.
+    for (const id of ['sttApiKeyModal', 'sidebarSttSettingsForm', 'sttOverviewStatusBadge', 'sttProvider', 'sttApiKey']) {
+        assert.equal(html.includes(`id="${id}"`), false, `${id} must not be rendered outside Call Quality`);
+    }
+    assert.equal(html.includes('openSttApiKeyModal'), false, 'no sidebar entry opens an STT popup');
 
-    // Verify concatenated script blocks parse without duplicate identifier errors (e.g. STT_PROVIDER_DEFAULTS)
+    // Concatenated script blocks still parse without duplicate identifiers.
     const scriptRegex = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
     let combined = '';
     let m;
@@ -220,9 +209,15 @@ test('views/config.ejs renders AI Speech-to-Text Transcription Engine Card and p
     assert.doesNotThrow(() => {
         new Function(combined);
     }, 'Combined client scripts in rendered config.ejs must parse without duplicate identifier SyntaxErrors');
+
+    // Call Quality → Settings is the single place for transcription settings.
+    const quality = fs.readFileSync(path.join(__dirname, '../views/quality.ejs'), 'utf8');
+    for (const id of ['sttProviderCard', 'qpSttApiKey', 'qpSttLanguage', 'qpSttPrompt', 'qpSttCalls', 'qpSttVoicemails', 'qpSttMinDuration', 'qpSttEnabled']) {
+        assert.ok(quality.includes(`id="${id}"`), `Call Quality must render ${id}`);
+    }
 });
 
-test('views/sidebar.ejs renders AI STT settings button and sttApiKeyModal in settings menu', async () => {
+test('views/sidebar.ejs no longer carries an STT settings button or popup (Call Quality owns them)', async () => {
     const sidebarEjsPath = path.join(__dirname, '../views/sidebar.ejs');
     const html = await ejs.renderFile(sidebarEjsPath, {
         currentLang: 'en',
@@ -233,11 +228,10 @@ test('views/sidebar.ejs renders AI STT settings button and sttApiKeyModal in set
         allowedTabs: ['dashboard', 'cdr', 'voicemails', 'config']
     });
 
-    assert.ok(html.includes('openSttApiKeyModal()'), 'sidebar.ejs must render openSttApiKeyModal() button in settings menu');
-    assert.ok(html.includes('id="sttApiKeyModal"'), 'sidebar.ejs must render sttApiKeyModal');
-    assert.ok(html.includes('id="sttProvider"'), 'sidebar.ejs must render sttProvider select');
-    assert.ok(html.includes('id="sttApiKey"'), 'sidebar.ejs must render sttApiKey input');
-    assert.ok(html.includes('testSttApiConnection()'), 'sidebar.ejs must render testSttApiConnection() handler');
+    assert.equal(html.includes('openSttApiKeyModal()'), false, 'no STT button in the settings menu');
+    assert.equal(html.includes('id="sttApiKeyModal"'), false, 'no STT popup in the sidebar');
+    assert.equal(html.includes('id="sttApiKey"'), false, 'no STT key field in the sidebar');
+    assert.equal(html.includes('testSttApiConnection()'), false, 'no STT test handler in the sidebar');
 });
 
 test('transcribeWithCloudAi validates API key presence and rejects empty key', async () => {
@@ -294,4 +288,56 @@ test('ElevenLabs Scribe v3 is the only accepted STT provider and sends the batch
         worker.transcribeWithCloudAiDetailed(tmp, { provider: 'deepgram', apiKey: 'test' }),
         /Only ElevenLabs Scribe v3 is configured/
     );
+});
+
+test('STT connection sample recognizes spoken English independently of the saved language and prompt', async t => {
+    const { testSttConnection } = require('../scripts/stt-worker');
+    const fetchMock = t.mock.method(global, 'fetch', async () => ({
+        ok: true,
+        json: async () => ({ text: 'Please, CALL me tomorrow!' })
+    }));
+
+    const result = await testSttConnection({
+        api_key: 'synthetic-test-key',
+        api_url: 'https://stt.example.invalid/',
+        language: 'ar',
+        prompt: 'Please call me tomorrow'
+    });
+
+    const [url, request] = fetchMock.mock.calls[0].arguments;
+    assert.equal(url, 'https://stt.example.invalid/');
+    assert.equal(request.headers['xi-api-key'], 'synthetic-test-key');
+    assert.equal(request.body.get('language_code'), 'en');
+    assert.equal(request.body.has('keyterms'), false);
+    assert.equal(request.body.get('file').type, 'audio/mpeg');
+    assert.equal(result.success, true);
+    assert.equal(result.sampleResult, 'Please call me tomorrow.');
+});
+
+test('STT connection sample rejects silence, mismatches, and provider errors without exposing their contents', async t => {
+    const { testSttConnection } = require('../scripts/stt-worker');
+    const settings = { api_key: 'synthetic-test-key' };
+    const fetchMock = t.mock.method(global, 'fetch', async () => ({
+        ok: true,
+        json: async () => ({ text: '' })
+    }));
+
+    await assert.rejects(testSttConnection(settings), {
+        message: 'The speech-to-text provider did not recognize the sample phrase.'
+    });
+    fetchMock.mock.mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({ text: `Please call me later. ${settings.api_key}` })
+    }));
+    await assert.rejects(testSttConnection(settings), {
+        message: 'The speech-to-text provider did not recognize the sample phrase.'
+    });
+    fetchMock.mock.mockImplementation(async () => ({
+        ok: false,
+        status: 401,
+        text: async () => `Rejected key: ${settings.api_key}`
+    }));
+    await assert.rejects(testSttConnection(settings), {
+        message: 'The speech-to-text sample could not be transcribed. Check your provider settings and try again.'
+    });
 });

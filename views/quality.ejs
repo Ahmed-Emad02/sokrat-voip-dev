@@ -22,9 +22,36 @@ const words = {
         hasKey: 'API key configured', noKey: 'No API key configured', status: 'Status', actions: 'Actions',
         edit: 'Edit', deactivate: 'Deactivate', refresh: 'Refresh', loading: 'Loading...',
         sttProvider: 'Speech-to-text provider', sttSettings: 'ElevenLabs Scribe v3', sttHint: 'Locked to ElevenLabs Scribe v3. Add the API key here; the saved key is never sent back to this page.',
-        configureStt: 'Configure STT', keySaved: 'API key saved', keyMissing: 'No API key', saveStt: 'Save STT Provider', testStt: 'Test STT', scanStt: 'Scan & queue audio', sttSaved: 'Speech-to-text provider saved.',
-        searchTranscripts: 'Search transcripts...', items: 'items', manual: 'Manual', automatic: 'Automatic', transcriptionMode: 'Call transcription', transcribe: 'Transcribe', retry: 'Retry', transcribing: 'Transcribing...', notTranscribed: 'Not transcribed', noReview: 'No transcripts yet. Completed calls and voicemails will appear here.', noTranscript: 'Transcript is not ready yet.', openScorecard: 'Open scorecard', evaluateThis: 'Evaluate this transcript', evaluationQueued: 'Evaluation queued.', sttConfigTitle: 'STT engine', selectItem: 'Select a transcript to inspect it.',
-        callTranscript: 'Call transcript', voicemailTranscript: 'Voicemail transcript', from: 'From', to: 'To', mailbox: 'Mailbox', file: 'File', duration: 'Duration', queued: 'Queued', processing: 'Processing', completed: 'Completed', failed: 'Failed', disabled: 'Disabled', pending: 'Pending', reviewed: 'Reviewed', notReviewed: 'Not reviewed', autoCalls: 'Auto-transcribe calls', autoVoicemails: 'Auto-transcribe voicemails', minSeconds: 'Minimum seconds', dialectPrompt: 'Dialect prompt', engineState: 'Engine state', configureProvider: 'Configure provider', providerHint: 'Provider, model, and endpoint are fixed to ElevenLabs Scribe v3. Only the API key and transcription toggles are editable.'
+        configureStt: 'Configure transcription', keySaved: 'API key saved', keyMissing: 'No API key', saveStt: 'Save Transcription Settings', scanStt: 'Scan & queue audio', sttSaved: 'Transcription settings saved.',
+        searchTranscripts: 'Search transcripts...', items: 'items', manual: 'Manual', automatic: 'Automatic', transcriptionMode: 'Call transcription', transcribe: 'Transcribe', retry: 'Retry', transcribing: 'Transcribing...', notTranscribed: 'Not transcribed', noReview: 'No recordings to review yet. Recorded calls and voicemails appear here when available.', noTranscript: 'Transcript is not ready yet.', openScorecard: 'Open scorecard', evaluateThis: 'Evaluate this transcript', evaluationQueued: 'Evaluation queued.',
+        callTranscript: 'Call recording', voicemailTranscript: 'Voicemail recording', from: 'From', to: 'To', mailbox: 'Mailbox', file: 'File', duration: 'Duration', queued: 'Queued', processing: 'In progress', completed: 'Ready', failed: 'Failed', disabled: 'Disabled', pending: 'Queued', reviewed: 'Scored', notReviewed: 'Not reviewed', autoCalls: 'Auto-transcribe calls', autoVoicemails: 'Auto-transcribe voicemails', minSeconds: 'Minimum seconds', dialectPrompt: 'Dialect prompt', engineState: 'Engine state', configureProvider: 'Configure provider', providerHint: 'Provider, model, and endpoint are fixed to ElevenLabs Scribe v3. The saved key is never sent back to this page.',
+        transcriptionStage: 'Transcription', evaluationStage: 'Quality evaluation', sectionLabel: 'Call Quality workspace',
+        reviewHint: 'Turn a recording into a transcript, then evaluate it against a profile.',
+        evaluationHint: 'Score a completed transcript against a rubric.',
+        noMatches: 'No recordings match these filters.', clearFilters: 'Clear filters', filterType: 'Filter by recording type',
+        reviewLoadFailed: 'Could not load the voice queue.', retryLoad: 'Try again',
+        waitingForTranscript: 'Requires a completed transcript', notEvaluated: 'Not scored yet',
+        transcriptionFailed: 'Could not transcribe this recording.', queuedTranscription: 'This recording is waiting to be transcribed.',
+        needsSttKey: 'Add the ElevenLabs API key in AI Providers before transcribing calls.',
+        transcriptionRequestFailed: 'Could not queue this recording. Check the transcription settings and try again.',
+        modeChangeFailed: 'Could not change the transcription mode.',
+        noActiveProfiles: 'Create or enable an evaluation profile first.', evaluationRunFailed: 'Could not queue the evaluation.',
+        sampleScoring: 'Score a sample conversation', sampleSpeech: 'Transcribe sample speech',
+        sampleScoringHint: 'Send a fictional conversation and a built-in rubric using the current provider form. This does not save settings or queue a review.',
+        sampleSpeechHint: 'Send a built-in English clip of synthetic speech using the current API key field, or the saved key if left blank. This does not save settings or queue audio.',
+        sampleScoringPayload: 'a fictional conversation and a built-in scoring rubric',
+        sampleSpeechPayload: 'a built-in synthetic speech recording',
+        sampleConfirm: 'Send {payload} to {provider}? No customer data will be sent. The provider may count this toward usage or charge for it.',
+        sampleRunning: 'Running sample…', sampleSucceeded: 'Sample completed', sampleFailed: 'Sample could not be completed. Check the API key, model, and provider settings, then try again.',
+        sampleForbidden: 'You do not have permission to run this provider sample.',
+        sampleSettingsInvalid: 'Check the provider, model and HTTPS endpoint. Enter an API key if none is saved for this provider and endpoint.',
+        sampleRateLimited: 'Another sample is running. Try again after it finishes.',
+        sampleTimedOut: 'The provider did not respond in time. Try again.',
+        recognizedSpeech: 'Recognized sample', noRecognizedSpeech: 'No speech was recognized.',
+        latency: 'Latency', milliseconds: 'ms', settingsLoadFailed: 'Could not load provider settings.',
+        settingsSaveFailed: 'Could not save provider settings.', scanQueued: 'Audio scan finished. Eligible recordings were queued for transcription.',
+        scanFailed: 'Could not scan for untranscribed recordings.', keyterms: 'Keyterms (optional, comma-separated)',
+        egyptianArabic: 'Egyptian Arabic', play: 'Play', pause: 'Pause', mute: 'Mute', unmute: 'Unmute', seek: 'Seek', audioUnavailable: 'Audio unavailable'
     },
     ar: {
         title: 'جودة المكالمات', subtitle: 'مراجعة صوتية',
@@ -48,9 +75,36 @@ const words = {
         hasKey: 'مفتاح API مهيأ', noKey: 'لا يوجد مفتاح API', status: 'الحالة', actions: 'إجراءات',
         edit: 'تعديل', deactivate: 'تعطيل', refresh: 'تحديث', loading: 'جارٍ التحميل...',
         sttProvider: 'مزود تحويل الصوت إلى نص', sttSettings: 'ElevenLabs Scribe v3', sttHint: 'المحرك مثبت على ElevenLabs Scribe v3. أضف مفتاح API هنا؛ لا يُعاد إرسال المفتاح المحفوظ إلى هذه الصفحة.',
-        configureStt: 'إعداد STT', keySaved: 'مفتاح API محفوظ', keyMissing: 'لا يوجد مفتاح', saveStt: 'حفظ مزود STT', testStt: 'اختبار STT', scanStt: 'فحص وإضافة الصوت', sttSaved: 'تم حفظ مزود تحويل الصوت.',
-        searchTranscripts: 'بحث في النصوص...', items: 'عنصر', manual: 'يدوي', automatic: 'تلقائي', transcriptionMode: 'تفريغ المكالمات', transcribe: 'تفريغ', retry: 'إعادة المحاولة', transcribing: 'جارٍ التفريغ...', notTranscribed: 'غير مفرغ', noReview: 'لا توجد نصوص بعد. ستظهر المكالمات والبريد الصوتي المكتمل هنا.', noTranscript: 'النص غير جاهز بعد.', openScorecard: 'فتح بطاقة التقييم', evaluateThis: 'تقييم هذا النص', evaluationQueued: 'تم إضافة التقييم للطابور.', sttConfigTitle: 'محرك STT', selectItem: 'اختر نصاً لعرضه.',
-        callTranscript: 'نص المكالمة', voicemailTranscript: 'نص البريد الصوتي', from: 'من', to: 'إلى', mailbox: 'صندوق البريد', file: 'الملف', duration: 'المدة', queued: 'في الطابور', processing: 'جارٍ المعالجة', completed: 'مكتمل', failed: 'فشل', disabled: 'معطل', pending: 'معلق', reviewed: 'تمت المراجعة', notReviewed: 'لم تتم المراجعة', autoCalls: 'تفريغ المكالمات تلقائياً', autoVoicemails: 'تفريغ البريد الصوتي تلقائياً', minSeconds: 'الحد الأدنى بالثواني', dialectPrompt: 'موجه اللهجة', engineState: 'حالة المحرك', configureProvider: 'إعداد المزود', providerHint: 'المزود والنموذج والرابط مثبتة على ElevenLabs Scribe v3. يمكن تعديل مفتاح API وإعدادات التفريغ فقط.'
+        configureStt: 'إعداد التفريغ', keySaved: 'مفتاح API محفوظ', keyMissing: 'لا يوجد مفتاح', saveStt: 'حفظ إعدادات التفريغ', scanStt: 'فحص وإضافة الصوت', sttSaved: 'تم حفظ إعدادات التفريغ.',
+        searchTranscripts: 'بحث في النصوص...', items: 'عنصر', manual: 'يدوي', automatic: 'تلقائي', transcriptionMode: 'تفريغ المكالمات', transcribe: 'تفريغ', retry: 'إعادة المحاولة', transcribing: 'جارٍ التفريغ...', notTranscribed: 'غير مفرغ', noReview: 'لا توجد تسجيلات للمراجعة بعد. تظهر المكالمات المسجّلة ورسائل البريد الصوتي هنا عند توفرها.', noTranscript: 'النص غير جاهز بعد.', openScorecard: 'فتح بطاقة التقييم', evaluateThis: 'تقييم هذا النص', evaluationQueued: 'تم إضافة التقييم للطابور.',
+        callTranscript: 'تسجيل المكالمة', voicemailTranscript: 'تسجيل البريد الصوتي', from: 'من', to: 'إلى', mailbox: 'صندوق البريد', file: 'الملف', duration: 'المدة', queued: 'في الطابور', processing: 'جارٍ المعالجة', completed: 'جاهز', failed: 'فشل', disabled: 'معطل', pending: 'في الطابور', reviewed: 'تم التقييم', notReviewed: 'لم تتم المراجعة', autoCalls: 'تفريغ المكالمات تلقائياً', autoVoicemails: 'تفريغ البريد الصوتي تلقائياً', minSeconds: 'الحد الأدنى بالثواني', dialectPrompt: 'موجه اللهجة', engineState: 'حالة المحرك', configureProvider: 'إعداد المزود', providerHint: 'المزود والنموذج والرابط مثبتة على ElevenLabs Scribe v3. لا يُعاد إرسال المفتاح المحفوظ إلى هذه الصفحة.',
+        transcriptionStage: 'تحويل الصوت إلى نص', evaluationStage: 'تقييم الجودة', sectionLabel: 'مساحة عمل جودة المكالمات',
+        reviewHint: 'حوّل التسجيل إلى نص أولاً، ثم قيّمه باستخدام قالب تقييم.',
+        evaluationHint: 'قيّم النص المكتمل وفق معايير محددة.',
+        noMatches: 'لا توجد تسجيلات مطابقة لهذه الفلاتر.', clearFilters: 'مسح الفلاتر', filterType: 'تصفية حسب نوع التسجيل',
+        reviewLoadFailed: 'تعذّر تحميل طابور المراجعة.', retryLoad: 'حاول مرة أخرى',
+        waitingForTranscript: 'يتطلب نصاً مكتملاً', notEvaluated: 'لم يُقيّم بعد',
+        transcriptionFailed: 'تعذّر تحويل هذا التسجيل إلى نص.', queuedTranscription: 'هذا التسجيل في انتظار التفريغ.',
+        needsSttKey: 'أضف مفتاح ElevenLabs في صفحة المزودين قبل تفريغ المكالمات.',
+        transcriptionRequestFailed: 'تعذّرت إضافة هذا التسجيل للطابور. راجع إعدادات التفريغ وحاول مرة أخرى.',
+        modeChangeFailed: 'تعذّر تغيير وضع التفريغ.',
+        noActiveProfiles: 'أنشئ قالب تقييم أو فعّل قالباً أولاً.', evaluationRunFailed: 'تعذّرت إضافة التقييم للطابور.',
+        sampleScoring: 'تقييم محادثة تجريبية', sampleSpeech: 'تفريغ تسجيل تجريبي',
+        sampleScoringHint: 'أرسل محادثة خيالية ومعايير تقييم مدمجة باستخدام بيانات نموذج المزود الحالية. لا يحفظ الاختبار الإعدادات ولا يضيف مراجعة للطابور.',
+        sampleSpeechHint: 'أرسل مقطع كلام اصطناعي مدمج باللغة الإنجليزية باستخدام المفتاح المُدخل هنا، أو المفتاح المحفوظ إذا تركت الحقل فارغاً. لا يحفظ الاختبار الإعدادات ولا يضيف تسجيلاً للطابور.',
+        sampleScoringPayload: 'محادثة خيالية ومعايير تقييم مدمجة',
+        sampleSpeechPayload: 'تسجيل كلام اصطناعي مدمج',
+        sampleConfirm: 'هل تريد إرسال {payload} إلى {provider}؟ لن تُرسل أي بيانات للعملاء. قد يحتسب المزود الاختبار ضمن الاستهلاك أو يفرض رسوماً عليه.',
+        sampleRunning: 'جارٍ تشغيل الاختبار…', sampleSucceeded: 'اكتمل الاختبار', sampleFailed: 'تعذّر إكمال الاختبار. راجع مفتاح API والنموذج وإعدادات المزود وحاول مرة أخرى.',
+        sampleForbidden: 'ليس لديك إذن لتشغيل اختبار هذا المزود.',
+        sampleSettingsInvalid: 'راجع المزود والنموذج وعنوان HTTPS. أدخل مفتاح API إذا لم يكن هناك مفتاح محفوظ لهذا المزود والعنوان.',
+        sampleRateLimited: 'هناك اختبار آخر قيد التشغيل. حاول مجدداً بعد انتهائه.',
+        sampleTimedOut: 'لم يردّ المزود في الوقت المحدد. حاول مرة أخرى.',
+        recognizedSpeech: 'النص المستخرج من العينة', noRecognizedSpeech: 'لم يتم التعرّف على أي كلام.',
+        latency: 'زمن الاستجابة', milliseconds: 'مللي ثانية', settingsLoadFailed: 'تعذّر تحميل إعدادات المزود.',
+        settingsSaveFailed: 'تعذّر حفظ إعدادات المزود.', scanQueued: 'اكتمل فحص الصوت وأُضيفت التسجيلات المؤهلة إلى طابور التفريغ.',
+        scanFailed: 'تعذّر فحص التسجيلات غير المفرغة.', keyterms: 'الكلمات المفتاحية (اختيارية، مفصولة بفواصل)',
+        egyptianArabic: 'العربية المصرية', play: 'تشغيل', pause: 'إيقاف مؤقت', mute: 'كتم', unmute: 'إلغاء الكتم', seek: 'موضع التشغيل', audioUnavailable: 'الصوت غير متاح'
     }
 };
 const t = words[isRtl ? 'ar' : 'en'];
@@ -87,7 +141,7 @@ const t = words[isRtl ? 'ar' : 'en'];
             </div>
         </header>
 
-        <div class="flex gap-2 flex-wrap mb-5" role="tablist" aria-label="Quality workspace">
+        <div class="flex gap-2 flex-wrap mb-5" role="tablist" aria-label="<%= t.sectionLabel %>">
             <button class="q-tab active" role="tab" aria-selected="true" data-qtab="review" onclick="switchQTab('review')"><%= t.review %></button>
             <button class="q-tab" role="tab" aria-selected="false" data-qtab="profiles" onclick="switchQTab('profiles')"><%= t.profiles %></button>
             <button class="q-tab" role="tab" aria-selected="false" data-qtab="agents" onclick="switchQTab('agents')"><%= t.agents %></button>
@@ -103,7 +157,7 @@ const t = words[isRtl ? 'ar' : 'en'];
                     <div class="q-metric"><div class="q-metric-label"><%= t.voicemails %></div><div id="statVoicemails" class="q-metric-value">0</div></div>
                 </div>
                 <div class="q-engine">
-                    <span class="q-kicker"><%= t.sttConfigTitle %></span>
+                    <span class="q-kicker"><%= t.transcriptionStage %></span>
                     <strong id="reviewSttProvider" class="text-xs font-mono truncate">ElevenLabs / scribe_v3</strong>
                     <span id="reviewSttStatus" class="q-badge q-badge-fail">--</span>
                     <button class="q-btn" onclick="openSttSettings()"><%= t.configureStt %></button>
@@ -112,16 +166,17 @@ const t = words[isRtl ? 'ar' : 'en'];
 
             <div class="q-review-shell">
                 <div class="q-review-toolbar">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <h2 class="text-sm font-extrabold"><%= t.voiceQueue %></h2>
-                        <span id="reviewCount" class="q-kicker">0</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2"><h2><%= t.voiceQueue %></h2><span id="reviewCount" class="q-kicker"></span></div>
+                        <p class="q-help"><%= t.reviewHint %></p>
                     </div>
-                    <div class="flex items-center gap-2 flex-wrap">
+                    <div class="q-review-controls">
+                        <span class="q-kicker"><%= t.transcriptionMode %></span>
                         <div class="q-mode" role="group" aria-label="<%= t.transcriptionMode %>">
                             <button type="button" data-transcription-mode="manual" aria-pressed="true" onclick="setTranscriptionMode('manual')"><%= t.manual %></button>
                             <button type="button" data-transcription-mode="automatic" aria-pressed="false" onclick="setTranscriptionMode('automatic')"><%= t.automatic %></button>
                         </div>
-                        <div class="q-filter" role="group" aria-label="Filter transcripts">
+                        <div class="q-filter" role="group" aria-label="<%= t.filterType %>">
                             <button type="button" data-review-filter="all" aria-pressed="true" onclick="setReviewFilter('all')"><%= t.all %></button>
                             <button type="button" data-review-filter="call" aria-pressed="false" onclick="setReviewFilter('call')"><%= t.calls %></button>
                             <button type="button" data-review-filter="voicemail" aria-pressed="false" onclick="setReviewFilter('voicemail')"><%= t.voicemails %></button>
@@ -133,23 +188,28 @@ const t = words[isRtl ? 'ar' : 'en'];
                     <span><%= t.type %></span>
                     <span><%= t.party %></span>
                     <span><%= t.when %></span>
-                    <span><%= t.quality %></span>
-                    <span><%= t.transcript %></span>
+                    <span><%= t.transcriptionStage %></span>
+                    <span><%= t.evaluationStage %></span>
                 </div>
-                <div id="reviewList" class="q-table-body" aria-live="polite"></div>
+                <div id="reviewList" class="q-table-body" aria-live="polite" aria-busy="true"><div class="q-empty"><%= t.loading %></div></div>
+                <p id="reviewMsg" class="q-status-line q-review-message" role="status"></p>
             </div>
         </section>
 
         <div id="reviewBackdrop" class="q-drawer-backdrop" onclick="closeReviewDrawer()"></div>
-        <aside id="reviewDrawer" class="q-drawer" role="dialog" aria-modal="true" aria-labelledby="reviewDrawerTitle" aria-hidden="true">
+        <aside id="reviewDrawer" class="q-drawer" role="dialog" aria-modal="true" aria-labelledby="reviewDrawerTitle" aria-hidden="true" inert>
             <div class="q-drawer-head">
                 <div class="min-w-0">
-                    <div class="q-kicker">Voice Review</div>
+                    <div id="reviewDrawerKind" class="q-kicker"></div>
                     <h2 id="reviewDrawerTitle" class="q-inspector-title truncate"></h2>
                 </div>
-                <button class="q-btn" onclick="closeReviewDrawer()"><%= t.close %></button>
+                <button id="reviewClose" class="q-btn" onclick="closeReviewDrawer()"><%= t.close %></button>
             </div>
-            <div id="reviewInspector" class="q-drawer-body" aria-live="polite"></div>
+            <div class="q-drawer-body">
+                <div id="reviewRecording"></div>
+                <div id="reviewInspector" aria-live="polite"></div>
+                <p id="reviewDrawerMsg" class="q-status-line" role="status"></p>
+            </div>
         </aside>
 
         <section id="qtab-profiles" class="qtab-panel hidden" role="tabpanel">
@@ -171,57 +231,62 @@ const t = words[isRtl ? 'ar' : 'en'];
         <section id="qtab-settings" class="qtab-panel hidden" role="tabpanel">
             <div class="q-settings-grid">
                 <div class="panel rounded-xl p-5">
-                    <div class="flex items-center gap-2 mb-4"><h2 class="text-sm font-extrabold"><%= t.evaluationModel %></h2><span id="keyBadge" class="q-badge q-badge-fail">--</span></div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <header class="q-provider-heading">
+                        <div><span class="q-kicker"><%= t.evaluationStage %></span><h2><%= t.evaluationModel %></h2></div>
+                        <span id="keyBadge" class="q-badge">—</span>
+                    </header>
+                    <p class="q-help"><%= t.evaluationHint %></p>
+                    <div class="q-provider-fields grid grid-cols-1 md:grid-cols-2 gap-3">
                         <label class="text-[10px] font-bold"><%= t.provider %><select id="setProvider" class="q-input mt-1"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="custom">Custom (OpenAI-compatible)</option></select></label>
-                        <label class="text-[10px] font-bold"><%= t.model %><input id="setModel" class="q-input mt-1" placeholder="gpt-4o-mini"></label>
-                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiUrl %><input id="setApiUrl" class="q-input mt-1" placeholder="https://api.openai.com/v1"></label>
-                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiKey %><input id="setApiKey" type="password" class="q-input mt-1" autocomplete="new-password"></label>
+                        <label class="text-[10px] font-bold"><%= t.model %><input id="setModel" dir="ltr" class="q-input mt-1" placeholder="gpt-4o-mini"></label>
+                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiUrl %><input id="setApiUrl" dir="ltr" class="q-input mt-1" placeholder="https://api.openai.com/v1"></label>
+                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiKey %><input id="setApiKey" dir="ltr" type="password" class="q-input mt-1" autocomplete="new-password"></label>
                         <label class="text-[10px] font-bold"><%= t.temperature %><input id="setTemp" type="number" step="0.1" min="0" max="2" class="q-input mt-1"></label>
                         <label class="text-[10px] font-bold"><%= t.maxTokens %><input id="setMaxTokens" type="number" min="256" class="q-input mt-1"></label>
                         <label class="text-[10px] font-bold"><%= t.budget %><input id="setBudget" type="number" step="1" min="0" class="q-input mt-1"></label>
                         <label class="flex items-center gap-2 text-[10px] font-bold mt-5"><input id="setEnabled" type="checkbox" class="w-4 h-4"><%= t.enabled %></label>
                         <label class="flex items-center gap-2 text-[10px] font-bold mt-5"><input id="setEvidence" type="checkbox" class="w-4 h-4"><%= t.requireEvidence %></label>
                     </div>
-                    <div class="flex gap-2 mt-4"><button class="q-btn q-btn-primary" onclick="saveSettings()"><%= t.saveSettings %></button><button class="q-btn" onclick="testSettings()"><%= t.testConnection %></button><span id="settingsMsg" class="q-status-line self-center"></span></div>
+                    <div class="q-provider-actions">
+                        <button id="saveProviderButton" class="q-btn q-btn-primary" onclick="saveSettings()"><%= t.saveSettings %></button>
+                        <span id="settingsMsg" class="q-status-line" role="status"></span>
+                    </div>
+                    <section class="q-sample">
+                        <h3><%= t.sampleScoring %></h3>
+                        <p class="q-help"><%= t.sampleScoringHint %></p>
+                        <button id="scoreSampleButton" class="q-btn q-btn-sample" onclick="testSettings()"><%= t.sampleScoring %></button>
+                        <div id="scoreSampleResult" class="q-sample-result" role="status"></div>
+                    </section>
                 </div>
 
-                <div id="sttProviderCard" class="panel rounded-xl p-5">
-                    <div class="flex items-center justify-between gap-3 mb-1">
-                        <h2 class="text-sm font-extrabold"><%= t.sttSettings %></h2>
-                        <span id="qpSttKeyBadge" class="q-badge q-badge-fail">--</span>
-                    </div>
-                    <p class="text-[10px] leading-relaxed mb-4" style="color:var(--text-muted)"><%= t.sttHint %></p>
-                    <div class="q-provider-fixed">
-                        <div class="q-provider-mark">EL</div>
-                        <div class="min-w-0">
-                            <strong>ElevenLabs Scribe v3</strong>
-                            <span>Batch transcription · Arabic + English code-switching</span>
-                        </div>
-                        <span class="q-badge q-badge-pass">Only provider</span>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                        <label class="text-[10px] font-bold"><%= t.model %><input id="qpSttModel" class="q-input mt-1 font-mono" value="scribe_v3" readonly></label>
-                        <label class="text-[10px] font-bold"><%= t.language %><select id="qpSttLanguage" class="q-input mt-1"><option value="ar">Arabic / Egyptian</option></select></label>
-                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiUrl %><input id="qpSttApiUrl" class="q-input mt-1 font-mono" value="https://api.elevenlabs.io/v1/speech-to-text" readonly></label>
-                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiKey %><input id="qpSttApiKey" type="password" class="q-input mt-1 font-mono" autocomplete="new-password" placeholder="Leave blank to keep the saved key"></label>
-                        <label class="text-[10px] font-bold md:col-span-2">Keyterms (comma-separated, optional)<textarea id="qpSttPrompt" rows="2" class="q-input mt-1" placeholder="Sokrat, باقة, رقم الحساب"></textarea></label>
+                <div id="sttProviderCard" class="panel rounded-xl p-5" tabindex="-1">
+                    <header class="q-provider-heading">
+                        <div><span class="q-kicker"><%= t.transcriptionStage %></span><h2><bdi>ElevenLabs Scribe v3</bdi></h2></div>
+                        <span id="qpSttKeyBadge" class="q-badge">—</span>
+                    </header>
+                    <p class="q-help"><%= t.providerHint %></p>
+                    <div class="q-provider-fields grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <label class="text-[10px] font-bold"><%= t.language %><select id="qpSttLanguage" class="q-input mt-1"><option value="ar"><%= t.egyptianArabic %></option></select></label>
+                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiKey %><input id="qpSttApiKey" dir="ltr" type="password" class="q-input mt-1 font-mono" autocomplete="new-password"></label>
+                        <label class="text-[10px] font-bold md:col-span-2"><%= t.keyterms %><textarea id="qpSttPrompt" rows="2" dir="auto" class="q-input mt-1" placeholder="Sokrat, باقة, رقم الحساب"></textarea></label>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
                         <label class="flex items-center gap-2 text-[10px] font-bold"><input id="qpSttCalls" type="checkbox" class="w-4 h-4"><%= t.autoCalls %></label>
                         <label class="flex items-center gap-2 text-[10px] font-bold"><input id="qpSttVoicemails" type="checkbox" class="w-4 h-4"><%= t.autoVoicemails %></label>
                         <label class="flex items-center gap-2 text-[10px] font-bold"><%= t.minSeconds %><input id="qpSttMinDuration" type="number" min="1" max="120" class="q-input" style="max-width:5rem"></label>
                     </div>
-                    <div class="flex items-center gap-2 mt-3">
-                        <label class="flex items-center gap-2 text-[10px] font-bold"><input id="qpSttEnabled" type="checkbox" class="w-4 h-4" onchange="updateSttStrip()"><%= t.enabled %></label>
-                        <span class="q-status-line" id="qpSttMsg"></span>
+                    <label class="flex items-center gap-2 text-[10px] font-bold mt-3"><input id="qpSttEnabled" type="checkbox" class="w-4 h-4"><%= t.enabled %></label>
+                    <div class="q-provider-actions">
+                        <button id="saveSttButton" class="q-btn q-btn-primary" onclick="qpSaveSttSettings()"><%= t.saveStt %></button>
+                        <button id="scanButton" class="q-btn" onclick="qpScanQueue()"><%= t.scanStt %></button>
+                        <span class="q-status-line" id="qpSttMsg" role="status"></span>
                     </div>
-                    <div class="flex flex-wrap gap-2 mt-4">
-                        <button class="q-btn q-btn-primary" onclick="qpSaveSttSettings()"><%= t.saveStt %></button>
-                        <button class="q-btn" onclick="qpTestSttConnection()"><%= t.testStt %></button>
-                        <button class="q-btn" onclick="qpScanQueue()"><%= t.scanStt %></button>
-                    </div>
-                    <p class="text-[10px] mt-3" style="color:var(--text-muted)"><%= t.providerHint %></p>
+                    <section class="q-sample">
+                        <h3><%= t.sampleSpeech %></h3>
+                        <p class="q-help"><%= t.sampleSpeechHint %></p>
+                        <button id="speechSampleButton" class="q-btn q-btn-sample" onclick="qpTestSttConnection()"><%= t.sampleSpeech %></button>
+                        <div id="speechSampleResult" class="q-sample-result" role="status"></div>
+                    </section>
                 </div>
             </div>
         </section>
@@ -286,37 +351,38 @@ const t = words[isRtl ? 'ar' : 'en'];
                 <label class="block text-[10px] font-bold"><%= t.file %><input id="runMsgFile" class="q-input mt-1" placeholder="msg0000.wav"></label>
             </div>
             <label class="block text-[10px] font-bold mt-3"><%= t.selectProfile %><select id="runProfile" class="q-input mt-1"></select></label>
-            <div class="flex gap-2 mt-4"><button class="q-btn q-btn-primary" onclick="runEvaluation()"><%= t.run %></button><span id="runMsg" class="q-status-line self-center"></span></div>
+            <div class="q-provider-actions"><button id="runButton" class="q-btn q-btn-primary" onclick="runEvaluation()"><%= t.run %></button><span id="runMsg" class="q-status-line" role="status"></span></div>
         </div>
     </div>
 
     <script>
+        // Transcription is fixed to ElevenLabs Scribe v3.
+        const QP_STT_MODEL = 'scribe_v3';
+        const QP_STT_API_URL = 'https://api.elevenlabs.io/v1/speech-to-text';
         const I18N = <%- JSON.stringify(t) %>;
         let profiles = [];
         let agents = [];
         let reviewItems = [];
         let reviewFilter = 'all';
         let selectedReviewKey = null;
-        let sttProviderValue = 'elevenlabs';
+        let inspectorMarkup = '';
+        let reviewState = 'loading';
+        let reviewRequest = null;
+        let modeChanging = false;
+        let savedScoringProvider = '';
+        let savedScoringHasKey = false;
+        let qpSttEnabled = false;
         let qpSttHasSavedKey = false;
         let transcriptionMode = 'manual';
         let selectedReviewUniqueid = null;
         const transcribingUniqueids = new Set();
         let transcriptionPollTimer = null;
 
-        const STT_DEFAULTS = {
-            elevenlabs: { model: 'scribe_v3', url: 'https://api.elevenlabs.io/v1/speech-to-text', label: 'ElevenLabs' }
-        };
+        const scoreActions = ['saveProviderButton', 'scoreSampleButton'];
+        const speechActions = ['saveSttButton', 'speechSampleButton', 'scanButton'];
 
-        async function api(path, options = {}) {
-            const res = await fetch('/api/ai' + path, {
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-                ...options
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
-            return data;
+        function api(path, options) {
+            return jsonFetch('/api/ai' + path, options);
         }
 
         async function jsonFetch(url, options = {}) {
@@ -326,7 +392,7 @@ const t = words[isRtl ? 'ar' : 'en'];
                 ...options
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+            if (!res.ok) throw Object.assign(new Error(data.error || ('HTTP ' + res.status)), { status: res.status });
             return data;
         }
 
@@ -348,10 +414,12 @@ const t = words[isRtl ? 'ar' : 'en'];
         function openModal(id) { document.getElementById(id).classList.add('open'); }
         function closeModal(id) { document.getElementById(id).classList.remove('open'); }
         function openSttSettings() {
+            if (selectedReviewKey) closeReviewDrawer();
             switchQTab('settings');
             const card = document.getElementById('sttProviderCard');
             if (card) {
                 const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                card.focus({ preventScroll: true });
                 card.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
             }
         }
@@ -374,60 +442,139 @@ const t = words[isRtl ? 'ar' : 'en'];
                 document.getElementById('setBudget').value = s.monthly_budget_usd || 0;
                 document.getElementById('setEnabled').checked = Boolean(s.enabled);
                 document.getElementById('setEvidence').checked = Boolean(s.require_evidence);
-                const badge = document.getElementById('keyBadge');
-                badge.textContent = s.has_api_key ? I18N.hasKey : I18N.noKey;
-                badge.className = 'q-badge ' + (s.has_api_key ? 'q-badge-pass' : 'q-badge-fail');
-            } catch (err) { console.error(err); }
+                savedScoringProvider = providerEl.value;
+                savedScoringHasKey = Boolean(s.has_api_key);
+                updateScoringKey();
+                if (document.getElementById('settingsMsg').textContent === I18N.settingsLoadFailed) setStatus('settingsMsg', '');
+            } catch (_) { setStatus('settingsMsg', I18N.settingsLoadFailed, 'bad'); }
+        }
+
+        function updateScoringKey() {
+            const badge = document.getElementById('keyBadge');
+            const applies = savedScoringHasKey && document.getElementById('setProvider').value === savedScoringProvider;
+            badge.textContent = applies ? I18N.hasKey : I18N.noKey;
+            badge.className = 'q-badge ' + (applies ? 'q-badge-pass' : 'q-badge-muted');
+        }
+
+        function scoringConnection() {
+            return {
+                provider: document.getElementById('setProvider').value,
+                api_url: document.getElementById('setApiUrl').value,
+                model: document.getElementById('setModel').value,
+                api_key: document.getElementById('setApiKey').value
+            };
+        }
+
+        function setStatus(id, message, tone = '') {
+            const node = document.getElementById(id);
+            node.textContent = message;
+            node.classList.remove('q-status-ok', 'q-status-bad');
+            if (tone) node.classList.add('q-status-' + tone);
+        }
+
+        function setActionsDisabled(ids, disabled) {
+            for (const id of ids) document.getElementById(id).disabled = disabled;
         }
 
         async function saveSettings() {
-            const msg = document.getElementById('settingsMsg');
-            msg.textContent = '...';
+            if (document.getElementById('saveProviderButton').disabled) return;
+            setActionsDisabled(scoreActions, true);
+            setStatus('settingsMsg', I18N.loading);
+            const connection = scoringConnection();
             try {
                 await api('/settings', {
                     method: 'PUT',
                     body: JSON.stringify({
+                        ...connection,
                         enabled: document.getElementById('setEnabled').checked,
-                        provider: document.getElementById('setProvider').value,
-                        api_url: document.getElementById('setApiUrl').value,
-                        model: document.getElementById('setModel').value,
-                        api_key: document.getElementById('setApiKey').value,
                         temperature: Number(document.getElementById('setTemp').value || 0),
                         max_tokens: Number(document.getElementById('setMaxTokens').value || 4096),
                         monthly_budget_usd: Number(document.getElementById('setBudget').value || 0),
                         require_evidence: document.getElementById('setEvidence').checked
                     })
                 });
-                document.getElementById('setApiKey').value = '';
-                msg.textContent = I18N.saved;
+                const key = document.getElementById('setApiKey');
+                if (key.value === connection.api_key) key.value = '';
+                setStatus('settingsMsg', I18N.saved, 'ok');
                 await loadSettings();
-            } catch (err) { msg.textContent = err.message; }
+            } catch (_) {
+                setStatus('settingsMsg', I18N.settingsSaveFailed, 'bad');
+            } finally {
+                setActionsDisabled(scoreActions, false);
+            }
         }
 
-        async function testSettings() {
-            const msg = document.getElementById('settingsMsg');
-            msg.textContent = '...';
+        function outcomeMarkup(passed) {
+            return `<span class="q-badge ${passed ? 'q-badge-pass' : 'q-badge-fail'}">${passed ? I18N.pass : I18N.fail}</span>`;
+        }
+
+        function scoreSampleMarkup(data) {
+            const result = data.result;
+            if (!result || !Number.isFinite(result.overall_score) || typeof result.passed !== 'boolean' || !Array.isArray(result.criteria)) return '';
+            return `
+                <div class="q-stage-heading"><strong class="q-score"><bdi dir="ltr">${esc(result.overall_score)} / 100</bdi></strong>${outcomeMarkup(result.passed)}</div>
+                <h4>${I18N.summary}</h4><p dir="auto">${esc(result.summary)}</p>
+                <h4>${I18N.criteria}</h4>
+                <ul class="q-sample-criteria">${result.criteria.map(criterion => `
+                    <li>
+                        <div class="q-stage-heading"><bdi>${esc(criterion.label || criterion.key)}</bdi><strong><bdi>${esc(criterion.score)}</bdi></strong></div>
+                        ${criterion.comment ? `<p dir="auto">${esc(criterion.comment)}</p>` : ''}
+                        ${Array.isArray(criterion.evidence) ? criterion.evidence.map(entry => entry.quote ? `<blockquote dir="auto">“${esc(entry.quote)}”</blockquote>` : '').join('') : ''}
+                    </li>`).join('')}</ul>`;
+        }
+
+        async function runProviderSample({ actions, buttonId, resultId, provider, payload, request, markup }) {
+            const button = document.getElementById(buttonId);
+            if (button.disabled || !window.confirm(I18N.sampleConfirm.replace('{payload}', payload).replace('{provider}', ltrIsolate(provider)))) return;
+            setActionsDisabled(actions, true);
+            const result = document.getElementById(resultId);
+            setStatus(resultId, I18N.sampleRunning);
             try {
-                const data = await api('/settings/test', { method: 'POST' });
-                msg.textContent = data.success ? ('OK ' + data.latencyMs + 'ms') : ('Failed: ' + (data.error || data.sample || ''));
-            } catch (err) { msg.textContent = err.message; }
+                const data = await request();
+                const body = data.success && markup(data);
+                if (!body) throw new Error();
+                const latency = Number.isFinite(data.latencyMs)
+                    ? `<span class="q-help">${I18N.latency}: <bdi>${esc(data.latencyMs)}</bdi> ${I18N.milliseconds}</span>` : '';
+                result.innerHTML = `<div class="q-stage-heading"><strong class="q-status-ok">${I18N.sampleSucceeded} · <bdi>${esc(provider)}</bdi></strong>${latency}</div>${body}`;
+            } catch (err) {
+                const message = err.status === 401 || err.status === 403 ? I18N.sampleForbidden
+                    : err.status === 400 ? I18N.sampleSettingsInvalid
+                    : err.status === 429 ? I18N.sampleRateLimited
+                    : err.status === 504 ? I18N.sampleTimedOut : I18N.sampleFailed;
+                setStatus(resultId, message, 'bad');
+            } finally {
+                setActionsDisabled(actions, false);
+            }
         }
 
-        async function loadReview() {
+        function testSettings() {
+            const select = document.getElementById('setProvider');
+            return runProviderSample({
+                actions: scoreActions,
+                buttonId: 'scoreSampleButton',
+                resultId: 'scoreSampleResult',
+                provider: select.selectedOptions[0].textContent,
+                payload: I18N.sampleScoringPayload,
+                request: () => api('/settings/sample', { method: 'POST', body: JSON.stringify(scoringConnection()) }),
+                markup: scoreSampleMarkup
+            });
+        }
+
+        function loadReview() {
+            if (!reviewRequest) reviewRequest = fetchReview().finally(() => { reviewRequest = null; });
+            return reviewRequest;
+        }
+
+        async function fetchReview() {
             try {
                 const data = await api('/review?limit=75');
                 reviewItems = data.items || [];
+                reviewState = 'ready';
                 const s = data.stats || {};
                 document.getElementById('statEvaluations').textContent = Number(s.evaluations || 0);
                 document.getElementById('statAvg').textContent = s.avg_score == null ? '--' : s.avg_score;
                 document.getElementById('statPass').textContent = s.pass_rate == null ? '--' : s.pass_rate + '%';
                 document.getElementById('statVoicemails').textContent = Number(s.voicemails_completed || s.voicemails || 0);
-                for (const uid of [...transcribingUniqueids]) {
-                    const item = reviewItems.find(entry => entry.uniqueid === uid);
-                    if (item && (item.status === 'completed' || item.status === 'failed')) transcribingUniqueids.delete(uid);
-                }
-                renderReviewList();
-                syncTranscriptionPolling();
                 if (selectedReviewKey) {
                     let selected = reviewItems.find(item => itemKey(item) === selectedReviewKey);
                     if (!selected && selectedReviewUniqueid) selected = reviewItems.find(item => item.uniqueid === selectedReviewUniqueid);
@@ -438,8 +585,11 @@ const t = words[isRtl ? 'ar' : 'en'];
                         closeReviewDrawer();
                     }
                 }
-            } catch (err) {
-                document.getElementById('reviewList').innerHTML = '<div class="q-empty" style="color:#f87171">' + esc(err.message) + '</div>';
+                renderReviewList();
+                syncTranscriptionPolling();
+            } catch (_) {
+                reviewState = 'error';
+                renderReviewList();
             }
         }
 
@@ -456,14 +606,34 @@ const t = words[isRtl ? 'ar' : 'en'];
             if (item.kind === 'voicemail') return item.callerid ? (ltrIsolate(item.callerid) + ' → ' + (item.mailbox || '')) : (I18N.voicemailTranscript + ' · ' + (item.mailbox || ''));
             return ltrIsolate(item.src || '?') + ' → ' + ltrIsolate(item.dst || '?');
         }
-        function statusClass(status) {
-            if (status === 'completed') return 'q-badge-pass';
-            if (status === 'failed') return 'q-badge-fail';
-            return 'q-badge';
+        function transcriptionStatus(item) {
+            return transcribingUniqueids.has(item.uniqueid) ? 'pending' : item.status || 'none';
         }
         function statusLabel(status) {
             if (status === 'none') return I18N.notTranscribed;
-            return I18N[status] || status || I18N.pending;
+            return I18N[status] || status;
+        }
+        function transcriptionBadge(status) {
+            const tone = status === 'completed' ? 'pass' : status === 'failed' ? 'fail'
+                : status === 'pending' || status === 'processing' ? 'pending' : 'muted';
+            return `<span class="q-badge q-badge-${tone}">${esc(statusLabel(status))}</span>`;
+        }
+        function transcribeButton(item, status) {
+            if (transcriptionMode !== 'manual' || item.kind !== 'call' || !item.uniqueid || (status !== 'none' && status !== 'failed')) return '';
+            return `<button type="button" class="q-mini-btn" data-transcribe="${esc(item.uniqueid)}">${status === 'failed' ? I18N.retry : I18N.transcribe}</button>`;
+        }
+        function evaluationStatus(item) {
+            if (item.evaluation_id) {
+                const score = item.overall_score == null ? '—' : Number(item.overall_score);
+                return `<strong class="q-score"><bdi dir="ltr">${esc(score)} / 100</bdi></strong>${outcomeMarkup(Number(item.pass) === 1)}`;
+            }
+            const label = item.status === 'completed' ? I18N.notEvaluated : I18N.waitingForTranscript;
+            return `<span class="q-help">${label}</span>`;
+        }
+        function clearReviewFilters() {
+            document.getElementById('reviewSearch').value = '';
+            setReviewFilter('all');
+            document.getElementById('reviewSearch').focus();
         }
         function setReviewFilter(filter) {
             reviewFilter = filter;
@@ -472,9 +642,7 @@ const t = words[isRtl ? 'ar' : 'en'];
             ensureReviewSelection();
         }
         function ensureReviewSelection() {
-            const list = filteredReviewItems();
-            if (!selectedReviewKey) return;
-            if (!list.some(item => itemKey(item) === selectedReviewKey)) closeReviewDrawer();
+            if (selectedReviewKey && !filteredReviewItems().some(item => itemKey(item) === selectedReviewKey)) closeReviewDrawer();
         }
         function onReviewSearch() {
             renderReviewList();
@@ -490,45 +658,65 @@ const t = words[isRtl ? 'ar' : 'en'];
             });
         }
         function renderReviewList() {
-            const list = filteredReviewItems();
+            if (reviewState === 'loading') return;
             const target = document.getElementById('reviewList');
-            document.getElementById('reviewCount').textContent = (list.length === reviewItems.length ? list.length : list.length + ' / ' + reviewItems.length) + ' ' + I18N.items;
-            if (!list.length) {
-                target.innerHTML = '<div class="q-empty">' + esc(I18N.noReview) + '</div>';
+            const count = document.getElementById('reviewCount');
+            target.setAttribute('aria-busy', 'false');
+            if (reviewState === 'error') {
+                count.textContent = '';
+                target.innerHTML = `<div class="q-empty"><strong class="q-status-bad">${I18N.reviewLoadFailed}</strong><button type="button" class="q-btn" onclick="loadReview()">${I18N.retryLoad}</button></div>`;
                 return;
             }
+            const list = filteredReviewItems();
+            count.textContent = (list.length === reviewItems.length ? list.length : list.length + ' / ' + reviewItems.length) + ' ' + I18N.items;
+            if (!list.length) {
+                target.innerHTML = reviewItems.length
+                    ? `<div class="q-empty"><strong>${I18N.noMatches}</strong><button type="button" class="q-btn" onclick="clearReviewFilters()">${I18N.clearFilters}</button></div>`
+                    : `<div class="q-empty">${I18N.noReview}</div>`;
+                return;
+            }
+            const focused = document.activeElement;
+            const focusKey = focused?.closest('[data-review-key]')?.dataset.reviewKey;
+            const focusTranscribe = Boolean(focused?.matches('[data-transcribe]'));
             target.innerHTML = list.map(item => {
                 const key = itemKey(item);
-                const score = item.overall_score == null ? '—' : Number(item.overall_score).toFixed(0);
-                const passClass = item.pass === 1 ? 'q-badge-pass' : item.pass === 0 ? 'q-badge-fail' : 'q-badge';
-                const busy = item.status === 'pending' || item.status === 'processing' || transcribingUniqueids.has(item.uniqueid);
-                const quality = item.overall_score == null
-                    ? `<span class="q-badge ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span>`
-                    : `<span class="q-score">${score}</span><span class="q-badge ${passClass}">${item.pass ? I18N.pass : I18N.fail}</span>`;
-                const manualButton = transcriptionMode === 'manual' && item.kind === 'call' && item.uniqueid && !busy && item.status !== 'completed'
-                    ? `<button type="button" class="q-mini-btn" data-transcribe="${esc(item.uniqueid)}" title="${item.status === 'failed' ? I18N.retry : I18N.transcribe}">${item.status === 'failed' ? I18N.retry : I18N.transcribe}</button>`
-                    : '';
-                const preview = busy ? I18N.transcribing : (item.transcript ? String(item.transcript).replace(/\s+/g, ' ').slice(0, 220) : '—');
+                const status = transcriptionStatus(item);
                 const partyMeta = item.kind === 'call'
-                    ? `${item.duration_sec == null ? '-' : item.duration_sec + 's'}${item.profile_name ? ' · ' + item.profile_name : ''}`
-                    : `${I18N.mailbox} ${item.mailbox || '-'} · ${item.msg_file || ''}`;
+                    ? item.duration_sec == null ? '' : `${I18N.duration}: ${ltrIsolate(fmtAudioTime(Number(item.duration_sec)))}`
+                    : `${I18N.mailbox} ${ltrIsolate(item.mailbox || '—')}`;
                 return `
-                    <div class="q-table-row ${busy ? 'q-row-busy' : ''}" role="button" tabindex="0" data-review-key="${esc(key)}" aria-current="${key === selectedReviewKey ? 'true' : 'false'}">
-                        <span class="q-col-type"><span class="q-type-badge">${item.kind === 'voicemail' ? 'VM' : 'CALL'}</span></span>
-                        <span class="q-col-party min-w-0"><span class="q-party-title">${esc(itemTitle(item))}</span><span class="q-party-meta">${esc(partyMeta)}</span></span>
-                        <span class="q-col-when q-when">${esc(fmtDate(itemDate(item)))}</span>
-                        <span class="q-col-quality q-quality">${quality}${manualButton}</span>
-                        <span class="q-col-preview q-preview" dir="auto">${esc(preview)}</span>
-                        ${busy ? '<span class="q-row-progress" aria-label="Transcribing"><i></i></span>' : ''}
+                    <div class="q-table-row" data-review-key="${esc(key)}" aria-current="${key === selectedReviewKey}">
+                        <span class="q-col-type"><span class="q-type-badge">${item.kind === 'voicemail' ? I18N.voicemailTranscript : I18N.callTranscript}</span></span>
+                        <button type="button" class="q-col-party q-row-open" aria-haspopup="dialog">
+                            <span class="q-party-title">${esc(itemTitle(item))}</span><span class="q-party-meta">${esc(partyMeta)}</span>
+                        </button>
+                        <span class="q-col-when q-when"><bdi>${esc(fmtDate(itemDate(item)))}</bdi></span>
+                        <div class="q-states">
+                            <span class="q-mobile-label q-kicker">${I18N.transcriptionStage}</span>
+                            <span class="q-stage-heading">${transcriptionBadge(status)}${transcribeButton(item, status)}</span>
+                            ${item.transcript ? `<span class="q-preview" dir="auto">${esc(item.transcript.replace(/\s+/g, ' ').slice(0, 220))}</span>` : ''}
+                        </div>
+                        <div class="q-states">
+                            <span class="q-mobile-label q-kicker">${I18N.evaluationStage}</span>
+                            <span class="q-stage-heading">${evaluationStatus(item)}</span>
+                        </div>
                     </div>`;
             }).join('');
+            if (focusKey) {
+                const row = reviewRow(focusKey);
+                ((focusTranscribe && row?.querySelector('[data-transcribe]')) || row?.querySelector('.q-row-open'))?.focus({ preventScroll: true });
+            }
+        }
+        function reviewRow(key) {
+            return document.getElementById('reviewList').querySelector(`[data-review-key="${CSS.escape(key)}"]`);
         }
         function selectReviewItem(key) {
             const item = reviewItems.find(entry => itemKey(entry) === key);
             if (!item) return;
             selectedReviewKey = key;
             selectedReviewUniqueid = item.uniqueid || null;
-            renderReviewList();
+            reviewRow(key)?.setAttribute('aria-current', 'true');
+            setStatus('reviewDrawerMsg', '');
             renderInspector(item);
             openReviewDrawer();
         }
@@ -537,85 +725,90 @@ const t = words[isRtl ? 'ar' : 'en'];
             const drawer = document.getElementById('reviewDrawer');
             drawer.classList.add('open');
             drawer.setAttribute('aria-hidden', 'false');
+            drawer.inert = false;
             document.body.classList.add('q-drawer-open');
+            document.getElementById('reviewClose').focus();
         }
         function closeReviewDrawer() {
+            const row = selectedReviewKey && reviewRow(selectedReviewKey);
             selectedReviewKey = null;
             selectedReviewUniqueid = null;
             document.getElementById('reviewBackdrop').classList.remove('open');
             const drawer = document.getElementById('reviewDrawer');
             drawer.classList.remove('open');
             drawer.setAttribute('aria-hidden', 'true');
+            drawer.inert = true;
             document.body.classList.remove('q-drawer-open');
-            document.getElementById('reviewDrawerTitle').textContent = '';
+            document.getElementById('reviewRecording').innerHTML = '';
             document.getElementById('reviewInspector').innerHTML = '';
-            renderReviewList();
+            inspectorMarkup = '';
+            row?.setAttribute('aria-current', 'false');
+            (row?.querySelector('.q-row-open') || document.getElementById('reviewSearch')).focus({ preventScroll: true });
         }
         function updateTranscriptionModeButtons() {
             document.querySelectorAll('[data-transcription-mode]').forEach(btn => {
                 btn.setAttribute('aria-pressed', btn.dataset.transcriptionMode === transcriptionMode ? 'true' : 'false');
+                btn.disabled = modeChanging;
             });
         }
         async function setTranscriptionMode(mode) {
-            if (mode !== 'manual' && mode !== 'automatic') return;
+            if (modeChanging || mode === transcriptionMode) return;
             if (mode === 'automatic' && !qpSttHasSavedKey) {
-                alert('Add the ElevenLabs API key before enabling automatic transcription.');
+                setStatus('qpSttMsg', I18N.needsSttKey, 'bad');
                 openSttSettings();
                 return;
             }
-            if (mode === transcriptionMode) return;
-            const previous = transcriptionMode;
-            transcriptionMode = mode;
-            const autoCalls = document.getElementById('qpSttCalls');
-            if (autoCalls) autoCalls.checked = mode === 'automatic';
+            modeChanging = true;
+            setStatus('reviewMsg', '');
             updateTranscriptionModeButtons();
-            renderReviewList();
             try {
-                await jsonFetch('/api/config/stt/transcription-mode', {
-                    method: 'POST',
-                    body: JSON.stringify({ mode })
-                });
-                if (mode === 'automatic') setTimeout(loadReview, 1200);
-            } catch (err) {
-                transcriptionMode = previous;
-                updateTranscriptionModeButtons();
+                await jsonFetch('/api/config/stt/transcription-mode', { method: 'POST', body: JSON.stringify({ mode }) });
+                transcriptionMode = mode;
+                document.getElementById('qpSttCalls').checked = mode === 'automatic';
                 renderReviewList();
-                alert(err.message);
+                if (mode === 'automatic') setTimeout(loadReview, 1200);
+            } catch (_) {
+                setStatus('reviewMsg', I18N.modeChangeFailed, 'bad');
+            } finally {
+                modeChanging = false;
+                updateTranscriptionModeButtons();
             }
         }
         async function requestCallTranscription(uniqueid) {
             if (!uniqueid || transcribingUniqueids.has(uniqueid)) return;
             if (!qpSttHasSavedKey) {
-                alert('Add the ElevenLabs API key before transcribing calls.');
+                setStatus('qpSttMsg', I18N.needsSttKey, 'bad');
                 openSttSettings();
                 return;
             }
+            setStatus('reviewMsg', '');
+            setStatus('reviewDrawerMsg', '');
             transcribingUniqueids.add(uniqueid);
             renderReviewList();
+            if (selectedReviewKey && selectedReviewUniqueid === uniqueid) renderInspector(reviewItems.find(item => item.uniqueid === uniqueid));
             try {
                 await jsonFetch('/api/transcripts/call/' + encodeURIComponent(uniqueid) + '/transcribe', {
                     method: 'POST',
                     body: JSON.stringify({ language: 'ar' })
                 });
-                await loadReview();
+                if (reviewRequest) await reviewRequest;
+                transcribingUniqueids.delete(uniqueid);
+                const item = reviewItems.find(entry => entry.uniqueid === uniqueid);
+                if (item) item.status = 'pending';
                 syncTranscriptionPolling();
-            } catch (err) {
+                await loadReview();
+            } catch (_) {
                 transcribingUniqueids.delete(uniqueid);
                 renderReviewList();
-                alert(err.message);
+                const drawerActive = selectedReviewKey && selectedReviewUniqueid === uniqueid;
+                if (drawerActive) renderInspector(reviewItems.find(item => item.uniqueid === uniqueid));
+                setStatus(drawerActive ? 'reviewDrawerMsg' : 'reviewMsg', I18N.transcriptionRequestFailed, 'bad');
             }
         }
         function syncTranscriptionPolling() {
             const active = transcribingUniqueids.size > 0 || reviewItems.some(item => item.status === 'pending' || item.status === 'processing');
             if (active && !transcriptionPollTimer) {
-                transcriptionPollTimer = setInterval(async () => {
-                    await loadReview();
-                    const stillActive = transcribingUniqueids.size > 0 || reviewItems.some(item => item.status === 'pending' || item.status === 'processing');
-                    if (!stillActive) {
-                        clearInterval(transcriptionPollTimer);
-                        transcriptionPollTimer = null;
-                    }
-                }, 3000);
+                transcriptionPollTimer = setInterval(loadReview, 3000);
             } else if (!active && transcriptionPollTimer) {
                 clearInterval(transcriptionPollTimer);
                 transcriptionPollTimer = null;
@@ -636,17 +829,17 @@ const t = words[isRtl ? 'ar' : 'en'];
         function mediaPlayerMarkup(src) {
             return `
                 <div class="q-player" data-audio-src="${esc(src)}">
-                    <button type="button" class="q-player-btn" data-audio-toggle aria-label="Play">
+                    <button type="button" class="q-player-btn" data-audio-toggle aria-label="${I18N.play}">
                         <svg data-audio-play-icon fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                         <svg data-audio-pause-icon class="hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
                     </button>
                     <div class="q-player-core">
-                        <div class="q-player-track" data-audio-seek role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+                        <div class="q-player-track" data-audio-seek role="slider" tabindex="0" aria-label="${I18N.seek}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
                             <div class="q-player-rail"><div class="q-player-fill" data-audio-fill></div></div>
                         </div>
                         <div class="q-player-times"><span data-audio-current>0:00</span><span data-audio-duration>--:--</span></div>
                     </div>
-                    <button type="button" class="q-player-mute" data-audio-mute aria-label="Mute">
+                    <button type="button" class="q-player-mute" data-audio-mute aria-label="${I18N.mute}">
                         <svg data-audio-volume-icon fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
                         <svg data-audio-muted-icon class="hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4V5zM17 9l4 6M21 9l-4 6"/></svg>
                     </button>
@@ -671,7 +864,7 @@ const t = words[isRtl ? 'ar' : 'en'];
                 const setPlaying = playing => {
                     playIcon.classList.toggle('hidden', playing);
                     pauseIcon.classList.toggle('hidden', !playing);
-                    toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+                    toggle.setAttribute('aria-label', playing ? I18N.pause : I18N.play);
                 };
                 const update = () => {
                     const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -694,7 +887,7 @@ const t = words[isRtl ? 'ar' : 'en'];
                 audio.addEventListener('loadedmetadata', update);
                 audio.addEventListener('error', () => {
                     player.classList.add('q-player-error');
-                    duration.textContent = 'unavailable';
+                    duration.textContent = I18N.audioUnavailable;
                 });
                 seek.addEventListener('click', event => {
                     if (!Number.isFinite(audio.duration) || !audio.duration) return;
@@ -717,41 +910,59 @@ const t = words[isRtl ? 'ar' : 'en'];
                     audio.muted = !audio.muted;
                     volumeIcon.classList.toggle('hidden', audio.muted);
                     mutedIcon.classList.toggle('hidden', !audio.muted);
-                    mute.setAttribute('aria-label', audio.muted ? 'Unmute' : 'Mute');
+                    mute.setAttribute('aria-label', audio.muted ? I18N.unmute : I18N.mute);
                 });
                 update();
             });
         }
         function renderInspector(item) {
+            if (!item) return;
             const target = document.getElementById('reviewInspector');
-            if (!item) { target.innerHTML = ''; return; }
+            const recording = document.getElementById('reviewRecording');
+            const isCall = item.kind === 'call';
             document.getElementById('reviewDrawerTitle').textContent = itemTitle(item);
-            const audio = audioUrl(item);
-            const status = `<span class="q-badge ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span>`;
-            const evalBlock = item.evaluation_id ? `
-                <div class="panel rounded-lg p-3 mt-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <div><div class="q-kicker">${esc(I18N.reviewed)}</div><div class="text-lg font-black">${item.overall_score ?? '--'} <span class="q-badge ${item.pass ? 'q-badge-pass' : 'q-badge-fail'}">${item.pass ? I18N.pass : I18N.fail}</span></div></div>
-                        <button class="q-btn" onclick="openEvaluation(${Number(item.evaluation_id)})">${I18N.openScorecard}</button>
-                    </div>
-                    <div class="text-[11px] mt-1" style="color:var(--text-muted)">${esc(item.profile_name || '')}</div>
-                </div>` : '';
-            const meta = item.kind === 'call'
-                ? `<div class="grid grid-cols-2 gap-2 text-[11px] mt-2"><div><span class="q-kicker">${I18N.from}</span><br><bdi class="ltr-num" dir="ltr">${esc(item.src || '-')}</bdi></div><div><span class="q-kicker">${I18N.to}</span><br><bdi class="ltr-num" dir="ltr">${esc(item.dst || '-')}</bdi></div><div><span class="q-kicker">${I18N.duration}</span><br>${esc(item.duration_sec == null ? '-' : item.duration_sec + 's')}</div><div><span class="q-kicker">${I18N.call}</span><br><span class="font-mono">${esc(item.uniqueid || '')}</span></div></div>`
-                : `<div class="grid grid-cols-2 gap-2 text-[11px] mt-2"><div><span class="q-kicker">${I18N.mailbox}</span><br>${esc(item.mailbox || '-')}</div><div><span class="q-kicker">${I18N.from}</span><br><bdi class="ltr-num" dir="ltr">${esc(item.callerid || '-')}</bdi></div><div><span class="q-kicker">${I18N.file}</span><br><span class="font-mono">${esc(item.msg_file || '')}</span></div><div><span class="q-kicker">${I18N.provider}</span><br>${esc(item.engine || '-')} / ${esc(item.model_used || '-')}</div></div>`;
-            target.innerHTML = `
-                <div class="flex items-center justify-between gap-2">
-                    <div class="q-kicker">${item.kind === 'voicemail' ? I18N.voicemailTranscript : I18N.callTranscript}</div>
-                    ${status}
-                </div>
-                ${meta}
-                ${audio ? mediaPlayerMarkup(audio) : ''}
-                ${evalBlock}
-                <div class="q-kicker mt-4 mb-1">${I18N.transcript}</div>
-                <div class="panel rounded-lg p-3 q-transcript text-xs" dir="auto">${esc(item.transcript || I18N.noTranscript)}</div>
-                ${item.error_message ? `<div class="text-[10px] mt-2" style="color:#f87171">${esc(item.error_message)}</div>` : ''}
-            `;
-            initMediaPlayers(target);
+            document.getElementById('reviewDrawerKind').textContent = isCall ? I18N.callTranscript : I18N.voicemailTranscript;
+            if (!recording.hasChildNodes()) {
+                const meta = isCall
+                    ? [[I18N.from, item.src], [I18N.to, item.dst], [I18N.duration, item.duration_sec == null ? null : fmtAudioTime(Number(item.duration_sec))], [I18N.call, item.uniqueid]]
+                    : [[I18N.mailbox, item.mailbox], [I18N.from, item.callerid], [I18N.file, item.msg_file]];
+                const audio = audioUrl(item);
+                recording.innerHTML = `<dl class="q-recording-meta">${meta.map(([label, value]) => `
+                    <div><dt class="q-kicker">${label}</dt><dd><bdi>${esc(value || '—')}</bdi></dd></div>`).join('')}</dl>`
+                    + (audio ? mediaPlayerMarkup(audio) : '');
+                initMediaPlayers(recording);
+            }
+            const status = transcriptionStatus(item);
+            const description = status === 'failed' ? I18N.transcriptionFailed : status === 'pending' ? I18N.queuedTranscription
+                : status === 'processing' ? I18N.transcribing : I18N.noTranscript;
+            const evalAction = item.evaluation_id
+                ? `<button type="button" class="q-btn" onclick="openEvaluation(${Number(item.evaluation_id)})">${I18N.openScorecard}</button>`
+                : item.status !== 'completed' ? ''
+                : profiles.some(profile => profile.active)
+                    ? `<button type="button" class="q-btn q-btn-primary" onclick="openSelectedRunModal()">${I18N.evaluateThis}</button>`
+                    : `<p class="q-help">${I18N.noActiveProfiles}</p>`;
+            const markup = `
+                <section class="q-stage">
+                    <header class="q-stage-heading">
+                        <h3><bdi>1.</bdi> ${I18N.transcriptionStage}</h3>
+                        ${transcriptionBadge(status)}
+                    </header>
+                    ${item.transcript
+                        ? `<div class="q-transcript" dir="auto">${esc(item.transcript)}</div>`
+                        : `<p class="${status === 'failed' ? 'q-status-bad' : 'q-help'}">${description}</p>`}
+                    ${transcribeButton(item, status)}
+                </section>
+                <section class="q-stage">
+                    <header class="q-stage-heading"><h3><bdi>2.</bdi> ${I18N.evaluationStage}</h3></header>
+                    <div class="q-stage-heading">${evaluationStatus(item)}</div>
+                    ${item.profile_name ? `<p class="q-help" dir="auto">${esc(item.profile_name)}</p>` : ''}
+                    ${evalAction}
+                </section>`;
+            if (inspectorMarkup !== markup) {
+                if (target.contains(document.activeElement)) document.getElementById('reviewClose').focus({ preventScroll: true });
+                target.innerHTML = markup;
+                inspectorMarkup = markup;
+            }
         }
         async function loadAgents() {
             try {
@@ -959,47 +1170,47 @@ const t = words[isRtl ? 'ar' : 'en'];
             syncCustomSelect(document.getElementById('runTargetType'));
         }
 
-        function openRunModal() {
-            if (!profiles.length) { alert(I18N.noProfiles); return; }
-            document.getElementById('runTargetType').value = 'call';
+        function openSelectedRunModal() {
+            const item = reviewItems.find(entry => itemKey(entry) === selectedReviewKey);
+            if (!item || item.status !== 'completed') return;
+            closeReviewDrawer();
+            openRunModal(item);
+        }
+        function openRunModal(item) {
+            if (!profiles.some(profile => profile.active)) { alert(I18N.noActiveProfiles); return; }
+            document.getElementById('runTargetType').value = item?.kind === 'voicemail' ? 'voicemail' : 'call';
+            document.getElementById('runUniqueid').value = item?.uniqueid || '';
+            document.getElementById('runMailbox').value = item?.mailbox || '';
+            document.getElementById('runMsgFile').value = item?.msg_file || '';
+            setStatus('runMsg', '');
             toggleRunTargetFields();
             openModal('runModal');
         }
 
         async function runEvaluation() {
-            const msg = document.getElementById('runMsg');
+            const button = document.getElementById('runButton');
+            if (button.disabled) return;
             const targetType = document.getElementById('runTargetType').value;
             const profileId = Number(document.getElementById('runProfile').value);
             const payload = targetType === 'voicemail'
                 ? { target_type: 'voicemail', mailbox: document.getElementById('runMailbox').value.trim(), msg_file: document.getElementById('runMsgFile').value.trim(), profile_id: profileId }
                 : { uniqueid: document.getElementById('runUniqueid').value.trim(), profile_id: profileId };
-            msg.textContent = '...';
+            button.disabled = true;
+            setStatus('runMsg', I18N.loading);
             try {
                 const data = await api('/evaluations/run', { method: 'POST', body: JSON.stringify(payload) });
-                msg.textContent = data.job ? ('Queued #' + data.job.id) : I18N.saved;
-                setTimeout(loadReview, 1500);
-            } catch (err) { msg.textContent = err.message; }
-        }
-
-        function selectSttProvider(provider, applyDefaults = true) {
-            sttProviderValue = 'elevenlabs';
-            const def = STT_DEFAULTS.elevenlabs;
-            if (applyDefaults) {
-                const model = document.getElementById('qpSttModel');
-                const url = document.getElementById('qpSttApiUrl');
-                if (model) model.value = def.model;
-                if (url) url.value = def.url;
+                setStatus('runMsg', I18N.evaluationQueued, 'ok');
+                if (data.job) setTimeout(loadReview, 1500);
+            } catch (_) {
+                setStatus('runMsg', I18N.evaluationRunFailed, 'bad');
+            } finally {
+                button.disabled = false;
             }
-            updateSttStrip();
         }
 
         function updateSttStrip() {
-            const def = STT_DEFAULTS.elevenlabs;
-            const provider = document.getElementById('reviewSttProvider');
-            if (provider) provider.textContent = def.label + ' / ' + (document.getElementById('qpSttModel')?.value || def.model);
             const badge = document.getElementById('reviewSttStatus');
-            if (!badge) return;
-            if (!document.getElementById('qpSttEnabled')?.checked) {
+            if (!qpSttEnabled) {
                 badge.textContent = I18N.disabled;
                 badge.className = 'q-badge q-badge-fail';
             } else if (!qpSttHasSavedKey) {
@@ -1016,10 +1227,7 @@ const t = words[isRtl ? 'ar' : 'en'];
                 const data = await jsonFetch('/api/config/stt');
                 const s = data.settings || {};
                 qpSttHasSavedKey = Number(s.has_api_key) === 1;
-                const loadedProvider = 'elevenlabs';
-                selectSttProvider(loadedProvider, false);
-                document.getElementById('qpSttModel').value = 'scribe_v3';
-                document.getElementById('qpSttApiUrl').value = 'https://api.elevenlabs.io/v1/speech-to-text';
+                qpSttEnabled = Boolean(Number(s.enabled));
                 const sttLanguageEl = document.getElementById('qpSttLanguage');
                 sttLanguageEl.value = s.language || 'ar';
                 syncCustomSelect(sttLanguageEl);
@@ -1028,31 +1236,35 @@ const t = words[isRtl ? 'ar' : 'en'];
                 transcriptionMode = Number(s.transcribe_calls) ? 'automatic' : 'manual';
                 updateTranscriptionModeButtons();
                 if (reviewItems.length) renderReviewList();
+                if (selectedReviewKey) renderInspector(reviewItems.find(item => itemKey(item) === selectedReviewKey));
                 document.getElementById('qpSttVoicemails').checked = Boolean(Number(s.transcribe_voicemails));
                 document.getElementById('qpSttMinDuration').value = Number(s.min_duration_sec || 3);
-                document.getElementById('qpSttEnabled').checked = Boolean(Number(s.enabled));
-                document.getElementById('qpSttApiKey').value = '';
+                document.getElementById('qpSttEnabled').checked = qpSttEnabled;
                 const badge = document.getElementById('qpSttKeyBadge');
                 badge.textContent = qpSttHasSavedKey ? I18N.keySaved : I18N.keyMissing;
                 badge.className = 'q-badge ' + (qpSttHasSavedKey ? 'q-badge-pass' : 'q-badge-fail');
                 updateSttStrip();
-            } catch (err) {
-                document.getElementById('qpSttMsg').textContent = err.message;
+                if (document.getElementById('qpSttMsg').textContent === I18N.settingsLoadFailed) setStatus('qpSttMsg', '');
+            } catch (_) {
+                setStatus('qpSttMsg', I18N.settingsLoadFailed, 'bad');
             }
         }
 
         async function qpSaveSttSettings() {
-            const msg = document.getElementById('qpSttMsg');
-            msg.textContent = '...';
+            if (document.getElementById('saveSttButton').disabled) return;
+            setActionsDisabled(speechActions, true);
+            setStatus('qpSttMsg', I18N.loading);
+            const key = document.getElementById('qpSttApiKey');
+            const submittedKey = key.value;
             try {
                 await jsonFetch('/api/config/stt', {
                     method: 'PUT',
                     body: JSON.stringify({
                         enabled: document.getElementById('qpSttEnabled').checked,
                         provider: 'elevenlabs',
-                        api_key: document.getElementById('qpSttApiKey').value,
-                        api_url: document.getElementById('qpSttApiUrl').value,
-                        model_name: document.getElementById('qpSttModel').value,
+                        api_key: submittedKey,
+                        api_url: QP_STT_API_URL,
+                        model_name: QP_STT_MODEL,
                         language: document.getElementById('qpSttLanguage').value,
                         prompt: document.getElementById('qpSttPrompt').value,
                         transcribe_calls: document.getElementById('qpSttCalls').checked ? 1 : 0,
@@ -1060,73 +1272,80 @@ const t = words[isRtl ? 'ar' : 'en'];
                         min_duration_sec: Number(document.getElementById('qpSttMinDuration').value || 3)
                     })
                 });
-                msg.textContent = I18N.sttSaved;
-                msg.className = 'q-status-line q-status-ok';
+                if (key.value === submittedKey) key.value = '';
+                setStatus('qpSttMsg', I18N.sttSaved, 'ok');
                 await qpLoadSttSettings();
-            } catch (err) {
-                msg.textContent = err.message;
-                msg.className = 'q-status-line q-status-bad';
+            } catch (_) {
+                setStatus('qpSttMsg', I18N.settingsSaveFailed, 'bad');
+            } finally {
+                setActionsDisabled(speechActions, false);
             }
         }
 
-        async function qpTestSttConnection() {
-            const msg = document.getElementById('qpSttMsg');
-            msg.textContent = '...';
-            try {
-                const data = await jsonFetch('/api/config/stt/test-connection', {
+        function qpTestSttConnection() {
+            return runProviderSample({
+                actions: speechActions,
+                buttonId: 'speechSampleButton',
+                resultId: 'speechSampleResult',
+                provider: 'ElevenLabs Scribe v3',
+                payload: I18N.sampleSpeechPayload,
+                request: () => jsonFetch('/api/config/stt/test-connection', {
                     method: 'POST',
                     body: JSON.stringify({
                         provider: 'elevenlabs',
                         api_key: document.getElementById('qpSttApiKey').value,
-                        api_url: document.getElementById('qpSttApiUrl').value,
-                        model_name: document.getElementById('qpSttModel').value,
+                        api_url: QP_STT_API_URL,
+                        model_name: QP_STT_MODEL,
                         language: document.getElementById('qpSttLanguage').value,
-                        prompt: document.getElementById('qpSttPrompt').value
+                        prompt: ''
                     })
-                });
-                msg.textContent = data.success ? ('OK ' + data.latencyMs + 'ms') : (data.error || 'Failed');
-                msg.className = 'q-status-line ' + (data.success ? 'q-status-ok' : 'q-status-bad');
-            } catch (err) {
-                msg.textContent = err.message;
-                msg.className = 'q-status-line q-status-bad';
-            }
+                }),
+                markup: data => typeof data.sampleResult === 'string'
+                    ? `<h4>${I18N.recognizedSpeech}</h4><p dir="auto">${esc(data.sampleResult.trim() || I18N.noRecognizedSpeech)}</p>` : ''
+            });
         }
 
         async function qpScanQueue() {
-            const msg = document.getElementById('qpSttMsg');
-            msg.textContent = '...';
+            if (document.getElementById('scanButton').disabled) return;
+            setActionsDisabled(speechActions, true);
+            setStatus('qpSttMsg', I18N.loading);
             try {
                 await jsonFetch('/api/transcripts/scan', { method: 'POST', body: '{}' });
-                msg.textContent = I18N.evaluationQueued;
-                msg.className = 'q-status-line q-status-ok';
-            } catch (err) {
-                msg.textContent = err.message;
-                msg.className = 'q-status-line q-status-bad';
+                setStatus('qpSttMsg', I18N.scanQueued, 'ok');
+                await loadReview();
+            } catch (_) {
+                setStatus('qpSttMsg', I18N.scanFailed, 'bad');
+            } finally {
+                setActionsDisabled(speechActions, false);
             }
         }
 
+        document.getElementById('setProvider').addEventListener('change', updateScoringKey);
+        function onReviewTranscribe(event) {
+            const button = event.target.closest('[data-transcribe]');
+            if (!button) return false;
+            requestCallTranscription(button.dataset.transcribe);
+            return true;
+        }
+        document.getElementById('reviewInspector').addEventListener('click', onReviewTranscribe);
         document.getElementById('reviewList').addEventListener('click', event => {
-            const transcribe = event.target.closest('[data-transcribe]');
-            if (transcribe) {
-                event.stopPropagation();
-                requestCallTranscription(transcribe.dataset.transcribe);
-                return;
-            }
+            if (onReviewTranscribe(event)) return;
             const row = event.target.closest('[data-review-key]');
             if (row) selectReviewItem(row.dataset.reviewKey);
         });
-        document.getElementById('reviewList').addEventListener('keydown', event => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            if (event.target.closest('[data-transcribe]')) return;
-            const row = event.target.closest('[data-review-key]');
-            if (!row) return;
-            event.preventDefault();
-            selectReviewItem(row.dataset.reviewKey);
-        });
         document.addEventListener('keydown', e => {
+            const drawer = document.getElementById('reviewDrawer');
+            if (e.key === 'Tab' && !drawer.inert) {
+                const controls = drawer.querySelectorAll('button:not([disabled]), [tabindex="0"]');
+                const end = e.shiftKey ? controls[0] : controls[controls.length - 1];
+                if (document.activeElement === end) {
+                    e.preventDefault();
+                    (e.shiftKey ? controls[controls.length - 1] : controls[0]).focus();
+                }
+            }
             if (e.key !== 'Escape') return;
             document.querySelectorAll('.q-modal.open').forEach(el => el.classList.remove('open'));
-            if (document.getElementById('reviewDrawer').classList.contains('open')) closeReviewDrawer();
+            if (!drawer.inert) closeReviewDrawer();
         });
         updateTranscriptionModeButtons();
         loadAll();

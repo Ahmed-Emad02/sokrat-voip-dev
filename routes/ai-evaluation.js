@@ -11,7 +11,7 @@
 const express = require('express');
 const { execFile } = require('child_process');
 const { normaliseRubric } = require('../lib/ai/evaluation');
-const { callLlm, extractJson } = require('../lib/ai/llm');
+const { standardSampleUrl, canonicalSampleUrl, allowedSampleUrl, scoreSample } = require('../lib/ai/scoring-sample');
 const { isRootSession } = require('../lib/ai/access');
 
 const ASTERISK_BIN = process.env.ASTERISK_BIN || '/usr/sbin/asterisk';
@@ -91,6 +91,7 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
     const gate = (req, res, next) => canSuper(req) ? next() : denyRootOnly(res);
     const gateManage = gate;
     const gateRun = gate;
+    let scoringSampleInFlight = false;
 
 
     function runAsterisk(command) {
@@ -217,7 +218,7 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
                 settings: {
                     enabled: Boolean(row.enabled),
                     provider: row.provider || 'openai',
-                    api_url: row.api_url || 'https://api.openai.com/v1',
+                    api_url: row.api_url || standardSampleUrl(row.provider || 'openai'),
                     model: row.model || 'gpt-4o-mini',
                     temperature: Number(row.temperature || 0),
                     max_tokens: Number(row.max_tokens || 4096),
@@ -234,15 +235,29 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
     router.put('/settings', gateManage, async (req, res) => {
         try {
             const body = req.body || {};
-            const provider = PROVIDERS.has(String(body.provider || '').toLowerCase())
-                ? String(body.provider).toLowerCase()
-                : 'openai';
             const [rows] = await pool.query('SELECT * FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1');
             const existing = rows?.[0] || {};
-            const apiKeyEnc = body.api_key === undefined || String(body.api_key).trim() === ''
-                ? (existing.api_key_enc || null)
-                : encrypt(String(body.api_key).trim());
-            const apiUrl = string(body.api_url ?? existing.api_url, 255) || '';
+            const existingProvider = String(existing.provider || 'openai').trim().toLowerCase();
+            const provider = String(body.provider ?? existingProvider).trim().toLowerCase();
+            if (!PROVIDERS.has(provider)) return res.status(400).json({ success: false, error: 'Unsupported scoring provider.' });
+            if (body.api_key !== undefined && typeof body.api_key !== 'string') {
+                return res.status(400).json({ success: false, error: 'Invalid scoring API key.' });
+            }
+            const key = String(body.api_key || '').trim();
+            const previousUrl = string(existing.api_url, 255);
+            const apiUrl = string(body.api_url ?? previousUrl, 255);
+            if (!key && existing.api_key_enc) {
+                const previousTarget = canonicalSampleUrl(existingProvider, previousUrl);
+                const target = canonicalSampleUrl(provider, apiUrl);
+                if (provider !== existingProvider || (target && previousTarget ? target !== previousTarget : apiUrl !== previousUrl)) {
+                    return res.status(400).json({
+                        success: false,
+                        code: 'new_provider_key_required',
+                        error: 'Enter a new API key when changing the scoring provider or endpoint.'
+                    });
+                }
+            }
+            const apiKeyEnc = key ? encrypt(key) : (existing.api_key_enc || null);
             const model = string(body.model ?? existing.model, 128) || 'gpt-4o-mini';
             await pool.query(
                 `INSERT INTO \`asterisk\`.\`ai_evaluation_settings\`
@@ -271,27 +286,65 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
         }
     });
 
-    router.post('/settings/test', gateManage, async (req, res) => {
+    router.post('/settings/sample', gateManage, async (req, res) => {
+        const fail = (status, error) => res.status(status).json({ success: false, error });
+        if (req.get('origin') !== `${req.protocol}://${req.get('host')}` ||
+            (req.get('sec-fetch-site') && req.get('sec-fetch-site') !== 'same-origin')) {
+            return fail(403, 'Scoring samples must be requested from this site.');
+        }
+        if (!req.is('application/json')) return fail(415, 'Send sample settings as JSON.');
+        const body = req.body || {};
+        const limits = { provider: 24, api_url: 255, model: 128, api_key: 4096 };
+        for (const [field, max] of Object.entries(limits)) {
+            if (body[field] !== undefined &&
+                (typeof body[field] !== 'string' || body[field].trim().length > max)) {
+                return fail(400, 'Invalid scoring sample settings.');
+            }
+        }
+        if (scoringSampleInFlight) return fail(429, 'A scoring sample is already running.');
+        scoringSampleInFlight = true;
         try {
-            const [rows] = await pool.query('SELECT * FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1');
-            const row = rows?.[0];
-            if (!row?.api_key_enc) return res.status(400).json({ success: false, error: 'No LLM API key configured.' });
-            const apiKey = decrypt(row.api_key_enc);
-            if (!apiKey) return res.status(400).json({ success: false, error: 'Stored LLM API key could not be decrypted.' });
+            const [rows] = await pool.query(
+                'SELECT provider, api_url, model, api_key_enc FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1'
+            );
+            const saved = rows?.[0] || {};
+            const savedProvider = string(saved.provider || 'openai', 24).toLowerCase();
+            const provider = string(body.provider ?? savedProvider, 24).toLowerCase();
+            if (!PROVIDERS.has(provider)) return fail(400, 'Unsupported scoring provider.');
+            const savedTarget = canonicalSampleUrl(savedProvider, saved.api_url);
+            const target = canonicalSampleUrl(provider, body.api_url ?? (provider === savedProvider ? saved.api_url : ''));
+            if (!allowedSampleUrl(provider, target, savedProvider, savedTarget)) {
+                return fail(400, 'Use the provider’s standard HTTPS endpoint or its saved HTTPS endpoint.');
+            }
+
+            let apiKey = string(body.api_key, 4096);
+            if (!apiKey && provider === savedProvider && target === savedTarget && saved.api_key_enc) {
+                try { apiKey = decrypt(saved.api_key_enc); } catch (_) {
+                    return fail(400, 'Enter an API key to run this sample.');
+                }
+            }
+            if (!apiKey) return fail(400, 'Enter an API key for the selected provider and endpoint.');
+            const model = string(body.model ?? (provider === savedProvider ? saved.model : ''), 128);
             const started = Date.now();
-            const text = await callLlm({
-                provider: row.provider,
-                api_key: apiKey,
-                api_url: row.api_url,
-                model: row.model,
-                temperature: 0,
-                max_tokens: 64
-            }, 'Return JSON only.', 'Return exactly {"ok":true} and nothing else.');
-            let ok = false;
-            try { ok = extractJson(text)?.ok === true; } catch (_) {}
-            res.json({ success: ok, latencyMs: Date.now() - started, sample: String(text).slice(0, 300) });
-        } catch (err) {
-            res.status(500).json({ success: false, error: err.message });
+            const signal = AbortSignal.timeout(25_000);
+            try {
+                const result = await scoreSample({
+                    provider, api_key: apiKey, api_url: target, model,
+                    temperature: 0, max_tokens: 1024, retry_json_mode: false, signal
+                });
+                return res.json({ success: true, latencyMs: Date.now() - started, result });
+            } catch (err) {
+                if (signal.aborted) return fail(504, 'The scoring provider timed out.');
+                if (err.status === 401 || err.status === 403) {
+                    return fail(502, 'The scoring provider rejected the API key or access to this model.');
+                }
+                if (err.status === 429) return fail(502, 'The scoring provider rate-limited this sample.');
+                return fail(502, 'The scoring provider could not complete the sample. Check the provider, model, and endpoint.');
+            }
+        } catch (_) {
+            return fail(500, 'Could not read scoring settings.');
+        } finally {
+            scoringSampleInFlight = false;
         }
     });
 

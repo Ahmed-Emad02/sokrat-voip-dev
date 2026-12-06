@@ -173,6 +173,7 @@ async function transcribeWithElevenLabs(audioFilePath, options = {}) {
     for (const keyterm of parseKeyterms(prompt)) formData.append('keyterms', keyterm);
     const res = await fetch(endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'xi-api-key': apiKey },
         body: formData,
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(STT_TIMEOUT_MS)]) : AbortSignal.timeout(STT_TIMEOUT_MS)
@@ -218,29 +219,30 @@ async function transcribeAudio(audioPath, settings) {
 
 async function testSttConnection(settings = {}) {
     const startTime = Date.now();
-    const tmpAudio = path.join(os.tmpdir(), `stt_test_${Date.now()}.mp3`);
+    // Pre-generated offline with pico2wave (en-US): "Please call me tomorrow."
+    const audio = path.join(__dirname, 'stt-connection-sample.mp3');
+    let text;
     try {
-        const wav = `${tmpAudio}.wav`;
-        await execFileAsync('ffmpeg', [
-            '-y', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', '0.6', '-c:a', 'pcm_s16le', wav
-        ], { timeout: 10_000 });
-        await prepareAudioForUpload(wav, tmpAudio);
-        try { if (fs.existsSync(wav)) fs.unlinkSync(wav); } catch (_) {}
-        const resultText = await transcribeAudio(tmpAudio, {
-            ...settings,
+        text = await transcribeAudio(audio, {
+            provider: settings.provider,
             api_key: settings.api_key || settings.apiKey,
             api_url: settings.api_url || settings.apiUrl,
-            model_name: settings.model_name || settings.modelName
+            model_name: settings.model_name || settings.modelName,
+            language: 'en',
+            signal: AbortSignal.timeout(20_000)
         });
-        return {
-            success: true,
-            message: 'Cloud API connection verified successfully.',
-            latencyMs: Date.now() - startTime,
-            sampleResult: resultText || '[No speech in health-check audio]'
-        };
-    } finally {
-        try { if (fs.existsSync(tmpAudio)) fs.unlinkSync(tmpAudio); } catch (_) {}
+    } catch {
+        throw new Error('The speech-to-text sample could not be transcribed. Check your provider settings and try again.');
     }
+    if (text.toLowerCase().match(/[a-z]+/g)?.join(' ') !== 'please call me tomorrow') {
+        throw new Error('The speech-to-text provider did not recognize the sample phrase.');
+    }
+    return {
+        success: true,
+        message: 'Cloud API connection verified successfully.',
+        latencyMs: Date.now() - startTime,
+        sampleResult: 'Please call me tomorrow.'
+    };
 }
 
 const testCloudSttConnection = testSttConnection;
