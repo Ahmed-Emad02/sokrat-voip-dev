@@ -193,7 +193,9 @@ function fmtDur(s) {
                     <label for="targetExtensionSelect" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.roster %></label>
                     <select name="targetExtension" id="targetExtensionSelect" multiple class="hidden no-enhance">
                         <% 
-                          let rosterList = (typeof roster !== 'undefined' && Array.isArray(roster)) ? roster : [];
+                          let rosterList = (typeof cdrRoster !== 'undefined' && Array.isArray(cdrRoster))
+                              ? cdrRoster
+                              : ((typeof roster !== 'undefined' && Array.isArray(roster)) ? roster : []);
                           let scopedExts = null;
                           if (typeof userExtensions !== 'undefined' && Array.isArray(userExtensions) && userExtensions.length > 0) {
                               scopedExts = userExtensions;
@@ -221,7 +223,7 @@ function fmtDur(s) {
                         <% rosterList.forEach(emp => { 
                             let isSel = isScopedUser || (!isAllExt && selectedExts.includes(emp.extension));
                         %>
-                            <option value="<%= emp.extension %>" <%= isSel ? 'selected' : '' %>><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %></option>
+                            <option value="<%= emp.extension %>" <%= isSel ? 'selected' : '' %>><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %><%= emp.is_remote ? ' · ' + (emp.node_name || ('Site ' + emp.site_code)) : '' %></option>
                         <% }) %>
                     </select>
 
@@ -243,7 +245,7 @@ function fmtDur(s) {
                             <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer text-xs select-none" for="ext_chk_<%= emp.extension %>">
                                 <input type="checkbox" id="ext_chk_<%= emp.extension %>" name="ext_chk" value="<%= emp.extension %>" <%= isSel ? 'checked' : '' %> onchange="onExtChecklistChange(this)" class="ext-chk rounded accent-[var(--accent-color)] cursor-pointer">
                                 <span class="text-zinc-300 font-mono"><%= emp.extension %></span>
-                                <span class="text-zinc-400 truncate"><%= emp.name %></span>
+                                <span class="text-zinc-400 truncate"><%= emp.name %><%= emp.is_remote ? ' · ' + (emp.node_name || ('Site ' + emp.site_code)) : '' %></span>
                             </label>
                         <% }) %>
                     </div>

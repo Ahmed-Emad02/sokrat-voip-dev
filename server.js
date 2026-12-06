@@ -6164,7 +6164,19 @@ app.use(async (req, res, next) => {
             localSiteCode,
             includeRemote: scopeMode !== 'local' && reportNodes.some(n => !n.is_local && scopeSites.includes(n.site_code))
         };
-        res.locals.federationScopeCookie = rawScopeCookie || (federationEnabled ? 'all' : 'local');
+        // A saved scope may name a PBX that has since been unlinked. Persist the
+        // pruned selection so the removed site code does not keep coming back
+        // from the cookie on every page.
+        const effectiveScopeCookie = scopeMode === 'selected'
+            ? (scopeSelection || []).join(',')
+            : scopeMode;
+        if (federationEnabled && rawScopeCookie && rawScopeCookie !== 'all' && rawScopeCookie !== 'local'
+            && effectiveScopeCookie !== rawScopeCookie) {
+            res.cookie('fed_scope', effectiveScopeCookie, { path: '/', maxAge: 31536000000, sameSite: 'lax' });
+            res.locals.federationScopeCookie = effectiveScopeCookie;
+        } else {
+            res.locals.federationScopeCookie = rawScopeCookie || (federationEnabled ? 'all' : 'local');
+        }
         next();
     } catch (err) { next(err); }
 });
@@ -8617,7 +8629,7 @@ app.get('/dashboard/report', requireAuth, requireActionPermission('cdr-export'),
 });
 
 // Helper to format Destination field for inbound/USSD/Ring Groups calls
-async function getAvailableTrunksAndDongles() {
+async function getAvailableTrunksAndDongles(options = {}) {
     let trunks = [];
     try {
         const [rows] = await pool.query('SELECT trunkid, name, tech, channelid FROM `asterisk`.`trunks` ORDER BY trunkid ASC');
@@ -8630,12 +8642,41 @@ async function getAvailableTrunksAndDongles() {
         dongles = dRows || [];
     } catch (_) {}
 
+    // Federated pages also list the lines of the PBXs inside the current
+    // scope; otherwise a remote call can be seen but not filtered by its line.
+    let remoteDongles = [];
+    if (options.scope && options.scope.includeRemote) {
+        const localNames = new Set(dongles.map(d => String(d.dongle_name)));
+        for (const group of await getFederationRemoteDongles(options.scope)) {
+            for (const d of group.dongles || []) {
+                const name = String(d.dongle_name || '').trim();
+                if (!name || localNames.has(name)) continue;
+                localNames.add(name);
+                remoteDongles.push({
+                    dongle_name: name,
+                    phone_number: d.phone_number || null,
+                    imsi: d.imsi || null,
+                    imei: d.imei || null,
+                    site_code: String(group.site_code),
+                    node_name: group.node_name || `Site ${group.site_code}`
+                });
+            }
+        }
+    }
+
     const availableTrunks = [
         ...dongles.map(d => ({
             id: `dongle:${d.dongle_name}`,
             name: d.dongle_name,
             label: `${d.dongle_name}${d.phone_number ? ' (' + d.phone_number + ')' : ''}`,
             type: 'dongle'
+        })),
+        ...remoteDongles.map(d => ({
+            id: `dongle:${d.dongle_name}`,
+            name: d.dongle_name,
+            label: `${d.dongle_name}${d.phone_number ? ' (' + d.phone_number + ')' : ''} · ${d.node_name}`,
+            type: 'dongle',
+            site_code: d.site_code
         })),
         ...trunks.map(t => ({
             id: `trunk:${t.trunkid}`,
@@ -8645,7 +8686,7 @@ async function getAvailableTrunksAndDongles() {
         }))
     ];
 
-    return { trunks, dongles, availableTrunks };
+    return { trunks, dongles: [...dongles, ...remoteDongles], availableTrunks };
 }
 
 function resolveTrunkForCdr(row, trunksList = [], donglesList = []) {
@@ -9022,7 +9063,38 @@ app.get('/cdr', async (req, res) => {
         }
         const trunkFilterList = selectedTrunks.includes('ALL') ? 'ALL' : selectedTrunks;
 
-        const { trunks: cdrTrunksList, dongles: cdrDonglesList, availableTrunks } = await getAvailableTrunksAndDongles();
+        const { trunks: cdrTrunksList, dongles: cdrDonglesList, availableTrunks } = await getAvailableTrunksAndDongles({ scope: res.locals.federationScope });
+        // The extension/agent filter also lists the linked PBXs' extensions
+        // when the current scope includes remote calls. Remote rows carry the
+        // peer's native extension, so that is the value the SQL filter needs.
+        let cdrRoster = res.locals.roster || [];
+        const fedFilterScope = res.locals.federationScope;
+        if (fedFilterScope && fedFilterScope.includeRemote && !getTenantId(req) && !(scopedExts && scopedExts.length > 0)) {
+            cdrRoster = cdrRoster.slice();
+            const peersById = new Map((res.locals.federationPeers || []).map(p => [Number(p.id), p]));
+            const allSites = Array.isArray(fedFilterScope.allSites) ? fedFilterScope.allSites.map(String) : [];
+            const scopedSites = Array.isArray(fedFilterScope.sites) ? fedFilterScope.sites.map(String) : [];
+            const restrictSites = scopedSites.length > 0 && scopedSites.length < allSites.length;
+            const localSiteForFilter = String(fedFilterScope.localSiteCode || '10');
+            const knownExts = new Set(cdrRoster.map(emp => String(emp.extension)));
+            for (const re of (res.locals.federationRemoteExtensions || [])) {
+                const peer = peersById.get(Number(re.peer_id));
+                if (!peer || Number(peer.allow_report_read) === 0) continue;
+                const site = String(peer.site_code);
+                if (site === localSiteForFilter || (restrictSites && !scopedSites.includes(site))) continue;
+                const extension = String(re.native_extension || '').trim();
+                if (!extension || knownExts.has(extension)) continue;
+                knownExts.add(extension);
+                cdrRoster.push({
+                    extension,
+                    name: re.display_name || extension,
+                    site_code: site,
+                    node_name: peer.node_name || `Site ${site}`,
+                    is_remote: true,
+                    online: String(re.status || '') === 'online'
+                });
+            }
+        }
         const searchSrc = req.query.searchSrc || '';
         const searchDst = req.query.searchDst || '';
         const searchDid = req.query.searchDid || '';
@@ -9208,6 +9280,7 @@ app.get('/cdr', async (req, res) => {
 
         res.render('cdr', {
             calls: formattedRows,
+            cdrRoster,
             availableTrunks,
             filters: { startDate, endDate, targetExtension: targetExtensionFilter, statusFilter: statusFilterList, searchSrc, searchDst, searchDid, searchUniqueId, searchTranscript, directionFilter, callScopeFilter, durationMin, durationMax, durationUnit, trunkFilter: trunkFilterList, page, perPage },
             pagination: { total, totalPages, page, perPage },
@@ -9272,7 +9345,7 @@ app.get('/cdr/export', requireAuth, requireActionPermission('cdr-export'), async
         }
         const trunkFilterList = selectedTrunks.includes('ALL') ? 'ALL' : selectedTrunks;
 
-        const { trunks: expTrunksList, dongles: expDonglesList } = await getAvailableTrunksAndDongles();
+        const { trunks: expTrunksList, dongles: expDonglesList } = await getAvailableTrunksAndDongles({ scope: res.locals.federationScope });
         const directionCase = CDR_DIRECTION_CASE;
         const callScopeCase = CDR_CALL_SCOPE_CASE;
         const cdrSource = buildCdrSource(res.locals.federationScope, { includeSupervision: canViewSupervisionSessions(req) });
@@ -26436,6 +26509,7 @@ app.put('/api/config/federation/peers/:id', requireAuth, async (req, res) => {
 
         await syncFederationAsteriskConfig(pool, decrypt);
         if (federationHub) await federationHub.reloadSettingsAndPeers();
+        invalidateFederationShellCache();
 
         res.json({
             success: cluster ? cluster.success : true,
@@ -26681,8 +26755,33 @@ app.post('/api/config/federation/bootstrap', requireAuth, async (req, res) => {
             remoteRange: remoteRangeStart || remoteRangeEnd ? { start: remoteRangeStart, end: remoteRangeEnd } : null
         });
 
+        // The PBX that links a peer is that peer's aggregation hub. A panel
+        // still on the default 'local' role never starts the aggregation
+        // poller, so Call History and the PBX scope selector would stay
+        // local-only after the connect. Promote only the first link; a node
+        // that already belongs to another hub keeps its role.
+        try {
+            await pool.query(`
+                UPDATE \`asterisk\`.\`sokrat_federation_settings\` SET panel_role = 'central'
+                WHERE id = 1 AND panel_role <> 'central'
+                  AND (SELECT COUNT(*) FROM \`asterisk\`.\`sokrat_federation_peers\`) = 1
+            `);
+        } catch (_) {}
+
         if (federationHub) {
             await federationHub.reloadSettingsAndPeers();
+            // Mirror the new peer's recent CDR before answering: the poll
+            // timer starts after this request, so without it the first Call
+            // History load after connecting would still be the old history.
+            // One retry covers the service restart a code-sync bootstrap does.
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                const cdrSync = await federationHub.syncPeerCdrNow(result.peerId, { recentOnly: true, timeout: 6000 });
+                if (cdrSync && cdrSync.success) {
+                    result.cdrRows = cdrSync.rows;
+                    break;
+                }
+                if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1500));
+            }
         }
         invalidateFederationShellCache();
 

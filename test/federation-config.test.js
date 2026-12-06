@@ -400,6 +400,16 @@ test('Federation API: peer mutations invalidate the server-rendered shell cache'
     assert.match(src, /syncPeerInventoryFromApi/, 're-sync must work over the signed federation API');
 });
 
+test('Federation peer edits invalidate the filter snapshot the shell renders', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    const start = src.indexOf("app.put('/api/config/federation/peers/:id'");
+    assert.ok(start !== -1, 'peer update route must exist');
+    const nextRoute = src.indexOf('\napp.', start + 10);
+    const body = src.slice(start, nextRoute === -1 ? undefined : nextRoute);
+    assert.match(body, /invalidateFederationShellCache\(\)/,
+        'a renamed or re-scoped peer must not stay stale in the PBX scope/extension filters');
+});
+
 test('Federation Bootstrap: remote cleanup is scoped to one site, never destructive', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'federation-bootstrap.js'), 'utf8');
     assert.doesNotMatch(src, /TRUNCATE TABLE sokrat_federation_peers/, 'cleanup must not truncate the remote peer table');

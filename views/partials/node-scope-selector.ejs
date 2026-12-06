@@ -281,13 +281,38 @@ if (fedScopeEnabled) {
             persist('local');
         };
 
+        // A saved selection may name a PBX that has since been unlinked; drop
+        // those site codes so the menu, cookie and localStorage agree.
+        function pruneScope(value) {
+            if (!value || value === 'all' || value === 'local') return value;
+            const valid = new Set(nodeChks.map(c => c.dataset.fedSite));
+            const kept = String(value).split(',').map(s => s.trim()).filter(s => s && valid.has(s));
+            return kept.length ? Array.from(new Set(kept)).join(',') : 'all';
+        }
+
+        function readScopeCookie() {
+            const raw = document.cookie.split(';').map(p => p.trim()).find(p => p.startsWith('fed_scope='));
+            if (!raw) return null;
+            const encoded = raw.slice('fed_scope='.length);
+            try { return decodeURIComponent(encoded); } catch (_) { return encoded; }
+        }
+
+        function writeScopeCookie(value) {
+            document.cookie = 'fed_scope=' + encodeURIComponent(value) + ';path=/;max-age=31536000;SameSite=Lax';
+        }
+
         // If the cookie was cleared but localStorage still has a selection,
-        // restore it so the server and the UI agree on the next load.
+        // restore it (pruned) so the server and the UI agree on the next load.
         try {
             const stored = localStorage.getItem('fed_scope');
-            const cookieValue = document.cookie.split(';').map(p => p.trim()).find(p => p.startsWith('fed_scope='));
-            if (stored && !cookieValue) {
-                document.cookie = 'fed_scope=' + encodeURIComponent(stored) + ';path=/;max-age=31536000;SameSite=Lax';
+            const prunedStored = pruneScope(stored);
+            if (stored && prunedStored !== stored) localStorage.setItem('fed_scope', prunedStored);
+            const cookieScope = readScopeCookie();
+            if (cookieScope !== null) {
+                const prunedCookie = pruneScope(cookieScope);
+                if (prunedCookie !== cookieScope) writeScopeCookie(prunedCookie);
+            } else if (prunedStored) {
+                writeScopeCookie(prunedStored);
             }
         } catch (_) {}
 

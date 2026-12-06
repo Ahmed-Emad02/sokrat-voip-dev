@@ -163,3 +163,28 @@ test('Trunk filter dropdown renders clean select with zero emojis', async () => 
     assert.ok(!html.includes('🌐'), 'Must not contain globe emoji');
     assert.ok(html.includes('id="cdrTrunkFilter"'), 'Must contain clean cdrTrunkFilter select');
 });
+
+test('Call History extension filter lists a linked PBX extension with its server name', async () => {
+    const html = await ejs.renderFile(cdrEjsPath, {
+        ...defaultData,
+        cdrRoster: [
+            { extension: '101', name: 'Ahmed', online: true },
+            { extension: '501', name: 'Nour', is_remote: true, site_code: '30', node_name: 'Branch PBX' }
+        ]
+    });
+
+    assert.ok(html.includes('value="501"'), 'remote extension must be selectable');
+    assert.ok(html.includes('Branch PBX'), 'remote extension must name its PBX so equal numbers stay distinguishable');
+});
+
+test('Call History line filter renders a linked PBX dongle with its server name', async () => {
+    const html = await ejs.renderFile(cdrEjsPath, {
+        ...defaultData,
+        availableTrunks: [
+            { id: 'dongle:GSM-Branch', label: 'GSM-Branch (01000000000) · Branch PBX', type: 'dongle', site_code: '30' }
+        ]
+    });
+
+    assert.ok(html.includes('value="dongle:GSM-Branch"'), 'remote dongle must be selectable in the line filter');
+    assert.ok(html.includes('Branch PBX'), 'remote dongle must name its PBX');
+});
