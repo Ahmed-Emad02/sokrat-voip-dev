@@ -166,3 +166,19 @@
             .q-btn, .q-tab, .q-drawer, .q-drawer-backdrop { transition: none; }
         }
     
+
+/* Agent mistakes: what was said, what was wrong, the better line. */
+.q-mistakes { list-style: none; margin: 0.4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.q-mistakes > li {
+    border: 1px solid var(--border-primary);
+    border-inline-start: 3px solid #f59e0b;
+    border-radius: 10px;
+    padding: 0.6rem 0.75rem;
+    display: flex; flex-direction: column; gap: 0.35rem;
+}
+.q-mistakes blockquote, .q-mistakes p { margin: 0.15rem 0 0; font-size: 0.82rem; line-height: 1.5; }
+.q-mistakes blockquote { color: var(--text-secondary); }
+.q-better p { color: #34d399; font-weight: 700; }
+html.light-theme .q-better p { color: #047857; }
+.q-bullets { margin: 0.3rem 0 0; padding-inline-start: 1.1rem; font-size: 0.82rem; line-height: 1.5; }
+.q-eval-detail h4 { margin: 0.8rem 0 0.2rem; }

@@ -1619,7 +1619,7 @@ async function initAuthDb() {
             \`model_name\` VARCHAR(64) DEFAULT 'scribe_v3',
             \`language\` VARCHAR(10) DEFAULT 'ar',
             \`prompt\` TEXT DEFAULT NULL,
-            \`transcribe_calls\` TINYINT(1) DEFAULT 0,
+            \`transcribe_calls\` TINYINT(1) DEFAULT 1,
             \`transcribe_voicemails\` TINYINT(1) DEFAULT 0,
             \`min_duration_sec\` INT DEFAULT 3,
             \`max_concurrency\` INT DEFAULT 1,
@@ -1643,16 +1643,19 @@ async function initAuthDb() {
         await ensureDbColumn(conn, `asteriskcdrdb.${table}`, 'error_message', 'VARCHAR(500) DEFAULT NULL');
     }
     await conn.execute('INSERT IGNORE INTO `asterisk`.`stt_settings` (id) VALUES (1)');
+    // Before a key is ever entered, record every call for transcription so the
+    // first ElevenLabs key turns the whole pipeline on.
+    await conn.execute("UPDATE `asterisk`.`stt_settings` SET transcribe_calls = 1 WHERE id = 1 AND (api_key IS NULL OR api_key = '')").catch(() => {});
 
     // --- AI call evaluation / quality schema ---
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS \`asterisk\`.\`ai_evaluation_settings\` (
             \`id\` INT PRIMARY KEY DEFAULT 1,
-            \`enabled\` TINYINT(1) DEFAULT 0,
-            \`provider\` VARCHAR(32) DEFAULT 'openai',
+            \`enabled\` TINYINT(1) DEFAULT 1,
+            \`provider\` VARCHAR(32) DEFAULT 'elevenlabs',
             \`api_key_enc\` TEXT DEFAULT NULL,
-            \`api_url\` VARCHAR(255) DEFAULT 'https://api.openai.com/v1',
-            \`model\` VARCHAR(128) DEFAULT 'gpt-4o-mini',
+            \`api_url\` VARCHAR(255) DEFAULT 'https://api.elevenlabs.io',
+            \`model\` VARCHAR(128) DEFAULT 'claude-sonnet-4-5',
             \`temperature\` DECIMAL(2,1) DEFAULT 0.0,
             \`max_tokens\` INT DEFAULT 4096,
             \`monthly_budget_usd\` DECIMAL(10,2) DEFAULT 0,
@@ -1683,6 +1686,25 @@ async function initAuthDb() {
             KEY \`idx_eval_profile_active\` (\`active\`, \`scope_type\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
+    // Fresh installs get a ready general profile so every transcribed call is
+    // scored as soon as an ElevenLabs key is added. Edit it per client.
+    const [[profileCount]] = await conn.query('SELECT COUNT(*) AS n FROM `asterisk`.`evaluation_profiles`');
+    if (Number(profileCount.n) === 0) {
+        await conn.query(
+            `INSERT INTO \`asterisk\`.\`evaluation_profiles\`
+             (name, description, scope_type, direction, language, context_text, instructions_text,
+              rubric_json, thresholds_json, sampling_percent, min_duration_sec, active)
+             VALUES (?, ?, 'global', 'any', 'ar', ?, ?, ?, ?, 100, 20, 1)`,
+            [
+                'General call quality (Egyptian Arabic)',
+                'Starter profile: replace the context, script and quality standard with the client\'s own.',
+                "Edit this for each client.\\nBusiness: <what the company does>.\\nCall types: <sales / support / complaints / collections>.\\nScript: <greeting line, required questions, offers, closing line>.\\nFacts agents must give correctly: <prices, policies, working hours, delivery times>.",
+                "High-quality call: the agent greets with the company and their name, understands the request quickly, follows the script, gives correct information, solves the issue or gives a clear next step, stays polite (حضرتك), and closes by asking if anything else is needed.\\nPoor call: rude or impatient tone, wrong or missing information, promises the company cannot keep, ignoring the customer's question, long silences, ending the call abruptly, or not following the script.",
+                JSON.stringify([{"key": "greeting", "label": "Greeting & identification / الترحيب والتعريف", "description": "Greets the customer politely, says the company and own name, and offers help in a friendly Egyptian tone.", "weight": 10, "scale": [1, 5]}, {"key": "needs", "label": "Understanding the need / فهم طلب العميل", "description": "Listens without interrupting, asks clarifying questions, and restates the customer's need correctly.", "weight": 20, "scale": [1, 5]}, {"key": "script", "label": "Script & accuracy / الالتزام بالسكريبت ودقة المعلومات", "description": "Follows the call script and gives correct, complete information (prices, policies, steps). Never promises what the company cannot do.", "weight": 25, "scale": [1, 5], "critical": true, "critical_threshold": 2}, {"key": "resolution", "label": "Resolution / حل المشكلة", "description": "Solves the request or gives a clear next step and timeline, and confirms the customer is satisfied with it.", "weight": 25, "scale": [1, 5]}, {"key": "professionalism", "label": "Tone & professionalism / الأسلوب والاحترافية", "description": "Polite, patient and confident; uses حضرتك; no rudeness, blame, long silences or talking over the customer.", "weight": 10, "scale": [1, 5], "critical": true, "critical_threshold": 2}, {"key": "closing", "label": "Closing / إنهاء المكالمة", "description": "Asks if there is anything else, summarises what was agreed, and closes politely.", "weight": 10, "scale": [1, 5]}]),
+                JSON.stringify({ pass_score: 75, critical_fail_fails_call: true })
+            ]
+        ).catch(() => {});
+    }
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS \`asteriskcdrdb\`.\`transcript_segments\` (
             \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -1753,6 +1775,8 @@ async function initAuthDb() {
             KEY \`idx_eval_uniqueid\` (\`uniqueid\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
     `);
+    // Agent mistakes with the line the agent should have said (validated).
+    await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'mistakes_json', 'LONGTEXT DEFAULT NULL');
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS \`asteriskcdrdb\`.\`evaluation_scores\` (
             \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -1776,6 +1800,14 @@ async function initAuthDb() {
         await ensureDbColumn(conn, `asteriskcdrdb.${table}`, 'cost_usd', 'DECIMAL(10,6) DEFAULT 0');
     }
     await conn.execute('INSERT IGNORE INTO `asterisk`.`ai_evaluation_settings` (id) VALUES (1)');
+    // Installs that never configured scoring move to the one-key ElevenLabs
+    // setup (Scribe transcription + ElevenLabs-hosted evaluation model).
+    await conn.execute(`
+        UPDATE \`asterisk\`.\`ai_evaluation_settings\`
+        SET provider = 'elevenlabs', api_url = 'https://api.elevenlabs.io', model = 'claude-sonnet-4-5', enabled = 1
+        WHERE id = 1 AND api_key_enc IS NULL AND provider = 'openai'
+          AND (api_url IS NULL OR api_url = 'https://api.openai.com/v1') AND (model IS NULL OR model = 'gpt-4o-mini')
+    `).catch(() => {});
 
     // --- SIP-hosted AI voice agents ---
     await conn.execute(`

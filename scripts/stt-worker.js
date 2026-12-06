@@ -157,7 +157,7 @@ async function transcribeWithElevenLabs(audioFilePath, options = {}) {
         apiKey = '', apiUrl = '', modelName = 'scribe_v3',
         language = 'ar', prompt = '', signal
     } = options;
-    if (!apiKey) throw new Error('ElevenLabs API key is not configured. Add it in Configuration -> Speech-to-Text.');
+    if (!apiKey) throw new Error('ElevenLabs API key is not configured. Add it in Call Quality -> Settings.');
     const endpoint = apiUrl || 'https://api.elevenlabs.io/v1/speech-to-text';
     const fileBuffer = fs.readFileSync(audioFilePath);
     const fileName = path.basename(audioFilePath);
@@ -405,11 +405,14 @@ async function getAiEvaluationSettings(pool) {
         const [rows] = await pool.query('SELECT * FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1');
         const row = rows?.[0];
         if (!row || !Number(row.enabled)) return null;
-        const apiKey = decrypt(row.api_key_enc);
+        const provider = row.provider || 'elevenlabs';
+        let apiKey = row.api_key_enc ? decrypt(row.api_key_enc) : '';
+        // ElevenLabs scoring reuses the transcription key: one key per install.
+        if (!apiKey && provider === 'elevenlabs') apiKey = String((await getSttSettings(pool)).api_key || '').trim();
         if (!apiKey) return null;
         return {
             enabled: 1,
-            provider: row.provider || 'openai',
+            provider,
             api_key: apiKey,
             api_url: row.api_url || '',
             model: row.model || '',
@@ -545,8 +548,8 @@ async function processEvaluationJob(pool) {
             `INSERT INTO \`asteriskcdrdb\`.\`call_evaluations\`
              (job_id, target_type, target_id, uniqueid, profile_id, profile_version,
               overall_score, pass, critical_fail, summary, warnings_json, raw_response_json,
-              provider, model, prompt_hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              mistakes_json, provider, model, prompt_hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
               id = LAST_INSERT_ID(id),
               overall_score = VALUES(overall_score),
@@ -555,6 +558,7 @@ async function processEvaluationJob(pool) {
               summary = VALUES(summary),
               warnings_json = VALUES(warnings_json),
               raw_response_json = VALUES(raw_response_json),
+              mistakes_json = VALUES(mistakes_json),
               provider = VALUES(provider),
               model = VALUES(model),
               prompt_hash = VALUES(prompt_hash)`,
@@ -563,7 +567,8 @@ async function processEvaluationJob(pool) {
                 job.profile_id, job.profile_version, evaluation.overall_score,
                 evaluation.pass ? 1 : 0, evaluation.critical_fail ? 1 : 0,
                 evaluation.summary, JSON.stringify(evaluation.warnings || []),
-                JSON.stringify(result.raw), result.provider, result.model, promptHash
+                JSON.stringify(result.raw), JSON.stringify(evaluation.mistakes || []),
+                result.provider, result.model, promptHash
             ]
         );
         const [[evaluationRow]] = await pool.query(

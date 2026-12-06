@@ -13,11 +13,12 @@ const { execFile } = require('child_process');
 const { normaliseRubric } = require('../lib/ai/evaluation');
 const { standardSampleUrl, canonicalSampleUrl, allowedSampleUrl, scoreSample } = require('../lib/ai/scoring-sample');
 const { isRootSession } = require('../lib/ai/access');
+const { ELEVENLABS_EVALUATION_MODELS, DEFAULT_ELEVENLABS_MODEL } = require('../lib/ai/elevenlabs-agent');
 
 const ASTERISK_BIN = process.env.ASTERISK_BIN || '/usr/sbin/asterisk';
 const SIP_ENDPOINT_RE = /^(PJSIP|SIP|IAX2)\/[A-Za-z0-9_.@:-]+$/i;
 const FALLBACK_RE = /^[A-Za-z0-9_*#+][A-Za-z0-9_.*#+@-]*,[A-Za-z0-9_.-]+,[0-9]+$/;
-const PROVIDERS = new Set(['openai', 'groq', 'openrouter', 'anthropic', 'gemini', 'google', 'custom']);
+const PROVIDERS = new Set(['elevenlabs', 'openai', 'groq', 'openrouter', 'anthropic', 'gemini', 'google', 'custom']);
 const SCOPES = new Set(['global', 'campaign', 'queue', 'did', 'agent', 'team']);
 const DIRECTIONS = new Set(['any', 'inbound', 'outbound', 'internal']);
 
@@ -92,6 +93,17 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
     const gateManage = gate;
     const gateRun = gate;
     let scoringSampleInFlight = false;
+
+    // With ElevenLabs scoring, the transcription key covers evaluation too,
+    // so a customer only pastes one ElevenLabs key.
+    async function transcriptionKey() {
+        try {
+            const [rows] = await pool.query('SELECT api_key FROM `asterisk`.`stt_settings` WHERE id = 1');
+            return String(rows?.[0]?.api_key || '').trim();
+        } catch (_) {
+            return '';
+        }
+    }
 
 
     function runAsterisk(command) {
@@ -213,18 +225,22 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
         try {
             const [rows] = await pool.query('SELECT * FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1');
             const row = rows?.[0] || {};
+            const provider = row.provider || 'elevenlabs';
+            const sharedKey = provider === 'elevenlabs' && !row.api_key_enc ? Boolean(await transcriptionKey()) : false;
             res.json({
                 success: true,
+                elevenlabs_models: ELEVENLABS_EVALUATION_MODELS,
                 settings: {
                     enabled: Boolean(row.enabled),
-                    provider: row.provider || 'openai',
-                    api_url: row.api_url || standardSampleUrl(row.provider || 'openai'),
-                    model: row.model || 'gpt-4o-mini',
+                    provider,
+                    api_url: row.api_url || standardSampleUrl(provider),
+                    model: row.model || (provider === 'elevenlabs' ? DEFAULT_ELEVENLABS_MODEL : 'gpt-4o-mini'),
                     temperature: Number(row.temperature || 0),
                     max_tokens: Number(row.max_tokens || 4096),
                     monthly_budget_usd: Number(row.monthly_budget_usd || 0),
                     require_evidence: Boolean(Number(row.require_evidence ?? 1)),
-                    has_api_key: Boolean(row.api_key_enc)
+                    has_api_key: Boolean(row.api_key_enc) || sharedKey,
+                    uses_transcription_key: sharedKey
                 }
             });
         } catch (err) {
@@ -246,7 +262,7 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
             const key = String(body.api_key || '').trim();
             const previousUrl = string(existing.api_url, 255);
             const apiUrl = string(body.api_url ?? previousUrl, 255);
-            if (!key && existing.api_key_enc) {
+            if (!key && existing.api_key_enc && provider !== 'elevenlabs') {
                 const previousTarget = canonicalSampleUrl(existingProvider, previousUrl);
                 const target = canonicalSampleUrl(provider, apiUrl);
                 if (provider !== existingProvider || (target && previousTarget ? target !== previousTarget : apiUrl !== previousUrl)) {
@@ -323,7 +339,10 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
                     return fail(400, 'Enter an API key to run this sample.');
                 }
             }
-            if (!apiKey) return fail(400, 'Enter an API key for the selected provider and endpoint.');
+            if (!apiKey && provider === 'elevenlabs') apiKey = await transcriptionKey();
+            if (!apiKey) return fail(400, provider === 'elevenlabs'
+                ? 'Add the ElevenLabs API key in the transcription settings first.'
+                : 'Enter an API key for the selected provider and endpoint.');
             const model = string(body.model ?? (provider === savedProvider ? saved.model : ''), 128);
             const started = Date.now();
             const signal = AbortSignal.timeout(25_000);

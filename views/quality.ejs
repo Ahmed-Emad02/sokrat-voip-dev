@@ -12,8 +12,8 @@ const words = {
         transcript: 'Transcript', summary: 'Summary', coaching: 'Coaching', override: 'Human Review',
         humanScore: 'Human score (0-100)', humanNotes: 'Review notes', saveReview: 'Save Review', saved: 'Saved.',
         newProfile: 'New Profile', editProfile: 'Edit Profile', name: 'Name', scope: 'Scope', direction: 'Direction',
-        language: 'Language', sampling: 'Sampling %', minDuration: 'Min duration (sec)', context: 'Call context',
-        instructions: 'Evaluator instructions', rubric: 'Rubric JSON', thresholds: 'Pass score', active: 'Active',
+        language: 'Language', sampling: 'Sampling %', minDuration: 'Min duration (sec)', context: 'Call context and script (what the calls are about and what agents should say)',
+        instructions: 'Quality standard (what a high-quality call and a poor call look like)', rubric: 'Rubric JSON', thresholds: 'Pass score', active: 'Active',
         saveProfile: 'Save Profile', cancel: 'Cancel', runEvaluation: 'Run Evaluation', uniqueid: 'Call uniqueid',
         selectProfile: 'Select profile', run: 'Run', noProfiles: 'No evaluation profiles configured.',
         evaluationModel: 'Evaluation model', targetType: 'Transcript type', provider: 'Provider', apiUrl: 'API URL', model: 'Model', apiKey: 'API key (leave blank to keep existing)',
@@ -37,6 +37,11 @@ const words = {
         modeChangeFailed: 'Could not change the transcription mode.',
         noActiveProfiles: 'Create or enable an evaluation profile first.', evaluationRunFailed: 'Could not queue the evaluation.',
         sampleScoring: 'Score a sample conversation', sampleSpeech: 'Transcribe sample speech',
+        mistakes: 'Mistakes', agentSaid: 'Agent said', issue: 'What was wrong', shouldHaveSaid: 'Should have said',
+        quoteUnverified: 'Paraphrased: not found word-for-word in the transcript', noMistakes: 'No mistakes flagged.',
+        usesTranscriptionKey: 'Uses the ElevenLabs transcription key', elevenlabsProvider: 'ElevenLabs (same key as transcription)',
+        elevenlabsHint: 'Scores calls with an ElevenLabs-hosted model, billed to the same ElevenLabs account. Sokrat creates a text-only evaluator agent in that account.',
+        loadingDetail: 'Loading evaluation…', detailFailed: 'Could not load this evaluation.',
         sampleScoringHint: 'Send a fictional conversation and a built-in rubric using the current provider form. This does not save settings or queue a review.',
         sampleSpeechHint: 'Send a built-in English clip of synthetic speech using the current API key field, or the saved key if left blank. This does not save settings or queue audio.',
         sampleScoringPayload: 'a fictional conversation and a built-in scoring rubric',
@@ -65,8 +70,8 @@ const words = {
         transcript: 'النص', summary: 'الملخص', coaching: 'التدريب', override: 'مراجعة بشرية',
         humanScore: 'درجة المراجع (0-100)', humanNotes: 'ملاحظات المراجعة', saveReview: 'حفظ المراجعة', saved: 'تم الحفظ.',
         newProfile: 'قالب جديد', editProfile: 'تعديل القالب', name: 'الاسم', scope: 'النطاق', direction: 'الاتجاه',
-        language: 'اللغة', sampling: 'نسبة العينة %', minDuration: 'أقل مدة (ثانية)', context: 'سياق المكالمة',
-        instructions: 'تعليمات التقييم', rubric: 'معايير التقييم JSON', thresholds: 'درجة النجاح', active: 'مفعل',
+        language: 'اللغة', sampling: 'نسبة العينة %', minDuration: 'أقل مدة (ثانية)', context: 'سياق المكالمة والسكريبت (موضوع المكالمات وما يجب أن يقوله الموظف)',
+        instructions: 'معيار الجودة (شكل المكالمة الممتازة والمكالمة السيئة)', rubric: 'معايير التقييم JSON', thresholds: 'درجة النجاح', active: 'مفعل',
         saveProfile: 'حفظ القالب', cancel: 'إلغاء', runEvaluation: 'تشغيل تقييم', uniqueid: 'معرف المكالمة',
         selectProfile: 'اختر القالب', run: 'تشغيل', noProfiles: 'لا توجد قوالب تقييم.',
         evaluationModel: 'نموذج التقييم', targetType: 'نوع النص', provider: 'المزود', apiUrl: 'عنوان API', model: 'النموذج', apiKey: 'مفتاح API (اتركه فارغاً للإبقاء على الحالي)',
@@ -90,6 +95,11 @@ const words = {
         modeChangeFailed: 'تعذّر تغيير وضع التفريغ.',
         noActiveProfiles: 'أنشئ قالب تقييم أو فعّل قالباً أولاً.', evaluationRunFailed: 'تعذّرت إضافة التقييم للطابور.',
         sampleScoring: 'تقييم محادثة تجريبية', sampleSpeech: 'تفريغ تسجيل تجريبي',
+        mistakes: 'الأخطاء', agentSaid: 'قال الموظف', issue: 'ما الخطأ', shouldHaveSaid: 'كان يجب أن يقول',
+        quoteUnverified: 'صياغة تقريبية: لم توجد حرفياً في النص', noMistakes: 'لم تُرصد أخطاء.',
+        usesTranscriptionKey: 'يستخدم مفتاح ElevenLabs الخاص بالتفريغ', elevenlabsProvider: 'ElevenLabs (نفس مفتاح التفريغ)',
+        elevenlabsHint: 'يقيّم المكالمات بنموذج مستضاف لدى ElevenLabs ويُحاسب على نفس حساب ElevenLabs. ينشئ Sokrat وكيل تقييم نصي في ذلك الحساب.',
+        loadingDetail: 'جارٍ تحميل التقييم…', detailFailed: 'تعذر تحميل هذا التقييم.',
         sampleScoringHint: 'أرسل محادثة خيالية ومعايير تقييم مدمجة باستخدام بيانات نموذج المزود الحالية. لا يحفظ الاختبار الإعدادات ولا يضيف مراجعة للطابور.',
         sampleSpeechHint: 'أرسل مقطع كلام اصطناعي مدمج باللغة الإنجليزية باستخدام المفتاح المُدخل هنا، أو المفتاح المحفوظ إذا تركت الحقل فارغاً. لا يحفظ الاختبار الإعدادات ولا يضيف تسجيلاً للطابور.',
         sampleScoringPayload: 'محادثة خيالية ومعايير تقييم مدمجة',
@@ -237,10 +247,12 @@ const t = words[isRtl ? 'ar' : 'en'];
                     </header>
                     <p class="q-help"><%= t.evaluationHint %></p>
                     <div class="q-provider-fields grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <label class="text-[10px] font-bold"><%= t.provider %><select id="setProvider" class="q-input mt-1"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="custom">Custom (OpenAI-compatible)</option></select></label>
-                        <label class="text-[10px] font-bold"><%= t.model %><input id="setModel" dir="ltr" class="q-input mt-1" placeholder="gpt-4o-mini"></label>
-                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiUrl %><input id="setApiUrl" dir="ltr" class="q-input mt-1" placeholder="https://api.openai.com/v1"></label>
-                        <label class="text-[10px] font-bold md:col-span-2"><%= t.apiKey %><input id="setApiKey" dir="ltr" type="password" class="q-input mt-1" autocomplete="new-password"></label>
+                        <label class="text-[10px] font-bold"><%= t.provider %><select id="setProvider" class="q-input mt-1"><option value="elevenlabs"><%= t.elevenlabsProvider %></option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="custom">Custom (OpenAI-compatible)</option></select></label>
+                        <label id="setModelElLabel" class="text-[10px] font-bold hidden"><%= t.model %><select id="setModelEl" class="q-input mt-1 no-enhance"></select></label>
+                        <label id="setModelLabel" class="text-[10px] font-bold"><%= t.model %><input id="setModel" dir="ltr" class="q-input mt-1" placeholder="gpt-4o-mini"></label>
+                        <label id="setApiUrlLabel" class="text-[10px] font-bold md:col-span-2"><%= t.apiUrl %><input id="setApiUrl" dir="ltr" class="q-input mt-1" placeholder="https://api.openai.com/v1"></label>
+                        <label id="setApiKeyLabel" class="text-[10px] font-bold md:col-span-2"><%= t.apiKey %><input id="setApiKey" dir="ltr" type="password" class="q-input mt-1" autocomplete="new-password"></label>
+                        <p id="setElevenLabsHint" class="q-help md:col-span-2 hidden"><%= t.elevenlabsHint %></p>
                         <label class="text-[10px] font-bold"><%= t.temperature %><input id="setTemp" type="number" step="0.1" min="0" max="2" class="q-input mt-1"></label>
                         <label class="text-[10px] font-bold"><%= t.maxTokens %><input id="setMaxTokens" type="number" min="256" class="q-input mt-1"></label>
                         <label class="text-[10px] font-bold"><%= t.budget %><input id="setBudget" type="number" step="1" min="0" class="q-input mt-1"></label>
@@ -433,9 +445,14 @@ const t = words[isRtl ? 'ar' : 'en'];
                 const data = await api('/settings');
                 const s = data.settings || {};
                 const providerEl = document.getElementById('setProvider');
-                providerEl.value = s.provider || 'openai';
+                providerEl.value = s.provider || 'elevenlabs';
                 syncCustomSelect(providerEl);
-                document.getElementById('setModel').value = s.model || '';
+                elevenLabsModels = Array.isArray(data.elevenlabs_models) ? data.elevenlabs_models : elevenLabsModels;
+                const modelSelect = document.getElementById('setModelEl');
+                modelSelect.innerHTML = elevenLabsModels.map(m => `<option value="${esc(m.id)}">${esc(m.label)} — ${esc(m.note)}</option>`).join('');
+                if (providerEl.value === 'elevenlabs' && elevenLabsModels.some(m => m.id === s.model)) modelSelect.value = s.model;
+                document.getElementById('setModel').value = providerEl.value === 'elevenlabs' ? '' : (s.model || '');
+                savedUsesTranscriptionKey = Boolean(s.uses_transcription_key);
                 document.getElementById('setApiUrl').value = s.api_url || '';
                 document.getElementById('setTemp').value = s.temperature ?? 0;
                 document.getElementById('setMaxTokens').value = s.max_tokens || 4096;
@@ -449,14 +466,30 @@ const t = words[isRtl ? 'ar' : 'en'];
             } catch (_) { setStatus('settingsMsg', I18N.settingsLoadFailed, 'bad'); }
         }
 
+        let elevenLabsModels = [];
+        let savedUsesTranscriptionKey = false;
+        const isElevenLabsScoring = () => document.getElementById('setProvider').value === 'elevenlabs';
+
+        // ElevenLabs scoring reuses the transcription key and its own model
+        // list, so the address and key fields only apply to other providers.
+        function syncScoringFields() {
+            const el = isElevenLabsScoring();
+            for (const id of ['setModelLabel', 'setApiUrlLabel', 'setApiKeyLabel']) document.getElementById(id).classList.toggle('hidden', el);
+            for (const id of ['setModelElLabel', 'setElevenLabsHint']) document.getElementById(id).classList.toggle('hidden', !el);
+        }
+
         function updateScoringKey() {
+            syncScoringFields();
             const badge = document.getElementById('keyBadge');
             const applies = savedScoringHasKey && document.getElementById('setProvider').value === savedScoringProvider;
-            badge.textContent = applies ? I18N.hasKey : I18N.noKey;
+            badge.textContent = applies ? (savedUsesTranscriptionKey && isElevenLabsScoring() ? I18N.usesTranscriptionKey : I18N.hasKey) : I18N.noKey;
             badge.className = 'q-badge ' + (applies ? 'q-badge-pass' : 'q-badge-muted');
         }
 
         function scoringConnection() {
+            if (isElevenLabsScoring()) {
+                return { provider: 'elevenlabs', api_url: '', model: document.getElementById('setModelEl').value, api_key: '' };
+            }
             return {
                 provider: document.getElementById('setProvider').value,
                 api_url: document.getElementById('setApiUrl').value,
@@ -508,6 +541,18 @@ const t = words[isRtl ? 'ar' : 'en'];
             return `<span class="q-badge ${passed ? 'q-badge-pass' : 'q-badge-fail'}">${passed ? I18N.pass : I18N.fail}</span>`;
         }
 
+        function mistakesMarkup(mistakes) {
+            if (!Array.isArray(mistakes)) return '';
+            if (!mistakes.length) return `<h4>${I18N.mistakes}</h4><p class="q-help">${I18N.noMistakes}</p>`;
+            return `<h4>${I18N.mistakes} <bdi>(${mistakes.length})</bdi></h4>
+                <ol class="q-mistakes">${mistakes.map(m => `
+                    <li>
+                        ${m.quote ? `<div><span class="q-kicker">${I18N.agentSaid}</span><blockquote dir="auto">“${esc(m.quote)}”</blockquote>${m.quote_verified === false ? `<span class="q-help">${I18N.quoteUnverified}</span>` : ''}</div>` : ''}
+                        ${m.issue ? `<div><span class="q-kicker">${I18N.issue}</span><p dir="auto">${esc(m.issue)}</p></div>` : ''}
+                        ${m.should_have_said ? `<div class="q-better"><span class="q-kicker">${I18N.shouldHaveSaid}</span><p dir="auto">“${esc(m.should_have_said)}”</p></div>` : ''}
+                    </li>`).join('')}</ol>`;
+        }
+
         function scoreSampleMarkup(data) {
             const result = data.result;
             if (!result || !Number.isFinite(result.overall_score) || typeof result.passed !== 'boolean' || !Array.isArray(result.criteria)) return '';
@@ -520,7 +565,8 @@ const t = words[isRtl ? 'ar' : 'en'];
                         <div class="q-stage-heading"><bdi>${esc(criterion.label || criterion.key)}</bdi><strong><bdi>${esc(criterion.score)}</bdi></strong></div>
                         ${criterion.comment ? `<p dir="auto">${esc(criterion.comment)}</p>` : ''}
                         ${Array.isArray(criterion.evidence) ? criterion.evidence.map(entry => entry.quote ? `<blockquote dir="auto">“${esc(entry.quote)}”</blockquote>` : '').join('') : ''}
-                    </li>`).join('')}</ul>`;
+                    </li>`).join('')}</ul>
+                ${mistakesMarkup(result.mistakes)}`;
         }
 
         async function runProviderSample({ actions, buttonId, resultId, provider, payload, request, markup }) {
@@ -956,12 +1002,55 @@ const t = words[isRtl ? 'ar' : 'en'];
                     <header class="q-stage-heading"><h3><bdi>2.</bdi> ${I18N.evaluationStage}</h3></header>
                     <div class="q-stage-heading">${evaluationStatus(item)}</div>
                     ${item.profile_name ? `<p class="q-help" dir="auto">${esc(item.profile_name)}</p>` : ''}
+                    ${item.evaluation_id ? `<div class="q-eval-detail" data-evaluation-id="${esc(item.evaluation_id)}">${evaluationDetailCache.get(String(item.evaluation_id)) || `<p class="q-help">${I18N.loadingDetail}</p>`}</div>` : ''}
                     ${evalAction}
                 </section>`;
             if (inspectorMarkup !== markup) {
                 if (target.contains(document.activeElement)) document.getElementById('reviewClose').focus({ preventScroll: true });
                 target.innerHTML = markup;
                 inspectorMarkup = markup;
+            }
+            if (item.evaluation_id && !evaluationDetailCache.has(String(item.evaluation_id))) loadEvaluationDetail(item);
+        }
+
+        const evaluationDetailCache = new Map();
+        const evaluationDetailPending = new Set();
+        function parseJsonList(value) {
+            if (Array.isArray(value)) return value;
+            try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed : []; } catch (_) { return []; }
+        }
+        function evaluationDetailMarkup(data) {
+            const e = data.evaluation || {};
+            const raw = (() => { try { return typeof e.raw_response_json === 'string' ? JSON.parse(e.raw_response_json) : (e.raw_response_json || {}); } catch (_) { return {}; } })();
+            const list = (title, items) => items.length ? `<h4>${title}</h4><ul class="q-bullets">${items.map(x => `<li dir="auto">${esc(x)}</li>`).join('')}</ul>` : '';
+            const scores = Array.isArray(data.scores) ? data.scores : [];
+            return `
+                ${e.summary ? `<h4>${I18N.summary}</h4><p dir="auto">${esc(e.summary)}</p>` : ''}
+                ${scores.length ? `<h4>${I18N.criteria}</h4><ul class="q-sample-criteria">${scores.map(sc => `
+                    <li>
+                        <div class="q-stage-heading"><bdi>${esc(sc.label || sc.criterion_key)}</bdi><strong><bdi>${esc(sc.score)}</bdi></strong></div>
+                        ${sc.comment ? `<p dir="auto">${esc(sc.comment)}</p>` : ''}
+                    </li>`).join('')}</ul>` : ''}
+                ${mistakesMarkup(e.mistakes_json == null ? null : parseJsonList(e.mistakes_json))}
+                ${list(I18N.coaching, parseJsonList(raw.coaching))}`;
+        }
+        async function loadEvaluationDetail(item) {
+            const id = String(item.evaluation_id);
+            if (evaluationDetailPending.has(id)) return;
+            evaluationDetailPending.add(id);
+            let markup;
+            try {
+                markup = evaluationDetailMarkup(await api('/evaluations/' + encodeURIComponent(id)));
+                evaluationDetailCache.set(id, markup);
+            } catch (_) {
+                markup = `<p class="q-status-bad">${I18N.detailFailed}</p>`;
+            } finally {
+                evaluationDetailPending.delete(id);
+            }
+            const node = document.querySelector(`.q-eval-detail[data-evaluation-id="${CSS.escape(id)}"]`);
+            if (node) {
+                node.innerHTML = markup;
+                inspectorMarkup = null;
             }
         }
         async function loadAgents() {
