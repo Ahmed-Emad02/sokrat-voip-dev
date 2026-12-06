@@ -6,6 +6,11 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/sokrat-frpc-watchdog.sh
+# ProtectSystem=strict makes /run read-only; the watchdog keeps its restart
+# timestamp in its own runtime directory, kept between the timer's runs.
+RuntimeDirectory=sokrat-frpc-watchdog
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

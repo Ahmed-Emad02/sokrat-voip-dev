@@ -42,7 +42,10 @@ RESPONSE = 3
 ACK = 4
 DATA = 5
 KEEPALIVE = 6
-TYPES = frozenset((HELLO, CHALLENGE, RESPONSE, ACK, DATA, KEEPALIVE))
+# Gateway -> PBX: "I do not hold your session at this address; handshake
+# again now". Peers without it reject the unknown type, so it is additive.
+RESET = 7
+TYPES = frozenset((HELLO, CHALLENGE, RESPONSE, ACK, DATA, KEEPALIVE, RESET))
 HEADER = struct.Struct("!4sBBQ16sH")
 HEADER_SIZE = HEADER.size
 TAG_SIZE = 32
@@ -62,6 +65,8 @@ PEER_TIMEOUT = 45.0
 # A tuple that carried no authenticated frame for three keepalives is presumed
 # stalled on the path; the PBX escapes it by binding a fresh source port.
 CLIENT_REBIND_TIMEOUT = 3 * KEEPALIVE_INTERVAL
+# At most one RESET per second, whatever the PBX sends.
+RESET_INTERVAL = 1.0
 CONFIG_KEYS = frozenset(("role", "plan", "transport", "keyFile", "up", "down"))
 KEY_RE = re.compile(r"\A[a-f0-9]{64}\n\Z")
 IFNAMSIZ = 16
@@ -245,6 +250,7 @@ class GatewayLink(object):
         self.send_sequence = 0
         self.replay = ReplayWindow()
         self.last_received = None
+        self.last_reset = None
 
     def _emit(self, frame_type, sequence, session, payload, address):
         if self.emit is not None:
@@ -306,7 +312,16 @@ class GatewayLink(object):
             return
         if frame_type not in (DATA, KEEPALIVE):
             return
-        if self.active_address is None or address != self.active_address:
+        # An authenticated PBX frame the gateway cannot use: the gateway lost
+        # the session (restart), or the PBX's NAT moved it to a new address.
+        # Ask that address to handshake again instead of waiting for the PBX's
+        # 30 s silence timeout. Only the PBX key can produce such a frame, the
+        # replay state is untouched, and RESETs are rate limited.
+        if self.active_session is None or (
+                session == self.active_session and address != self.active_address):
+            self._reset(session, address, now)
+            return
+        if address != self.active_address:
             return
         if session != self.active_session or not self.replay.accept(sequence):
             return
@@ -319,6 +334,12 @@ class GatewayLink(object):
             self.send_sequence += 1
             self._emit(KEEPALIVE, self.send_sequence, self.active_session,
                        pad_control(b""), self.active_address)
+
+    def _reset(self, session, address, now):
+        if self.last_reset is not None and now - self.last_reset < RESET_INTERVAL:
+            return
+        self.last_reset = now
+        self._emit(RESET, 0, session, pad_control(b""), address)
 
     def send_data(self, payload):
         if self.active_address is None or self.active_session is None:
@@ -424,6 +445,13 @@ class ClientLink(object):
             self.replay.reset()
             self.last_received = now
             self.last_sent = now
+            return
+        if frame_type == RESET:
+            # Only for the session in use; a RESET for an older session, or one
+            # arriving during a handshake, changes nothing.
+            if (self.active and sequence == 0 and session == self.session
+                    and unpad_control(payload, 0) is not None):
+                self.start()
             return
         if frame_type not in (DATA, KEEPALIVE):
             return

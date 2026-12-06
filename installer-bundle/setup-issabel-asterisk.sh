@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MARIADB_PASS="admin"
 WEB_ADMIN_PASS="admin"
 SIP_DRIVER="chan_sip"
-SOKRAT_TRANSPORT="${SOKRAT_TRANSPORT:-$(cat /etc/sokrat/pbx-transport 2>/dev/null || echo legacy)}"
+SOKRAT_TRANSPORT="${SOKRAT_TRANSPORT:-$(cat /etc/sokrat/pbx-transport 2>/dev/null || { [ -f /etc/sokrat/gateway-tunnel-v2.json ] && echo openvpn-frp || echo legacy; })}"
 SOKRAT_INSTALL_VPN_CLIENTS="${SOKRAT_INSTALL_VPN_CLIENTS:-auto}"
 case "$SOKRAT_TRANSPORT" in legacy|openvpn-frp) ;; *) echo "Invalid SOKRAT_TRANSPORT: $SOKRAT_TRANSPORT" >&2; exit 2 ;; esac
 case "$SOKRAT_INSTALL_VPN_CLIENTS" in auto|true|false) ;; *) echo "Invalid SOKRAT_INSTALL_VPN_CLIENTS: $SOKRAT_INSTALL_VPN_CLIENTS" >&2; exit 2 ;; esac

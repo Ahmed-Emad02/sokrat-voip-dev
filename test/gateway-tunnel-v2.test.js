@@ -67,6 +67,8 @@ test('FRPC always verifies pinned TLS and creates exactly three scoped loopback 
         assert.match(block, /type = "tcp"/);
     }
     assert.doesNotMatch(config,/rejectUnauthorized|insecure|tailscale|zerotier/i);
+    // frpc must keep retrying when the gateway refuses its first login.
+    assert.match(config,/^loginFailExit = false$/m);
 });
 
 test('readiness endpoint rejects unauthenticated calls without opening a socket', () => {
@@ -160,4 +162,15 @@ test('only an OpenVPN-backed transport requires the OpenVPN preflight', () => {
     assert.equal(tunnel.requiresOpenvpn(undefined), true);
     assert.equal(tunnel.requiresOpenvpn({ mode: 'direct-udp', host: code.host, port: 26003 }), true);
     assert.equal(tunnel.requiresOpenvpn({ mode: 'plain-udp', host: code.host, port: 26154 }), false);
+});
+
+test('upgrade adds frpc login retry once, as a top-level key, and keeps an operator value', () => {
+    const config = tunnel.frpcConfig(result, installation).replace('loginFailExit = false\n', '');
+    const updated = tunnel.withLoginRetry(config);
+    assert.equal((updated.match(/^loginFailExit = false$/gm) || []).length, 1);
+    assert.ok(updated.indexOf('loginFailExit') < updated.indexOf('[[proxies]]'));
+    assert.equal(tunnel.withLoginRetry(updated), updated);
+    const operator = 'loginFailExit = true\n' + config;
+    assert.equal(tunnel.withLoginRetry(operator), operator);
+    assert.match(tunnel.withLoginRetry('serverAddr = "x"\n'), /^loginFailExit = false\nserverAddr/);
 });

@@ -53,7 +53,7 @@ PUSH_GATEWAY_URL="${SOKRAT_PUSH_GATEWAY_URL:-http://127.0.0.1:8095}"
 SIP_WS_PLAIN_PORT=8088
 SIP_WS_TLS_PORT=8089
 API_PORT=8080
-TRANSPORT="${SOKRAT_TRANSPORT:-$(cat /etc/sokrat/pbx-transport 2>/dev/null || echo legacy)}"
+TRANSPORT="${SOKRAT_TRANSPORT:-$(cat /etc/sokrat/pbx-transport 2>/dev/null || { [ -f /etc/sokrat/gateway-tunnel-v2.json ] && echo openvpn-frp || echo legacy; })}"
 case "$TRANSPORT" in
     legacy|openvpn-frp) ;;
     *) echo "Invalid SOKRAT_TRANSPORT: $TRANSPORT" >&2; exit 2 ;;
@@ -121,6 +121,30 @@ fi
 
 if [ "$ws_plain" != "yes" ] && [ "$ws_tls" != "yes" ]; then
     problem "Asterisk SIP WebSocket is not listening on $SIP_WS_PLAIN_PORT (plain) or $SIP_WS_TLS_PORT (TLS)."
+fi
+
+# The gateway media link firewall passes only RTP ports 10000-20000 on the
+# PBX side (scripts/tunnel_media.py). A wider or moved Asterisk RTP range would
+# lose audio on gateway calls without any error, so report it here.
+rtp_range() {
+    local file value start="" end=""
+    for file in "${SOKRAT_RTP_CONF_DIR:-/etc/asterisk}"/rtp.conf "${SOKRAT_RTP_CONF_DIR:-/etc/asterisk}"/rtp_*.conf; do
+        [ -f "$file" ] || continue
+        value=$(awk -F= '/^[[:space:]]*rtpstart[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); v=$2} END{print v}' "$file")
+        [ -n "$value" ] && start="$value"
+        value=$(awk -F= '/^[[:space:]]*rtpend[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); v=$2} END{print v}' "$file")
+        [ -n "$value" ] && end="$value"
+    done
+    echo "${start:-10000} ${end:-20000}"
+}
+if [ "$TRANSPORT" = "openvpn-frp" ]; then
+    read -r rtp_start rtp_end <<< "$(rtp_range)"
+    case "$rtp_start$rtp_end" in
+        *[!0-9]*) problem "Cannot read the Asterisk RTP range (rtpstart=$rtp_start rtpend=$rtp_end)." ;;
+        *) if [ "$rtp_start" -lt 10000 ] || [ "$rtp_end" -gt 20000 ]; then
+               problem "Asterisk RTP range $rtp_start-$rtp_end is outside 10000-20000; gateway calls would have no audio on the other ports."
+           fi ;;
+    esac
 fi
 
 if [ "$api" != "yes" ]; then

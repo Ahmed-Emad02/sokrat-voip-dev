@@ -9,7 +9,7 @@ export PATH="/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:${PATH
 
 # VPN-free PBX path: keep legacy overlay behavior for existing installs, but
 # never install or enable providers when the operator selected openvpn-frp.
-SOKRAT_TRANSPORT="${SOKRAT_TRANSPORT:-$(cat /etc/sokrat/pbx-transport 2>/dev/null || echo legacy)}"
+SOKRAT_TRANSPORT="${SOKRAT_TRANSPORT:-$(cat /etc/sokrat/pbx-transport 2>/dev/null || { [ -f /etc/sokrat/gateway-tunnel-v2.json ] && echo openvpn-frp || echo legacy; })}"
 SOKRAT_INSTALL_VPN_CLIENTS="${SOKRAT_INSTALL_VPN_CLIENTS:-auto}"
 case "$SOKRAT_INSTALL_VPN_CLIENTS" in
     auto|true|false) ;;
@@ -712,6 +712,22 @@ else
     echo "  Notice: ffmpeg binary skipped; audio conversion will use sox fallback"
 fi
 
+# Download the pinned frpc release into a private temporary directory and
+# install it only when its SHA-256 matches the published frp checksum.
+sokrat_install_frpc_online() {
+    local work
+    work=$(mktemp -d /tmp/sokrat-frpc.XXXXXX) || return 1
+    if curl -fsSL --connect-timeout 5 --max-time 30 -o "$work/frp.tar.gz" "https://github.com/fatedier/frp/releases/download/v0.71.1/frp_0.71.1_linux_amd64.tar.gz" 2>/dev/null \
+        && echo "1d9875210972a5d1a62b2dc4c48df45ab0af05d3ca1b5e494a014428259df803  $work/frp.tar.gz" | sha256sum -c --status - \
+        && tar -xzf "$work/frp.tar.gz" -C "$work" \
+        && install -m 0755 "$work/frp_0.71.1_linux_amd64/frpc" /usr/local/bin/frpc; then
+        rm -rf "$work"
+        return 0
+    fi
+    rm -rf "$work"
+    echo "  Warning: online frpc download failed or did not match its checksum; not installed" >&2
+    return 1
+}
 echo "  [4c] Installing Sokrat Reverse Tunnel client (frpc)..."
 if [ -f "$INSTALL_DIR/scripts/install-gateway-media-deps.sh" ]; then
     bash "$INSTALL_DIR/scripts/install-gateway-media-deps.sh" || echo "  Warning: reverse TLS media dependencies require attention before pairing"
@@ -749,11 +765,9 @@ if ! command -v frpc &>/dev/null && [ ! -x /usr/local/bin/frpc ]; then
         install -m 0755 "$FRPC_SRC" /usr/local/bin/frpc
     elif is_offline; then
         echo "  Notice: frpc is missing from the offline bundle; reverse tunnel can be enabled later."
-    elif curl -fsSL --connect-timeout 5 --max-time 30 -o /tmp/frp.tar.gz "https://github.com/fatedier/frp/releases/download/v0.71.1/frp_0.71.1_linux_amd64.tar.gz" 2>/dev/null; then
+    else
         echo "  Installing frpc from online release..."
-        tar -xzf /tmp/frp.tar.gz -C /tmp
-        install -m 0755 /tmp/frp_*/frpc /usr/local/bin/frpc
-        rm -rf /tmp/frp*
+        sokrat_install_frpc_online || true
     fi
 fi
 if command -v frpc &>/dev/null || [ -x /usr/local/bin/frpc ]; then
@@ -1582,6 +1596,13 @@ PUSHHOOK
 asterisk -rx "dialplan reload" 2>/dev/null || true
 echo "  Sokrat push hooks updated and dialplan reloaded"
 echo "  Sokrat Push Gateway installed"
+
+# Paired PBX: refresh the managed frpc unit, watchdog, transport label and
+# frpc login retry. Never restarts frpc or media, so live calls are untouched.
+if [ -f /etc/sokrat/gateway-tunnel-v2.json ] && [ -f "$INSTALL_DIR/lib/gateway-tunnel.js" ]; then
+    SOKRAT_TUNNEL_LIB="$INSTALL_DIR/lib/gateway-tunnel.js" node -e 'console.log("  gateway tunnel upkeep: " + JSON.stringify(require(process.env.SOKRAT_TUNNEL_LIB).upgrade()))' \
+        || echo "  Warning: gateway tunnel upkeep failed; the existing tunnel keeps running" >&2
+fi
 
 # ──────────────────────────────────────────────
 # Step 6c — Tenant gateway readiness

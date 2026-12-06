@@ -240,16 +240,96 @@ test('route and ring-group mutations wait for a real Asterisk apply', () => {
     assert.match(groupBody, /reloadError: reloadRes\.error/);
 });
 
-test('FRP watchdog tolerates transient probes and backs off after restart', () => {
+test('FRP watchdog can write its state and only revives an enabled frpc that stopped', () => {
     const script = path.join(root, 'scripts/sokrat-frpc-watchdog.sh');
-    assert.equal(fs.existsSync(script), true);
     assert.equal(spawnSync('bash', ['-n', script]).status, 0);
-    const text = fs.readFileSync(script, 'utf8');
-    assert.match(text, /timeout 8/);
-    assert.match(text, /failures\/3/);
-    assert.match(text, /-lt 90/);
+    const unit = fs.readFileSync(path.join(root, 'systemd/sokrat-frpc-watchdog.service'), 'utf8');
+    // ProtectSystem=strict makes /run read-only; the state needs its own directory.
+    assert.match(unit, /ProtectSystem=strict/);
+    assert.match(unit, /RuntimeDirectory=sokrat-frpc-watchdog/);
+    assert.match(unit, /RuntimeDirectoryPreserve=yes/);
     const timer = fs.readFileSync(path.join(root, 'systemd/sokrat-frpc-watchdog.timer'), 'utf8');
     assert.match(timer, /OnUnitActiveSec=30s/);
+    const frpc = fs.readFileSync(path.join(root, 'systemd/frpc.service'), 'utf8');
+    assert.match(frpc, /StartLimitIntervalSec=0/);
+    assert.match(frpc, /RestartSec=5/);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sokrat-frpc-watchdog-'));
+    try {
+        const conf = path.join(dir, 'frpc.toml');
+        fs.writeFileSync(conf, 'serverAddr = "127.0.0.1"\nserverPort = 9\n');
+        const log = path.join(dir, 'calls');
+        const fake = path.join(dir, 'systemctl');
+        fs.writeFileSync(fake, `#!/bin/bash\necho "$*" >> ${log}\ncase "$1" in\n  is-enabled) echo "$ENABLED" ;;\n  is-active) [ "$ACTIVE" = yes ] ;;\nesac\n`, { mode: 0o755 });
+        const bin = path.join(dir, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'logger'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+        const run = (enabled, active) => {
+            fs.rmSync(log, { force: true });
+            const result = spawnSync('bash', [script], { encoding: 'utf8', env: { ...process.env,
+                PATH: bin + ':' + process.env.PATH, SOKRAT_FRPC_CONF: conf, SOKRAT_SYSTEMCTL: fake,
+                SOKRAT_FRPC_WATCHDOG_STATE: path.join(dir, 'state'), ENABLED: enabled, ACTIVE: active } });
+            assert.equal(result.status, 0, result.stderr);
+            return fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+        };
+        // A running frpc reconnects by itself and is never restarted.
+        assert.doesNotMatch(run('enabled', 'yes'), /start|restart/);
+        // A dashboard disconnect (disabled) is respected.
+        assert.doesNotMatch(run('disabled', 'no'), /start/);
+        // Enabled but stopped (e.g. start limit hit): revived even while the
+        // FRP server is unreachable, then rate limited for 90 seconds.
+        const calls = run('enabled', 'no');
+        assert.match(calls, /reset-failed frpc\.service/);
+        assert.match(calls, /^start frpc\.service$/m);
+        assert.doesNotMatch(run('enabled', 'no'), /^start/m);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('every installer path verifies the online frpc download and records paired transport', () => {
+    for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'scripts/safe-upgrade.sh']) {
+        const text = fs.readFileSync(path.join(root, file), 'utf8');
+        assert.match(text, /1d9875210972a5d1a62b2dc4c48df45ab0af05d3ca1b5e494a014428259df803  \$work\/frp\.tar\.gz" \| sha256sum -c/, file);
+        assert.doesNotMatch(text, /rm -rf \/tmp\/frp\*/, file);
+        assert.match(text, /require\(process\.env\.SOKRAT_TUNNEL_LIB\)\.upgrade\(\)/, file);
+    }
+    for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'installer-bundle/setup-issabel-asterisk.sh',
+        'scripts/safe-upgrade.sh', 'scripts/sokrat-gateway-readiness.sh']) {
+        const text = fs.readFileSync(path.join(root, file), 'utf8');
+        const line = text.split('\n').find(l => /^\s*(SOKRAT_)?TRANSPORT="\$\{SOKRAT_TRANSPORT:-/.test(l));
+        assert.ok(line, file);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sokrat-transport-'));
+        try {
+            const probe = (paired) => {
+                const expr = line.replace('/etc/sokrat/pbx-transport', path.join(dir, 'missing'))
+                    .replace('/etc/sokrat/gateway-tunnel-v2.json', path.join(dir, paired ? 'v2' : 'none'));
+                fs.writeFileSync(path.join(dir, 'v2'), '{}');
+                return spawnSync('bash', ['-c', `unset SOKRAT_TRANSPORT; ${expr}; echo "$SOKRAT_TRANSPORT$TRANSPORT"`], { encoding: 'utf8' }).stdout.trim();
+            };
+            assert.equal(probe(false), 'legacy', file);
+            assert.equal(probe(true), 'openvpn-frp', file);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+});
+
+test('readiness reports an Asterisk RTP range the gateway media firewall would drop', () => {
+    const source = fs.readFileSync(path.join(root, 'scripts/sokrat-gateway-readiness.sh'), 'utf8');
+    const fn = source.slice(source.indexOf('rtp_range() {'), source.indexOf('\n}\n', source.indexOf('rtp_range() {')) + 3);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sokrat-rtp-'));
+    try {
+        const range = () => spawnSync('bash', ['-c', fn + 'rtp_range'], { encoding: 'utf8',
+            env: { ...process.env, SOKRAT_RTP_CONF_DIR: dir } }).stdout.trim();
+        assert.equal(range(), '10000 20000');
+        fs.writeFileSync(path.join(dir, 'rtp.conf'), '[general]\nrtpstart=10000\nrtpend=20000\n');
+        fs.writeFileSync(path.join(dir, 'rtp_additional.conf'), 'rtpstart = 12000\nrtpend = 30000\n');
+        assert.equal(range(), '12000 30000');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+    assert.match(source, /outside 10000-20000; gateway calls would have no audio/);
 });
 
 // Execute only the version preflight from the real dependency installer: never

@@ -282,3 +282,12 @@ immediately. For scripted SSH use a private mode-0600 file with
 For tedious test execution, file work, and report collation, prefer the requested
 **OpenCodeGo DeepSeekV4.1Flash max** model when available. If it is unavailable,
 report that explicitly; do not silently substitute another model.
+
+## Gateway connection upkeep (2026-12-06, branch feat/gateway-connection-fixes)
+
+- `frpc` exits when its *first* login fails unless `loginFailExit = false`; the generated config now sets it, and `systemd/frpc.service` (installed by pairing and by `gateway-tunnel.upgrade()`) has `StartLimitIntervalSec=0`, `RestartSec=5`.
+- `sokrat-frpc-watchdog` never restarts a running frpc (it reconnects itself). It only starts an frpc that is enabled but stopped, at most every 90 s, and leaves a dashboard disconnect (disabled unit) alone. Its unit needs `RuntimeDirectory=` because `ProtectSystem=strict` makes `/run` read-only.
+- Pairing writes `/etc/sokrat/pbx-transport` = `openvpn-frp` when the file is missing, and every script treats a missing label plus `/etc/sokrat/gateway-tunnel-v2.json` as `openvpn-frp`. The value name is historical (media is plain UDP); it was not renamed.
+- `install.sh`, the bundle installer and `safe-upgrade.sh` call `gateway-tunnel.upgrade()` on paired PBXs; it never restarts frpc or media.
+- `udp-media-link.py` (identical copy in sokrat-push-gateway) has a RESET frame (type 7): the gateway asks the PBX to handshake again when it gets an authenticated frame it cannot use (gateway restart, PBX NAT move). Old peers ignore it.
+- The readiness check reports an Asterisk RTP range outside 10000-20000, which the media firewall would drop.

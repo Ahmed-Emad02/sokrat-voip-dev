@@ -1,0 +1,15 @@
+[Unit]
+Description=Sokrat Reverse TLS Client
+After=network-online.target
+Wants=network-online.target
+# Never give up: a gateway that refuses connections for a while (for example
+# while frps restarts) must not leave the tunnel stopped for good.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/frpc -c /etc/frp/frpc.toml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
