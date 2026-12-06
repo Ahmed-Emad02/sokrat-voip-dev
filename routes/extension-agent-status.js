@@ -58,6 +58,7 @@ module.exports = function createExtensionAgentStatusRouter(pool, options = {}) {
                         status: result.status,
                         display_name: result.display_name,
                         startTime: result.last_update,
+                        expires_at: result.expires_at || null,
                         source: 'extension',
                         warnings: result.warnings,
                     });

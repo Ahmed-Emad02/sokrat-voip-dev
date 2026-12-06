@@ -53,7 +53,41 @@ const words = {
         callCodesHowToDial: "How to dial:",
         callCodesTimingInCall: "In-Call DTMF",
         callCodesTimingPreCall: "Direct Dial",
-        callCodesTimingBusy: "Busy Signal"
+        callCodesTimingBusy: "Busy Signal",
+        automationTab: "Automation",
+        automationTitle: "Agent status automation",
+        automationHelp: "Change an agent's status automatically when a call ends. Add a rule to enable it; delete the rule to disable it.",
+        automationScope: "Applies to",
+        automationScopeExtension: "Extension",
+        automationScopeGroup: "Group",
+        automationTarget: "Target extension / group",
+        automationStatus: "Status after the call",
+        automationTrigger: "When",
+        automationDuration: "Duration (seconds)",
+        automationDurationHint: "1 to 3600 seconds",
+        automationAdd: "Save rule",
+        automationRules: "Automation rules",
+        automationEmpty: "No automation rules yet.",
+        automationDelete: "Delete rule",
+        automationSaved: "Automation rule saved.",
+        automationDeleted: "Automation rule deleted.",
+        automationLoadError: "Unable to load automation rules.",
+        automationSaveError: "Unable to save the automation rule.",
+        automationDeleteError: "Unable to delete the automation rule.",
+        automationInvalid: "Choose a target, status and trigger, then set a duration from 1 to 3600 seconds.",
+        automationConfirmDelete: "Delete this automation rule?",
+        automationEndsIn: "Status automation ends in",
+        automationAllGroups: "All groups",
+        automationTriggerCallEnd: "Any answered call ends",
+        automationTriggerInboundEnd: "Inbound call ends",
+        automationTriggerOutboundEnd: "Outbound call ends",
+        automationTriggerInternalEnd: "Internal call ends",
+        automationTriggerQueueEnd: "Queue call ends",
+        automationSeconds: "seconds",
+        automationAdminOnly: "Status automation requires PBX administrator access.",
+        automationRuleCount: "rules",
+        automationSaving: "Saving...",
+        automationDeleting: "Deleting..."
     },
     ar: {
         title: "لوحة", subtitle: "المراقبة المباشرة",
@@ -108,7 +142,41 @@ const words = {
         callCodesHowToDial: "طريقة الطلب:",
         callCodesTimingInCall: "أثناء المكالمة",
         callCodesTimingPreCall: "طلب مباشر",
-        callCodesTimingBusy: "نغمة المشغول"
+        callCodesTimingBusy: "نغمة المشغول",
+        automationTab: "الأتمتة",
+        automationTitle: "أتمتة حالات الوكلاء",
+        automationHelp: "تغيير حالة الوكيل تلقائياً عند انتهاء المكالمة. أضف قاعدة للتفعيل، واحذفها للتعطيل.",
+        automationScope: "تنطبق على",
+        automationScopeExtension: "تحويلة",
+        automationScopeGroup: "مجموعة",
+        automationTarget: "التحويلة / المجموعة المستهدفة",
+        automationStatus: "الحالة بعد المكالمة",
+        automationTrigger: "عند",
+        automationDuration: "المدة (ثانية)",
+        automationDurationHint: "من 1 إلى 3600 ثانية",
+        automationAdd: "حفظ القاعدة",
+        automationRules: "قواعد الأتمتة",
+        automationEmpty: "لا توجد قواعد أتمتة بعد.",
+        automationDelete: "حذف القاعدة",
+        automationSaved: "تم حفظ قاعدة الأتمتة.",
+        automationDeleted: "تم حذف قاعدة الأتمتة.",
+        automationLoadError: "تعذّر تحميل قواعد الأتمتة.",
+        automationSaveError: "تعذّر حفظ قاعدة الأتمتة.",
+        automationDeleteError: "تعذّر حذف قاعدة الأتمتة.",
+        automationInvalid: "اختر الهدف والحالة والمُشغّل، ثم حدّد مدة من 1 إلى 3600 ثانية.",
+        automationConfirmDelete: "هل تريد حذف قاعدة الأتمتة هذه؟",
+        automationEndsIn: "تنتهي أتمتة الحالة خلال",
+        automationAllGroups: "جميع المجموعات",
+        automationTriggerCallEnd: "أي مكالمة تم الرد عليها وتنتهي",
+        automationTriggerInboundEnd: "مكالمة واردة تنتهي",
+        automationTriggerOutboundEnd: "مكالمة صادرة تنتهي",
+        automationTriggerInternalEnd: "مكالمة داخلية تنتهي",
+        automationTriggerQueueEnd: "مكالمة طابور تنتهي",
+        automationSeconds: "ثانية",
+        automationAdminOnly: "تتطلب أتمتة الحالات صلاحية مدير المقسم.",
+        automationRuleCount: "قاعدة",
+        automationSaving: "جارٍ الحفظ...",
+        automationDeleting: "جارٍ الحذف..."
     }
 };
 const t = words[currentLang];
@@ -130,6 +198,46 @@ const canViewExtStats = isSuper || userAllowedTabs.includes('ext-stats') || user
 const canShowOperatorQueues = (typeof canViewOperatorQueues !== 'undefined') && canViewOperatorQueues === true;
 const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined' && federationCentral === true) ||
     (typeof federationPeers !== 'undefined' && Array.isArray(federationPeers) && federationPeers.length > 0);
+// Status automation is a PBX-admin feature. The route decides; a missing flag
+// keeps the tab out for ordinary operators and federated members.
+const canManageStatusAutomation = (typeof canManageAgentStatusAutomation !== 'undefined') && canManageAgentStatusAutomation === true;
+const automationTriggerOptions = [
+    { key: 'call_end', label: t.automationTriggerCallEnd },
+    { key: 'inbound_end', label: t.automationTriggerInboundEnd },
+    { key: 'outbound_end', label: t.automationTriggerOutboundEnd },
+    { key: 'internal_end', label: t.automationTriggerInternalEnd },
+    { key: 'queue_end', label: t.automationTriggerQueueEnd }
+];
+// Local extensions only: a central Live Panel cannot edit a remote PBX's
+// extensions, and the rules API rejects anything that is not a local SIP/PJSIP
+// endpoint. Remote federation cards are appended to `roster` below, so filter
+// again at config time for safety.
+const automationExtensionOptions = ((typeof roster !== 'undefined' && Array.isArray(roster)) ? roster : [])
+    .filter((emp) => emp && emp.isRemote !== true)
+    .map((emp) => ({
+        extension: String(emp.extension || ''),
+        name: String(emp.name || ''),
+        group: String(emp.emp_group || '')
+    }))
+    .filter((emp) => emp.extension);
+const automationGroupOptions = ((typeof employeeGroups !== 'undefined' && Array.isArray(employeeGroups)) ? employeeGroups : [])
+    .map((name) => ({ value: String(name || ''), label: String(name || '') }))
+    .filter((group) => group.value);
+// Labels for statuses applied by a rule or another panel. Custom definitions
+// are group-scoped, so the map is intentionally read-only display data.
+const agentStatusLabelMap = {
+    available: isRtl ? 'متاح' : 'Available',
+    offline: isRtl ? 'غير متاح' : 'Offline'
+};
+if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDefinitions)) {
+    agentStatusDefinitions.forEach((definition) => {
+        const key = String((definition && (definition.status_key || definition.key)) || '').toLowerCase();
+        if (!key) return;
+        agentStatusLabelMap[key] = isRtl
+            ? (definition.label_ar || definition.label_en || key)
+            : (definition.label_en || definition.label_ar || key);
+    });
+}
 %>
 <!DOCTYPE html>
 <html lang="<%= currentLang %>" dir="<%= isRtl ? 'rtl' : 'ltr' %>">
@@ -562,6 +670,11 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                                     <% 
                                         const statusSlug = emp.agentStatus || 'available';
                                         const startTimeMs = emp.agentStatusTime ? new Date(emp.agentStatusTime).getTime() : null;
+                                        // A status applied by automation carries its own expiry. It is
+                                        // rendered as a separate countdown; the manual elapsed timer
+                                        // above must keep counting from agentStatusTime.
+                                        const expiresRaw = emp.agentStatusExpiresAt ? new Date(emp.agentStatusExpiresAt).getTime() : NaN;
+                                        const expiresMs = Number.isFinite(expiresRaw) ? expiresRaw : null;
                                         const isDynamicStatus = (statusSlug !== 'available' && statusSlug !== 'offline');
                                         let statusLabel = statusSlug;
                                         if (statusSlug === 'break') statusLabel = isRtl ? 'استراحة (Break)' : 'Break';
@@ -580,9 +693,10 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                                         else if (statusSlug === 'offline') statusBgClass = 'bg-zinc-800/90 text-zinc-300 border border-zinc-600';
                                     %>
                                     <div id="agentStatusSwitch-<%= emp.cardId %>" class="agent-status-switch relative inline-block <%= isOnline ? '' : 'is-offline' %>">
-                                        <button type="button" id="agentStatusBadge-<%= emp.cardId %>" data-ext="<%= emp.extension %>" data-name="<%= emp.name %>" data-status="<%= statusSlug %>" data-start="<%= startTimeMs || '' %>" onclick="toggleStatusDropdown('<%= emp.cardId %>', event)" class="employee-ip-badge agent-status-badge-btn status-<%= statusSlug %> font-mono font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 cursor-pointer hover:opacity-90 transition select-none" title="<%= isRtl ? 'تغيير حالة الموظف: ' : 'Change Agent Status: ' %><%= statusLabel %>">
+                                        <button type="button" id="agentStatusBadge-<%= emp.cardId %>" data-ext="<%= emp.extension %>" data-name="<%= emp.name %>" data-status="<%= statusSlug %>" data-start="<%= startTimeMs || '' %>" data-expires="<%= expiresMs || '' %>" onclick="toggleStatusDropdown('<%= emp.cardId %>', event)" class="employee-ip-badge agent-status-badge-btn status-<%= statusSlug %> font-mono font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 cursor-pointer hover:opacity-90 transition select-none" title="<%= isRtl ? 'تغيير حالة الموظف: ' : 'Change Agent Status: ' %><%= statusLabel %>">
                                             <span class="agent-status-label"><%= statusLabel %></span>
                                             <span id="agentStatusTimer-<%= emp.cardId %>" class="font-mono font-bold <%= (isDynamicStatus && startTimeMs) ? '' : 'hidden' %>">00:00</span>
+                                            <span id="agentStatusCountdown-<%= emp.cardId %>" class="agent-status-countdown font-mono font-bold hidden" data-expires="<%= expiresMs || '' %>" title="<%= t.automationEndsIn %>" aria-label="<%= t.automationEndsIn %>"></span>
                                             <svg class="w-3 h-3 opacity-70 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
                                         </button>
                                         <div id="statusDropdown-<%= emp.cardId %>" class="config-dropdown-menu hidden" role="listbox" aria-label="<%= isRtl ? 'حالة الموظف' : 'Agent Status' %>">
@@ -730,6 +844,54 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
         }) %>;
     </script>
     <script src="/js/views/operator-help-requests.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
+    <script>
+        window.AgentStatusAutomationConfig = <%- JSON.stringify({
+            enabled: canManageStatusAutomation,
+            isRtl: isRtl,
+            endpoint: '/api/employee/status-automation',
+            statusesEndpoint: '/api/employee/statuses',
+            groupsEndpoint: '/api/employee/groups',
+            extensions: automationExtensionOptions,
+            groups: automationGroupOptions,
+            triggers: automationTriggerOptions,
+            text: {
+                tab: t.automationTab,
+                title: t.automationTitle,
+                help: t.automationHelp,
+                scope: t.automationScope,
+                scopeExtension: t.automationScopeExtension,
+                scopeGroup: t.automationScopeGroup,
+                target: t.automationTarget,
+                status: t.automationStatus,
+                trigger: t.automationTrigger,
+                duration: t.automationDuration,
+                durationHint: t.automationDurationHint,
+                add: t.automationAdd,
+                rules: t.automationRules,
+                empty: t.automationEmpty,
+                delete: t.automationDelete,
+                saved: t.automationSaved,
+                deleted: t.automationDeleted,
+                loadError: t.automationLoadError,
+                saveError: t.automationSaveError,
+                deleteError: t.automationDeleteError,
+                invalid: t.automationInvalid,
+                confirmDelete: t.automationConfirmDelete,
+                endsIn: t.automationEndsIn,
+                allGroups: t.automationAllGroups,
+                triggerCallEnd: t.automationTriggerCallEnd,
+                triggerInboundEnd: t.automationTriggerInboundEnd,
+                triggerOutboundEnd: t.automationTriggerOutboundEnd,
+                triggerInternalEnd: t.automationTriggerInternalEnd,
+                triggerQueueEnd: t.automationTriggerQueueEnd,
+                seconds: t.automationSeconds,
+                ruleCount: t.automationRuleCount,
+                saving: t.automationSaving,
+                deleting: t.automationDeleting
+            }
+        }).replace(/</g, '\\u003c') %>;
+    </script>
+    <script src="/js/views/operator-status-automation.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
     <% if (canShowOperatorQueues) { %>
     <script src="/js/views/operator-queues.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
     <script>
@@ -1278,6 +1440,11 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                 }
             });
 
+            // Custom status definitions are not known to the hardcoded
+            // built-in label switch below. Keep their labels available so an
+            // automation-applied custom status never renders as a raw slug.
+            const statusLabelMap = <%- JSON.stringify(agentStatusLabelMap).replace(/</g, '\\u003c') %>;
+
             // Initialize & run presence duration timers for employee agent status cards
             window.dynamicStatusTimers = window.dynamicStatusTimers || {};
 
@@ -1322,7 +1489,65 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                 });
             }
 
+            // Automation countdowns are deliberately separate from the elapsed
+            // presence timer above. An automation-applied status keeps counting
+            // its manual duration while this chip shows how long the rule holds.
+            window.statusAutomationCountdownTimers = window.statusAutomationCountdownTimers || {};
+
+            function readStatusExpiry(value) {
+                if (value === null || value === undefined || value === '') return null;
+                // data-expires is a millisecond timestamp once the client owns
+                // it, while the runtime broadcasts an ISO string. Accept both.
+                if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+                const text = String(value).trim();
+                if (/^\d{10,16}$/.test(text)) return Number(text);
+                const parsed = new Date(text).getTime();
+                return Number.isFinite(parsed) ? parsed : null;
+            }
+
+            function initStatusAutomationCountdowns() {
+                document.querySelectorAll('[id^="agentStatusCountdown-"]').forEach(el => {
+                    const cardId = el.id.replace('agentStatusCountdown-', '');
+                    const badge = document.getElementById('agentStatusBadge-' + cardId);
+                    const expirySource = (badge && badge.getAttribute('data-expires')) || el.getAttribute('data-expires');
+                    const expiresMs = readStatusExpiry(expirySource);
+
+                    const previous = window.statusAutomationCountdownTimers[cardId];
+                    if (previous && typeof previous.stop === 'function') previous.stop();
+                    else if (previous) clearInterval(previous);
+                    delete window.statusAutomationCountdownTimers[cardId];
+
+                    if (!expiresMs || expiresMs <= Date.now()) {
+                        el.classList.add('hidden');
+                        el.textContent = '';
+                        el.setAttribute('data-expires', expirySource || '');
+                        return;
+                    }
+
+                    el.setAttribute('data-expires', String(expiresMs));
+                    el.classList.remove('hidden');
+                    const update = () => {
+                        const remaining = Math.ceil((expiresMs - Date.now()) / 1000);
+                        if (remaining <= 0) {
+                            el.classList.add('hidden');
+                            el.textContent = '';
+                            if (window.statusAutomationCountdownTimers[cardId]) {
+                                const timer = window.statusAutomationCountdownTimers[cardId];
+                                if (timer && typeof timer.stop === 'function') timer.stop();
+                                else clearInterval(timer);
+                                delete window.statusAutomationCountdownTimers[cardId];
+                            }
+                            return;
+                        }
+                        el.textContent = formatStatusTimer(remaining);
+                    };
+                    update();
+                    window.statusAutomationCountdownTimers[cardId] = window.sokratPoll(update, 1000);
+                });
+            }
+
             initDynamicStatusTimers();
+            initStatusAutomationCountdowns();
 
             // Real-time synchronization of agent status across all open panels
             if (typeof socket !== 'undefined' && socket) {
@@ -1332,6 +1557,10 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                     const status = String(payload.status || 'available').toLowerCase();
                     const startMs = payload.startTime ? new Date(payload.startTime).getTime() : Date.now();
                     const isDynamic = (status !== 'available' && status !== 'offline');
+                    // Runtime sends the automation expiry as ISO (`expires_at`).
+                    // An omitted/null value means a manual status, so the
+                    // countdown must disappear without touching data-start.
+                    const expiresMs = readStatusExpiry(payload.expires_at || payload.expiresAt);
 
                     // Find all cards matching this extension
                     document.querySelectorAll(`[id^="agentStatusBadge-"]`).forEach(badge => {
@@ -1340,6 +1569,9 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                         if (badgeExt === ext || cardId.endsWith('_' + ext) || cardId === ext) {
                             badge.setAttribute('data-status', status);
                             badge.setAttribute('data-start', isDynamic ? startMs : '');
+                            badge.setAttribute('data-expires', expiresMs || '');
+                            const countdownSpan = document.getElementById('agentStatusCountdown-' + cardId);
+                            if (countdownSpan) countdownSpan.setAttribute('data-expires', expiresMs || '');
                             const labelSpan = badge.querySelector('.agent-status-label');
                             const timerSpan = document.getElementById('agentStatusTimer-' + cardId);
                             const isRtl = <%= isRtl %>;
@@ -1351,6 +1583,7 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                             else if (status === 'training') sLabel = isRtl ? 'تدريب (Training)' : 'Training';
                             else if (status === 'available') sLabel = isRtl ? 'متاح' : 'Available';
                             else if (status === 'offline') sLabel = isRtl ? 'غير متاح' : 'Offline';
+                            else if (statusLabelMap[status]) sLabel = statusLabelMap[status];
 
                             if (labelSpan) labelSpan.textContent = sLabel;
 
@@ -1363,6 +1596,7 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                     });
 
                     initDynamicStatusTimers();
+                    initStatusAutomationCountdowns();
                 });
             }
 
@@ -1464,6 +1698,13 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                         const isDynamic = (status !== 'available' && status !== 'offline');
                         badge.setAttribute('data-status', status);
                         badge.setAttribute('data-start', isDynamic ? Date.now() : '');
+                        // A manual selection clears any automation countdown. The
+                        // socket echo may carry an expiry if the server applied
+                        // one, so prefer it when present.
+                        const manualExpiry = readStatusExpiry(data.expires_at || data.expiresAt);
+                        badge.setAttribute('data-expires', manualExpiry || '');
+                        const countdownSpan = document.getElementById('agentStatusCountdown-' + cardId);
+                        if (countdownSpan) countdownSpan.setAttribute('data-expires', manualExpiry || '');
                         const timerSpan = document.getElementById('agentStatusTimer-' + cardId);
                         if (timerSpan && !isDynamic) {
                             timerSpan.classList.add('hidden');
@@ -1477,11 +1718,13 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                         else if (status === 'training') sLabel = isRtl ? 'تدريب (Training)' : 'Training';
                         else if (status === 'available') sLabel = isRtl ? 'متاح' : 'Available';
                         else if (status === 'offline') sLabel = isRtl ? 'غير متاح' : 'Offline';
+                        else if (statusLabelMap[status]) sLabel = statusLabelMap[status];
                         if (labelSpan) labelSpan.textContent = sLabel;
 
                         badge.className = 'agent-status-badge-btn status-' + status + ' font-mono font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 cursor-pointer hover:opacity-90 transition select-none';
                     }
                     initDynamicStatusTimers();
+                    initStatusAutomationCountdowns();
                 } catch (err) {
                     alert(err.message);
                 }
@@ -2060,22 +2303,37 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
         }
 
         function switchGroupModalTab(tab) {
-            const btnGroups = document.getElementById('tabBtnGroups');
-            const btnStatuses = document.getElementById('tabBtnStatuses');
-            const contentGroups = document.getElementById('tabContentGroups');
-            const contentStatuses = document.getElementById('tabContentStatuses');
+            // The automation tab is only rendered for PBX administrators. If a
+            // non-admin (or an older render) asks for it, fall back to groups
+            // instead of showing an empty modal pane.
+            const requested = tab === 'statuses' || tab === 'automation' ? tab : 'groups';
+            const activeTab = (requested === 'automation' && !document.getElementById('tabContentAutomation'))
+                ? 'groups'
+                : requested;
 
-            if (tab === 'statuses') {
-                btnStatuses.className = 'flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition bg-red-600 text-white cursor-pointer shadow-sm';
-                btnGroups.className = 'flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer';
-                contentGroups.classList.add('hidden');
-                contentStatuses.classList.remove('hidden');
+            const activeClass = 'flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition bg-red-600 text-white cursor-pointer shadow-sm';
+            const inactiveClass = 'flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer';
+            const tabs = [
+                { key: 'groups', button: 'tabBtnGroups', content: 'tabContentGroups' },
+                { key: 'statuses', button: 'tabBtnStatuses', content: 'tabContentStatuses' },
+                { key: 'automation', button: 'tabBtnAutomation', content: 'tabContentAutomation' }
+            ];
+
+            tabs.forEach(item => {
+                const button = document.getElementById(item.button);
+                const content = document.getElementById(item.content);
+                const isActive = item.key === activeTab;
+                if (button) button.className = isActive ? activeClass : inactiveClass;
+                if (content) content.classList.toggle('hidden', !isActive);
+            });
+
+            if (activeTab === 'statuses') {
                 loadPjsipStatusesList();
+            } else if (activeTab === 'automation') {
+                if (typeof window.refreshAgentStatusAutomation === 'function') {
+                    window.refreshAgentStatusAutomation();
+                }
             } else {
-                btnGroups.className = 'flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition bg-red-600 text-white cursor-pointer shadow-sm';
-                btnStatuses.className = 'flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer';
-                contentStatuses.classList.add('hidden');
-                contentGroups.classList.remove('hidden');
                 loadGroupsList();
             }
         }
@@ -2454,6 +2712,11 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                 <button type="button" id="tabBtnStatuses" onclick="switchGroupModalTab('statuses')" class="flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
                     <%= isRtl ? 'حالات الوكلاء (Statuses)' : 'Agent Statuses' %>
                 </button>
+                <% if (canManageStatusAutomation) { %>
+                <button type="button" id="tabBtnAutomation" onclick="switchGroupModalTab('automation')" class="flex-1 py-1.5 px-3 text-xs font-extrabold rounded-lg transition text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
+                    <%= t.automationTab %>
+                </button>
+                <% } %>
             </div>
 
             <!-- TAB 1: GROUPS MANAGEMENT -->
@@ -2582,6 +2845,71 @@ const operatorQueuesFederationScoped = (typeof federationCentral !== 'undefined'
                     </div>
                 </div>
             </div>
+
+            <% if (canManageStatusAutomation) { %>
+            <!-- TAB 3: STATUS AUTOMATION (CALL-END RULES) -->
+            <div id="tabContentAutomation" class="hidden space-y-4 flex-1 overflow-y-auto pr-1">
+                <div id="statusAutomationSection"
+                     data-endpoint="/api/employee/status-automation"
+                     data-statuses-endpoint="/api/employee/statuses"
+                     data-groups-endpoint="/api/employee/groups">
+                    <div class="bg-[var(--bg-card)] p-3 rounded-xl border border-[var(--border-primary)]">
+                        <div class="text-xs font-extrabold text-[var(--text-primary)] flex items-center gap-2">
+                            <svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span><%= t.automationTitle %></span>
+                        </div>
+                        <p class="text-[11px] text-[var(--text-muted)] mt-1.5 leading-relaxed"><%= t.automationHelp %></p>
+                    </div>
+
+                    <form id="statusAutomationForm" class="bg-[var(--bg-card)] p-3.5 rounded-xl border border-[var(--border-primary)] space-y-3 mt-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="automationScopeType" class="text-[11px] font-bold text-[var(--text-secondary)] block mb-1"><%= t.automationScope %></label>
+                                <select id="automationScopeType" class="config-input text-xs w-full h-[38px]">
+                                    <option value="extension"><%= t.automationScopeExtension %></option>
+                                    <option value="group"><%= t.automationScopeGroup %></option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="automationScopeValue" class="text-[11px] font-bold text-[var(--text-secondary)] block mb-1"><%= t.automationTarget %></label>
+                                <select id="automationScopeValue" class="config-input text-xs w-full h-[38px]"></select>
+                            </div>
+                            <div>
+                                <label for="automationStatus" class="text-[11px] font-bold text-[var(--text-secondary)] block mb-1"><%= t.automationStatus %></label>
+                                <select id="automationStatus" class="config-input text-xs w-full h-[38px]"></select>
+                            </div>
+                            <div>
+                                <label for="automationTrigger" class="text-[11px] font-bold text-[var(--text-secondary)] block mb-1"><%= t.automationTrigger %></label>
+                                <select id="automationTrigger" class="config-input text-xs w-full h-[38px]"></select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="automationDuration" class="text-[11px] font-bold text-[var(--text-secondary)] block mb-1">
+                                    <%= t.automationDuration %>
+                                    <span class="text-[10px] font-normal text-[var(--text-muted)]">(<%= t.automationDurationHint %>)</span>
+                                </label>
+                                <input id="automationDuration" type="number" min="1" max="3600" step="1" required value="30" inputmode="numeric" class="config-input text-xs w-full h-[38px]">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 pt-2.5 border-t border-[var(--border-primary)]">
+                            <span id="statusAutomationFeedback" class="status-automation-feedback" role="status" aria-live="polite"></span>
+                            <button id="automationSubmitBtn" type="submit" class="config-btn-primary px-5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shadow-sm hover:shadow transition">
+                                <%= t.automationAdd %>
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="mt-4 space-y-1.5">
+                        <div class="text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider px-1 flex items-center justify-between gap-2">
+                            <span><%= t.automationRules %></span>
+                            <span id="statusAutomationCount" class="status-automation-count">0</span>
+                        </div>
+                        <div id="statusAutomationRulesList" class="space-y-1.5 max-h-56 overflow-y-auto">
+                            <div class="text-center text-[var(--text-muted)] text-sm py-4"><%= isRtl ? 'جاري التحميل...' : 'Loading...' %></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <% } %>
         </div>
     </div>
     <!-- Intercom Instant Meeting Modal -->

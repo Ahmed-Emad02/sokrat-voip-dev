@@ -1,0 +1,344 @@
+<%
+const qIsRtl = (typeof isRtl !== 'undefined') ? isRtl : false;
+const qWords = qIsRtl ? {
+    title: 'طوابير المكالمات',
+    scope: 'المقسم المحلي',
+    scopeTitle: 'تُقرأ حالة الطوابير من هذا المقسم فقط، وليس من السيرفرات المرتبطة.',
+    loading: 'جارٍ تحميل حالة الطوابير...',
+    lastUpdate: 'آخر تحديث',
+    available: 'مباشر',
+    unavailable: 'غير متاح',
+    waiting: 'في الانتظار',
+    caller: 'المتصل',
+    wait: 'مدة الانتظار',
+    position: '#',
+    noCallers: 'لا يوجد متصلون في الانتظار',
+    queueUnavailable: 'حالة الطابور غير متاحة',
+    noQueues: 'لا توجد طوابير مكالمات مهيأة.',
+    liveUnavailable: 'تعذر تحميل حالة الطوابير المباشرة.',
+    stale: 'تعذر تحديث حالة الطوابير. يتم عرض آخر تحديث',
+    unknownCaller: 'متصل غير معروف',
+    unnamedQueue: 'طابور بدون اسم'
+} : {
+    title: 'Call Queues',
+    scope: 'Local PBX',
+    scopeTitle: 'Queue status is read from this PBX only, not from linked federation nodes.',
+    loading: 'Loading queue status...',
+    lastUpdate: 'Last update',
+    available: 'Live',
+    unavailable: 'Unavailable',
+    waiting: 'Waiting',
+    caller: 'Caller',
+    wait: 'Wait',
+    position: '#',
+    noCallers: 'No callers waiting',
+    queueUnavailable: 'Queue status unavailable',
+    noQueues: 'No call queues configured.',
+    liveUnavailable: 'Live queue status unavailable.',
+    stale: 'Live queue status unavailable. Showing last update',
+    unknownCaller: 'Unknown caller',
+    unnamedQueue: 'Unnamed queue'
+};
+const qFederationScoped = (typeof queuesFederationScoped !== 'undefined') && queuesFederationScoped === true;
+const qInRail = (typeof queuesInRail !== 'undefined') && queuesInRail === true;
+%>
+<section id="operatorQueuesSection"
+         class="<%= qInRail ? '' : 'mt-6 border-t border-[var(--border-primary)] pt-4' %>"
+         aria-labelledby="operatorQueuesTitle"
+         data-endpoint="/api/operator/queues"
+         data-refresh-ms="5000"
+         data-in-rail="<%= qInRail ? '1' : '0' %>">
+    <style>
+        /* Scoped styles keep the queues strip independent of the Tailwind build. */
+        #operatorQueuesSection .operator-queues-dot {
+            width: 0.5rem;
+            height: 0.5rem;
+            border-radius: 999px;
+            flex: none;
+            background: #22d3ee;
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12);
+        }
+        #operatorQueuesSection .operator-queues-dot.is-stale {
+            background: #f59e0b;
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.14);
+        }
+        #operatorQueuesSection .operator-queues-dot.is-error {
+            background: #f43f5e;
+            box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.14);
+        }
+        #operatorQueuesSection .operator-queues-scope {
+            display: inline-flex;
+            align-items: center;
+            max-width: 100%;
+            padding: 0.125rem 0.4rem;
+            border-radius: 0.375rem;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            background: rgba(245, 158, 11, 0.1);
+            color: #fbbf24;
+            font-size: 0.5625rem;
+            font-weight: 800;
+            line-height: 1rem;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+        }
+        .light-theme #operatorQueuesSection .operator-queues-scope {
+            color: #b45309;
+            background: rgba(245, 158, 11, 0.12);
+            border-color: rgba(180, 83, 9, 0.25);
+        }
+        #operatorQueuesSection .operator-queues-updated {
+            color: var(--text-muted);
+            font-size: 0.65rem;
+            font-weight: 700;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        #operatorQueuesSection .operator-queues-status {
+            display: none;
+            margin: 0 0 0.6rem;
+            padding: 0.45rem 0.6rem;
+            border-radius: 0.5rem;
+            font-size: 0.6875rem;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+        #operatorQueuesSection .operator-queues-status.is-visible { display: block; }
+        #operatorQueuesSection .operator-queues-status.is-warning {
+            color: #fbbf24;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.28);
+        }
+        #operatorQueuesSection .operator-queues-status.is-error {
+            color: #fb7185;
+            background: rgba(244, 63, 94, 0.1);
+            border: 1px solid rgba(244, 63, 94, 0.28);
+        }
+        .light-theme #operatorQueuesSection .operator-queues-status.is-warning {
+            color: #b45309;
+            background: rgba(245, 158, 11, 0.12);
+            border-color: rgba(180, 83, 9, 0.25);
+        }
+        .light-theme #operatorQueuesSection .operator-queues-status.is-error {
+            color: #be123c;
+            background: rgba(244, 63, 94, 0.08);
+            border-color: rgba(190, 18, 60, 0.22);
+        }
+        #operatorQueuesSection .operator-queues-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+            gap: 0.65rem;
+        }
+        #operatorQueuesSection[data-in-rail="1"] .operator-queues-grid {
+            grid-template-columns: 1fr;
+        }
+        #operatorQueuesSection[data-in-rail="1"] #operatorQueuesTitle {
+            white-space: nowrap;
+            font-size: 0.7rem;
+        }
+        #operatorQueuesSection[data-in-rail="1"] .employee-group-header {
+            flex-wrap: wrap;
+            row-gap: 0.3rem;
+        }
+        #operatorQueuesSection[data-in-rail="1"] .operator-queues-updated {
+            flex: 0 0 100%;
+            text-align: end;
+            font-size: 0.6rem;
+        }
+        #operatorQueuesSection.is-stale .operator-queues-grid { opacity: 0.7; }
+        #operatorQueuesSection .operator-queue-card {
+            min-width: 0;
+            padding: 0.7rem 0.8rem;
+            border-radius: 0.8rem;
+            border: 1px solid var(--border-primary);
+            background: var(--bg-secondary);
+        }
+        #operatorQueuesSection .operator-queue-card.is-unavailable {
+            border-color: rgba(244, 63, 94, 0.3);
+        }
+        #operatorQueuesSection .operator-queue-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        #operatorQueuesSection .operator-queue-title-wrap { min-width: 0; }
+        #operatorQueuesSection .operator-queue-name {
+            margin: 0;
+            overflow: hidden;
+            color: var(--text-primary);
+            font-size: 0.75rem;
+            font-weight: 800;
+            line-height: 1.1rem;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #operatorQueuesSection .operator-queue-id {
+            display: block;
+            margin-top: 0.1rem;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.625rem;
+            font-weight: 600;
+            direction: ltr;
+            unicode-bidi: embed;
+        }
+        #operatorQueuesSection .operator-queue-badge {
+            flex: none;
+            padding: 0.15rem 0.4rem;
+            border-radius: 0.375rem;
+            border: 1px solid transparent;
+            font-size: 0.5625rem;
+            font-weight: 800;
+            line-height: 1rem;
+            white-space: nowrap;
+        }
+        #operatorQueuesSection .operator-queue-badge.is-available {
+            color: #34d399;
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.28);
+        }
+        #operatorQueuesSection .operator-queue-badge.is-unavailable {
+            color: #fb7185;
+            background: rgba(244, 63, 94, 0.1);
+            border-color: rgba(244, 63, 94, 0.26);
+        }
+        .light-theme #operatorQueuesSection .operator-queue-badge.is-available {
+            color: #047857;
+            background: rgba(16, 185, 129, 0.1);
+            border-color: rgba(4, 120, 87, 0.24);
+        }
+        .light-theme #operatorQueuesSection .operator-queue-badge.is-unavailable {
+            color: #be123c;
+            background: rgba(244, 63, 94, 0.08);
+            border-color: rgba(190, 18, 60, 0.22);
+        }
+        #operatorQueuesSection .operator-queue-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+            padding-top: 0.4rem;
+            border-top: 1px solid var(--border-primary);
+            font-size: 0.625rem;
+            font-weight: 700;
+        }
+        #operatorQueuesSection .operator-queue-waiting-count { color: var(--text-muted); }
+        #operatorQueuesSection .operator-queue-waiting-count.has-waiting { color: #fbbf24; }
+        .light-theme #operatorQueuesSection .operator-queue-waiting-count.has-waiting { color: #b45309; }
+        #operatorQueuesSection .operator-queue-waiting-head,
+        #operatorQueuesSection .operator-queue-waiting-row {
+            display: grid;
+            grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        #operatorQueuesSection .operator-queue-waiting-head {
+            margin-top: 0.45rem;
+            padding: 0 0.1rem 0.2rem;
+            color: var(--text-muted);
+            font-size: 0.5625rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+        }
+        #operatorQueuesSection .operator-queue-waiting {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        #operatorQueuesSection .operator-queue-waiting-row {
+            padding: 0.2rem 0.1rem;
+            border-radius: 0.35rem;
+            font-size: 0.6875rem;
+        }
+        #operatorQueuesSection .operator-queue-waiting-row:nth-child(odd) {
+            background: rgba(255, 255, 255, 0.025);
+        }
+        .light-theme #operatorQueuesSection .operator-queue-waiting-row:nth-child(odd) {
+            background: rgba(0, 0, 0, 0.025);
+        }
+        #operatorQueuesSection .operator-queue-position {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.15rem;
+            height: 1.15rem;
+            border-radius: 999px;
+            background: var(--bg-hover);
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.5625rem;
+            font-weight: 800;
+        }
+        #operatorQueuesSection .operator-queue-caller {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            color: var(--text-primary);
+            font-weight: 700;
+            unicode-bidi: plaintext;
+            text-align: start;
+        }
+        #operatorQueuesSection .operator-queue-caller-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #operatorQueuesSection .operator-queue-caller-num {
+            overflow: hidden;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.5625rem;
+            font-weight: 600;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            direction: ltr;
+            text-align: start;
+        }
+        #operatorQueuesSection .operator-queue-wait {
+            color: #fbbf24;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.625rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            direction: ltr;
+        }
+        .light-theme #operatorQueuesSection .operator-queue-wait { color: #b45309; }
+        #operatorQueuesSection .operator-queue-empty,
+        #operatorQueuesSection .operator-queues-empty {
+            grid-column: 1 / -1;
+            padding: 0.7rem 0.5rem;
+            color: var(--text-muted);
+            font-size: 0.6875rem;
+            font-weight: 600;
+            font-style: italic;
+            text-align: center;
+        }
+        #operatorQueuesSection .operator-queue-empty {
+            padding: 0.55rem 0.1rem 0.15rem;
+            font-size: 0.625rem;
+            text-align: start;
+        }
+        #operatorQueuesSection .operator-queues-empty.is-error { color: #fb7185; }
+        .light-theme #operatorQueuesSection .operator-queues-empty.is-error { color: #be123c; }
+    </style>
+    <div class="employee-group-header mb-3">
+        <span id="operatorQueuesDot" class="operator-queues-dot" aria-hidden="true"></span>
+        <h3 id="operatorQueuesTitle" class="text-sm font-extrabold text-[var(--text-primary)] tracking-wide uppercase"><%= qWords.title %></h3>
+        <span id="operatorQueuesCount" class="employee-group-count">—</span>
+        <% if (qFederationScoped) { %>
+        <span class="operator-queues-scope" title="<%= qWords.scopeTitle %>"><%= qWords.scope %></span>
+        <% } %>
+        <span class="h-px bg-[var(--border-primary)] flex-1"></span>
+        <span id="operatorQueuesUpdated" class="operator-queues-updated"></span>
+    </div>
+    <div id="operatorQueuesStatus" class="operator-queues-status" role="status" aria-live="polite"></div>
+    <div id="operatorQueuesGrid" class="operator-queues-grid">
+        <div class="operator-queues-empty is-loading"><%= qWords.loading %></div>
+    </div>
+    <script type="application/json" id="operatorQueuesI18n"><%- JSON.stringify(qWords).replace(/</g, '\\u003c') %></script>
+</section>

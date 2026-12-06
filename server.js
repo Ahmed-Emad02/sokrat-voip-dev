@@ -90,6 +90,10 @@ const createCustomersRouter = require('./routes/customers');
 const { CustomerService } = require('./lib/customers');
 const { isRootSession, isAiCampaignRow, canAccessAiCampaign } = require('./lib/ai/access');
 const agentStatusService = require('./lib/agent-status');
+const { createAgentStatusAutomationRules } = require('./lib/agent-status-automation-rules');
+const createAgentStatusAutomationRouter = require('./routes/agent-status-automation');
+const { createAgentStatusAutomation } = require('./lib/agent-status-automation');
+const { createAgentStatusCallTracker } = require('./lib/agent-status-call-tracker');
 const { attachChatSocket } = require('./lib/chat/socket');
 const helpRequestsLib = require('./lib/help-requests');
 const chatStore = require('./lib/chat/store');
@@ -191,6 +195,9 @@ const { STATUS_PALETTE, STATUS_ORDER, getStatusStyle, statusTextClass, statusChi
 const { ensureUserActionAudit, createUserActionAudit, listUserActionAudit } = require('./lib/user-action-audit');
 const { canViewUserActionAudit, createUserActionAuditPage } = require('./lib/user-action-audit-page');
 const { capturePbxAuditSnapshot } = require('./lib/pbx-audit-snapshots');
+const { createOperatorQueues } = require('./lib/operator-queues');
+const { createOperatorQueuesAccess } = require('./lib/operator-queues-access');
+const { enrichQueueSnapshot } = require('./lib/operator-queue-callers');
 const { deliver: deliverWebhook, resolveSavedSecret } = require('./lib/webhook-delivery');
 const {
     DEFAULT_CALL_CODES,
@@ -3185,6 +3192,7 @@ const DB_BASE_CONFIG = {
 
 // Reporting pool (CDR, dashboard, exports). Also the pool every legacy query uses.
 const pool = mysql.createPool({ ...DB_BASE_CONFIG, database: CDR_DB });
+const agentStatusAutomationRules = createAgentStatusAutomationRules(pool, tables.employeeGroups);
 
 // PBX configuration pool (users, queues, ringgroups, IVRs, trunks...).
 const asteriskPool = mysql.createPool({ ...DB_BASE_CONFIG, database: ASTERISK_DB });
@@ -3625,6 +3633,7 @@ app.use('/api/extension-video/v1', createExtensionVideoRouter(pool));
 app.use('/api/extension-agent-status/v1', createExtensionAgentStatusRouter(pool, {
     getPresence: (extension) => Boolean(peerStatus && peerStatus[extension]),
     onStatusChanged: (payload) => {
+        cachedAgentStatusTimestamp = 0;
         try { io.emit('agentStatus:changed', payload); } catch (_) {}
         try { notifyCrmLiveBroadcaster(); } catch (_) {}
         if (appPresenceService) appPresenceService.scheduleBroadcast();
@@ -4661,6 +4670,51 @@ async function detectDonglesAndSetTrunkCID() {
     }
 }
 
+function logAgentStatusAutomationError(error) {
+    console.error('[agent-status-automation]', error.message);
+}
+
+let automationExtensions = new Set();
+async function refreshAutomationExtensions() {
+    const [rows] = await pool.query(`SELECT id FROM ${tables.devices} WHERE LOWER(tech) IN ('sip', 'pjsip', 'webrtc')`);
+    automationExtensions = new Set(rows.map(row => String(row.id)));
+}
+
+const agentStatusAutomation = createAgentStatusAutomation({
+    pool,
+    isBusy: extension => agentStatusCallTracker.isBusy(extension),
+    onChanged(payload) {
+        cachedAgentStatusTimestamp = 0;
+        io.emit('agentStatus:changed', payload);
+        notifyCrmLiveBroadcaster();
+        if (appPresenceService) appPresenceService.scheduleBroadcast();
+    },
+});
+const agentStatusCallTracker = createAgentStatusCallTracker({
+    getExtension(value) {
+        const raw = String(value || '').trim();
+        if (automationExtensions.has(raw)) return raw;
+        const endpoint = /^(?:(?:PJSIP|SIP|Local)\/)?([^@/,;]+)(?:[@/,;]|$)/i.exec(raw)?.[1];
+        if (!endpoint) return null;
+        if (automationExtensions.has(endpoint)) return endpoint;
+        const extension = endpoint.replace(/-[0-9a-f]{6,}$/i, '');
+        return automationExtensions.has(extension) ? extension : null;
+    },
+    onCallEnd: call => agentStatusAutomation.handleCallEnd(call),
+    onError: logAgentStatusAutomationError,
+});
+
+function readAutomationChannelSnapshot() {
+    return amiActionRequest('channel-list', actionId => [
+        'Action: CoreShowChannels',
+        `ActionID: ${actionId}`,
+    ], (event, finish, entry) => {
+        if (event.Event === 'CoreShowChannel') entry.data.push(event);
+        else if (event.Event === 'CoreShowChannelsComplete') finish(entry.data);
+        else if (event.Response === 'Error') finish(null);
+    });
+}
+
 // --- ASTERISK AMI REAL-TIME MONITORING ---
 function connectAMI() {
     activeCalls = {};
@@ -4680,6 +4734,20 @@ function connectAMI() {
         console.log('AMI: Connection opened, login sent');
     });
     amiClient = client;
+    let automationReplay = [];
+    async function connectAutomationTracker() {
+        try {
+            await refreshAutomationExtensions();
+            const rows = await readAutomationChannelSnapshot();
+            if (!client.destroyed && rows && automationReplay) agentStatusCallTracker.reconcile(rows);
+        } finally {
+            const replay = automationReplay;
+            automationReplay = null;
+            if (!client.destroyed && replay) {
+                for (const event of replay) agentStatusCallTracker.handleEvent(event);
+            }
+        }
+    }
     const wakeAnswer = createWakeAnswerCancel({
         sendAction: action => {
             if (!client.destroyed) client.write(action);
@@ -4739,14 +4807,29 @@ function connectAMI() {
                     answerResult.catch(error => console.error('Wake-answer cancel failed:', error.message));
                 }
             }
-
             // Detect successful login from Response or FullyBooted event
             if (!loggedIn) {
                 if (event.Response === 'Success' || event.Event === 'FullyBooted') {
                     console.log('AMI: Login detected');
                     loggedIn = true;
+                    connectAutomationTracker().catch(logAgentStatusAutomationError);
                     queryPeerStatus();
                     detectDonglesAndSetTrunkCID();
+                }
+            }
+
+            if (loggedIn && !event.ActionID && event.Event && event.Event !== 'CoreShowChannelsComplete') {
+                if (automationReplay && automationReplay.length < 4096) {
+                    automationReplay.push(event);
+                } else {
+                    // Drain in order if the startup snapshot is too slow; a
+                    // later snapshot must not overwrite the streamed events.
+                    if (automationReplay) {
+                        const replay = automationReplay;
+                        automationReplay = null;
+                        for (const pendingEvent of replay) agentStatusCallTracker.handleEvent(pendingEvent);
+                    }
+                    agentStatusCallTracker.handleEvent(event);
                 }
             }
 
@@ -5149,6 +5232,20 @@ function connectAMI() {
     client.on('close', () => { wakeAnswer.close(); setTimeout(connectAMI, 5000); });
 }
 connectAMI();
+agentStatusAutomationRules.ensure().catch(logAgentStatusAutomationError);
+setInterval(() => refreshAutomationExtensions().catch(logAgentStatusAutomationError), 30000).unref();
+let automationSweepRunning = false;
+setInterval(async () => {
+    if (automationSweepRunning) return;
+    automationSweepRunning = true;
+    try {
+        await agentStatusAutomation.sweep();
+    } catch (error) {
+        logAgentStatusAutomationError(error);
+    } finally {
+        automationSweepRunning = false;
+    }
+}, 1000).unref();
 
 // Periodically re-detect dongle SIM numbers (handles SIM swaps)
 setInterval(detectDonglesAndSetTrunkCID, 300000);
@@ -5801,7 +5898,17 @@ app.use(async (req, res, next) => {
         let customStatusDefinitions = cachedAgentStatusDefinitions;
         if (now - cachedAgentStatusTimestamp > 5000) {
             try {
-                const [statusRows] = await pool.query('SELECT extension, status, display_name, last_update FROM asterisk.synq_agent_status');
+                await agentStatusService.ensureAutomationStateSchema(pool);
+                const [statusRows] = await pool.query(`
+                    SELECT s.extension, s.status, s.display_name, s.last_update, a.expires_at
+                    FROM asterisk.synq_agent_status AS s
+                    LEFT JOIN ${agentStatusService.AUTOMATION_STATE_TABLE} AS a
+                        ON a.extension = s.extension AND a.status_key = s.status AND a.release_pending = 0
+                    UNION ALL
+                    SELECT a.extension, 'available', NULL, NULL, a.expires_at
+                    FROM ${agentStatusService.AUTOMATION_STATE_TABLE} AS a
+                    LEFT JOIN asterisk.synq_agent_status AS s ON s.extension = a.extension
+                    WHERE s.extension IS NULL AND a.status_key = 'available' AND a.release_pending = 0`);
                 if (Array.isArray(statusRows)) {
                     const freshMap = {};
                     statusRows.forEach(r => {
@@ -5845,7 +5952,8 @@ app.use(async (req, res, next) => {
                 isWebRTC: isPjsip,
                 supportsAgentStatus: true,
                 agentStatus: agentRow ? agentRow.status : 'available',
-                agentStatusTime: agentRow ? agentRow.last_update : null
+                agentStatusTime: agentRow?.last_update || null,
+                agentStatusExpiresAt: agentRow?.expires_at || null,
             };
         });
         res.locals.peerIPs = peerIPs;
@@ -12379,10 +12487,34 @@ app.post('/api/intercom/call', requireAuth, async (req, res) => {
     }
 });
 
+const { getSnapshot: getOperatorQueueSnapshot } = createOperatorQueues({ pool: asteriskPool, amiActionRequest });
+
+const canViewOperatorQueues = createOperatorQueuesAccess({ isSuperAdmin, getTenantId, getUserScopedExtensions });
+
+app.get('/api/operator/queues', requireAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!canViewOperatorQueues(req)) return res.status(403).json({ error: 'Forbidden' });
+    try {
+        const snapshot = await getOperatorQueueSnapshot();
+        // Caller-ID names come from the shared address book, never from
+        // unvalidated client input. A failed address-book read degrades to
+        // numbers only instead of failing the live panel.
+        const contactMap = await getContactPhoneMap();
+        return res.json(enrichQueueSnapshot(snapshot, contactMap));
+    } catch (error) {
+        console.error('Live queue snapshot failed:', error.code || error.name);
+        return res.status(503).json({ error: 'Live queue status unavailable' });
+    }
+});
+
 // --- ROUTE 3: DEDICATED LIVE OPERATOR PANEL VIEW ---
 app.get('/operator', (req, res) => {
     try {
-        res.render('operator', { moment });
+        res.render('operator', {
+            moment,
+            canViewOperatorQueues: canViewOperatorQueues(req),
+            canManageAgentStatusAutomation: canManageAgentStatusAutomation(req),
+        });
     } catch (error) { res.status(500).send("Operator Panel Engine Error: " + error.message); }
 });
 
@@ -20112,6 +20244,7 @@ app.post('/api/employee/agent-status', requireAuth, async (req, res) => {
                 getPresence: (value) => Boolean(peerStatus && peerStatus[value]),
             },
         );
+        cachedAgentStatusTimestamp = 0;
 
         try {
             io.emit('agentStatus:changed', {
@@ -20119,6 +20252,7 @@ app.post('/api/employee/agent-status', requireAuth, async (req, res) => {
                 status: result.status,
                 display_name: result.display_name,
                 startTime: result.last_update,
+                expires_at: result.expires_at || null,
                 source: 'operator',
             });
         } catch (_) {}
@@ -20265,6 +20399,17 @@ app.delete('/api/employee/statuses/:id', async (req, res) => {
         res.status(500).json({ success: false, error: error.message });
     }
 });
+
+function canManageAgentStatusAutomation(req) {
+    return Boolean(req.session?.username && !getTenantId(req) && !req.isApiKeyAuthenticated &&
+        !isFederationTrusted(req) && isSuperAdmin(req));
+}
+
+app.use('/api/employee/status-automation', requireAuth, createAgentStatusAutomationRouter({
+    rules: agentStatusAutomationRules,
+    canManage: canManageAgentStatusAutomation,
+    onError: error => console.error('[agent-status-automation] rule request:', error.message),
+}));
 
 // --- EMPLOYEE EXTRAS CRUD ---
 app.get('/api/employee/extras/:extension', requireAuth, async (req, res) => {
