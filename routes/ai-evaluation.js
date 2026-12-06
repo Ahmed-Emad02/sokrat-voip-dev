@@ -13,7 +13,8 @@ const { execFile } = require('child_process');
 const { normaliseRubric } = require('../lib/ai/evaluation');
 const { standardSampleUrl, canonicalSampleUrl, allowedSampleUrl, scoreSample } = require('../lib/ai/scoring-sample');
 const { isRootSession } = require('../lib/ai/access');
-const { ELEVENLABS_EVALUATION_MODELS, DEFAULT_ELEVENLABS_MODEL } = require('../lib/ai/elevenlabs-agent');
+const { ELEVENLABS_EVALUATION_MODELS, DEFAULT_ELEVENLABS_MODEL, fetchSubscription } = require('../lib/ai/elevenlabs-agent');
+const { PRICING, evaluationEstimate } = require('../lib/ai/elevenlabs-pricing');
 
 const ASTERISK_BIN = process.env.ASTERISK_BIN || '/usr/sbin/asterisk';
 const SIP_ENDPOINT_RE = /^(PJSIP|SIP|IAX2)\/[A-Za-z0-9_.@:-]+$/i;
@@ -300,6 +301,93 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
             res.json({ success: true, message: 'AI evaluation settings saved.' });
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    // Cost calculator: the ElevenLabs account balance, what this server has
+    // spent, and the call volume that drives the monthly projection.
+    let subscriptionCache = { at: 0, key: '', value: null };
+    router.get('/costs', gate, async (req, res) => {
+        try {
+            const [[evalRow = {}]] = await pool.query('SELECT provider, model, enabled, auto_evaluate, api_key_enc FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1');
+            const [[stt = {}]] = await pool.query('SELECT enabled, transcribe_calls, transcribe_voicemails, min_duration_sec, prompt, api_key FROM `asterisk`.`stt_settings` WHERE id = 1');
+            const model = evalRow.provider === 'elevenlabs' ? (evalRow.model || DEFAULT_ELEVENLABS_MODEL) : DEFAULT_ELEVENLABS_MODEL;
+            const minSeconds = Math.max(0, Number(stt.min_duration_sec) || 0);
+
+            // Recorded, answered calls in the last 30 days (one row per call leg).
+            const [[volume = {}]] = await pool.query(`
+                SELECT COUNT(*) AS calls, COALESCE(SUM(billsec), 0) AS seconds
+                FROM (SELECT uniqueid, MAX(billsec) AS billsec FROM \`asteriskcdrdb\`.\`cdr\`
+                      WHERE calldate >= NOW() - INTERVAL 30 DAY AND billsec > 0 AND recordingfile <> ''
+                      GROUP BY uniqueid) calls
+                WHERE billsec >= ?`, [minSeconds]);
+            const calls30 = Number(volume.calls) || 0;
+            const avgSeconds = calls30 ? Math.round(Number(volume.seconds) / calls30) : 0;
+
+            const spent = {};
+            for (const [period, where] of [
+                ['month', "created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')"],
+                ['last_30_days', 'created_at >= NOW() - INTERVAL 30 DAY'],
+                ['all_time', '1 = 1']
+            ]) {
+                const [[t = {}]] = await pool.query(`
+                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd, COALESCE(SUM(duration_sec), 0) AS seconds
+                    FROM \`asteriskcdrdb\`.\`cdr_transcriptions\` WHERE status = 'completed' AND cost_usd > 0 AND ${where}`);
+                const [[v = {}]] = await pool.query(`
+                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd
+                    FROM \`asteriskcdrdb\`.\`voicemail_transcriptions\` WHERE status = 'completed' AND cost_usd > 0 AND ${where}`);
+                const [[e = {}]] = await pool.query(`
+                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd, SUM(cost_usd IS NOT NULL) AS measured
+                    FROM \`asteriskcdrdb\`.\`call_evaluations\` WHERE ${where}`);
+                const measuredCount = Number(e.measured) || 0;
+                const unmeasured = (Number(e.n) || 0) - measuredCount;
+                const perEval = measuredCount ? Number(e.usd) / measuredCount : evaluationEstimate(model, avgSeconds);
+                const transcriptionUsd = Number(t.usd) + Number(v.usd);
+                const evaluationUsd = Number(e.usd) + unmeasured * perEval;
+                spent[period] = {
+                    transcriptions: (Number(t.n) || 0) + (Number(v.n) || 0),
+                    audio_hours: Math.round(Number(t.seconds) / 36) / 100,
+                    transcription_usd: Math.round(transcriptionUsd * 100) / 100,
+                    evaluations: Number(e.n) || 0,
+                    evaluations_measured: measuredCount,
+                    evaluation_usd: Math.round(evaluationUsd * 100) / 100,
+                    total_usd: Math.round((transcriptionUsd + evaluationUsd) * 100) / 100
+                };
+            }
+            const [[avgEval = {}]] = await pool.query(
+                'SELECT AVG(cost_usd) AS usd, COUNT(cost_usd) AS n FROM `asteriskcdrdb`.`call_evaluations` WHERE cost_usd IS NOT NULL AND model = ?', [model]);
+            const [[sampling = {}]] = await pool.query('SELECT MAX(sampling_percent) AS pct FROM `asterisk`.`evaluation_profiles` WHERE active = 1');
+
+            // Live balance from ElevenLabs (cached for a minute).
+            let account = null;
+            const key = String(stt.api_key || '').trim();
+            if (key) {
+                if (subscriptionCache.key === key && Date.now() - subscriptionCache.at < 60_000) {
+                    account = subscriptionCache.value;
+                } else {
+                    try { account = await fetchSubscription(key); } catch (err) { account = { error: err.status === 401 ? 'invalid_key' : 'unavailable' }; }
+                    subscriptionCache = { at: Date.now(), key, value: account };
+                }
+            }
+
+            res.json({
+                success: true,
+                pricing: PRICING,
+                models: ELEVENLABS_EVALUATION_MODELS,
+                account,
+                spent,
+                volume: { calls_30_days: calls30, avg_call_seconds: avgSeconds, min_duration_sec: minSeconds },
+                current: {
+                    model,
+                    transcription_mode: Number(stt.transcribe_calls) ? 'automatic' : 'manual',
+                    evaluation_mode: Number(evalRow.auto_evaluate) ? 'automatic' : 'manual',
+                    sampling_percent: sampling.pct == null ? 100 : Number(sampling.pct),
+                    keyterms: String(stt.prompt || '').trim().length > 0,
+                    measured_evaluation_usd: Number(avgEval.n) >= 3 ? Math.round(Number(avgEval.usd) * 1e6) / 1e6 : null
+                }
+            });
+        } catch (err) {
+            res.status(500).json({ success: false, error: 'Could not calculate costs.' });
         }
     });
 

@@ -182,3 +182,15 @@
 html.light-theme .q-better p { color: #047857; }
 .q-bullets { margin: 0.3rem 0 0; padding-inline-start: 1.1rem; font-size: 0.82rem; line-height: 1.5; }
 .q-eval-detail h4 { margin: 0.8rem 0 0.2rem; }
+
+/* Costs tab */
+.q-meter { height: 8px; border-radius: 999px; background: var(--bg-hover, #27272a); overflow: hidden; }
+.q-meter > span { display: block; height: 100%; background: #34d399; }
+.q-meter > span.is-warn { background: #f59e0b; }
+.q-meter > span.is-bad { background: #ef4444; }
+.q-cost-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.q-cost-table th, .q-cost-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border-primary); text-align: start; vertical-align: top; }
+.q-cost-table thead th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.q-cost-table tr.is-current td { background: color-mix(in srgb, var(--accent-color) 10%, transparent); }
+.q-cost-tile { border: 1px solid var(--border-primary); border-radius: 10px; padding: 0.7rem 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.q-cost-tile strong { font-size: 1.25rem; font-weight: 900; }

@@ -37,6 +37,15 @@ const words = {
         modeChangeFailed: 'Could not change the transcription mode.',
         noActiveProfiles: 'Create or enable an evaluation profile first.', evaluationRunFailed: 'Could not queue the evaluation.',
         sampleScoring: 'Score a sample conversation', sampleSpeech: 'Transcribe sample speech',
+        costs: 'Costs', costAccount: 'ElevenLabs account', costSpent: 'Spent on this server', costProjection: 'Monthly projection',
+        costCallsPerMonth: 'Recorded calls / month', costAvgSeconds: 'Average call (sec)', costTranscribePct: 'Transcribed %', costEvaluatePct: 'Evaluated % of transcribed',
+        costPlan: 'Plan', costCreditsUsed: 'Credits used this period', costResets: 'Resets', costOverage: 'Current overage', costNoKey: 'Add the ElevenLabs key in AI Providers to see the account balance.',
+        costKeyInvalid: 'ElevenLabs rejected the saved key.', costUnavailable: 'ElevenLabs did not return the account balance.', costCreditsNote: 'Credits are deducted at your plan’s rate; the dollar figures below use ElevenLabs list prices.',
+        costKeytermsLabel: 'Keyterms (+$0.05/h)', costThisMonth: 'This month', costLast30: 'Last 30 days', costAllTime: 'All time', costTranscription: 'Transcription', costEvaluation: 'Evaluation', costTotal: 'Total',
+        costMeasured: 'measured', costEstimated: 'estimated', costHours: 'h audio', costPerCall: 'per call', costPer1000: 'per 1,000 calls',
+        costVolume: 'Last 30 days: {calls} recorded, answered calls averaging {avg}s (calls shorter than {min}s are not transcribed).',
+        costScaling: 'If call volume changes', costVolumeLabel: 'Calls / month', costEvalSource: 'Evaluation cost per call: {usd} ({source}).',
+        costPricing: 'ElevenLabs list prices, checked {date}: Scribe v3 ${scribe}/audio hour (keyterms +${kt}), agents ${msg}/text message plus model tokens. Evaluation cost switches to your measured average after 3 evaluations.',
         mistakes: 'Mistakes', agentSaid: 'Agent said', issue: 'What was wrong', shouldHaveSaid: 'Should have said',
         quoteUnverified: 'Paraphrased: not found word-for-word in the transcript', noMistakes: 'No mistakes flagged.',
         usesTranscriptionKey: 'Uses the ElevenLabs transcription key', elevenlabsProvider: 'ElevenLabs (same key as transcription)',
@@ -95,6 +104,15 @@ const words = {
         modeChangeFailed: 'تعذّر تغيير وضع التفريغ.',
         noActiveProfiles: 'أنشئ قالب تقييم أو فعّل قالباً أولاً.', evaluationRunFailed: 'تعذّرت إضافة التقييم للطابور.',
         sampleScoring: 'تقييم محادثة تجريبية', sampleSpeech: 'تفريغ تسجيل تجريبي',
+        costs: 'التكلفة', costAccount: 'حساب ElevenLabs', costSpent: 'المصروف على هذا السيرفر', costProjection: 'التوقع الشهري',
+        costCallsPerMonth: 'المكالمات المسجلة / شهر', costAvgSeconds: 'متوسط المكالمة (ث)', costTranscribePct: 'نسبة التفريغ %', costEvaluatePct: 'نسبة التقييم من المفرَّغ %',
+        costPlan: 'الباقة', costCreditsUsed: 'الرصيد المستخدم في هذه الفترة', costResets: 'يتجدد', costOverage: 'التجاوز الحالي', costNoKey: 'أضف مفتاح ElevenLabs في مزودي الذكاء الاصطناعي لعرض رصيد الحساب.',
+        costKeyInvalid: 'رفض ElevenLabs المفتاح المحفوظ.', costUnavailable: 'لم يُرجع ElevenLabs رصيد الحساب.', costCreditsNote: 'يُخصم الرصيد حسب سعر باقتك؛ الأرقام بالدولار تستخدم أسعار ElevenLabs المعلنة.',
+        costKeytermsLabel: 'الكلمات المفتاحية (+0.05$/ساعة)', costThisMonth: 'هذا الشهر', costLast30: 'آخر 30 يوم', costAllTime: 'الإجمالي الكلي', costTranscription: 'التفريغ', costEvaluation: 'التقييم', costTotal: 'الإجمالي',
+        costMeasured: 'فعلي', costEstimated: 'تقديري', costHours: 'ساعة صوت', costPerCall: 'للمكالمة', costPer1000: 'لكل 1000 مكالمة',
+        costVolume: 'آخر 30 يوم: {calls} مكالمة مسجلة ومُجابة بمتوسط {avg} ثانية (المكالمات الأقصر من {min} ثانية لا تُفرَّغ).',
+        costScaling: 'لو تغيّر حجم المكالمات', costVolumeLabel: 'مكالمات / شهر', costEvalSource: 'تكلفة تقييم المكالمة: {usd} ({source}).',
+        costPricing: 'أسعار ElevenLabs المعلنة بتاريخ {date}: Scribe v3 ${scribe} لكل ساعة صوت (الكلمات المفتاحية +${kt})، والوكلاء ${msg} لكل رسالة نصية بالإضافة لتوكنات النموذج. تتحول تكلفة التقييم لمتوسطك الفعلي بعد 3 تقييمات.',
         mistakes: 'الأخطاء', agentSaid: 'قال الموظف', issue: 'ما الخطأ', shouldHaveSaid: 'كان يجب أن يقول',
         quoteUnverified: 'صياغة تقريبية: لم توجد حرفياً في النص', noMistakes: 'لم تُرصد أخطاء.',
         usesTranscriptionKey: 'يستخدم مفتاح ElevenLabs الخاص بالتفريغ', elevenlabsProvider: 'ElevenLabs (نفس مفتاح التفريغ)',
@@ -156,6 +174,7 @@ const t = words[isRtl ? 'ar' : 'en'];
             <button class="q-tab" role="tab" aria-selected="false" data-qtab="profiles" onclick="switchQTab('profiles')"><%= t.profiles %></button>
             <button class="q-tab" role="tab" aria-selected="false" data-qtab="agents" onclick="switchQTab('agents')"><%= t.agents %></button>
             <button class="q-tab" role="tab" aria-selected="false" data-qtab="settings" onclick="switchQTab('settings')"><%= t.settings %></button>
+            <button class="q-tab" role="tab" aria-selected="false" data-qtab="costs" onclick="switchQTab('costs')"><%= t.costs %></button>
         </div>
 
         <section id="qtab-review" class="qtab-panel" role="tabpanel">
@@ -309,6 +328,33 @@ const t = words[isRtl ? 'ar' : 'en'];
             </div>
         </section>
 
+        <section id="qtab-costs" class="qtab-panel hidden" role="tabpanel">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="panel rounded-xl p-5">
+                    <div class="q-stage-heading"><h2><%= t.costAccount %></h2><button class="q-btn" onclick="loadCosts()"><%= t.refresh %></button></div>
+                    <div id="costAccount" class="mt-3 text-sm"><p class="q-help"><%= t.loading %></p></div>
+                </div>
+                <div class="panel rounded-xl p-5">
+                    <h2><%= t.costSpent %></h2>
+                    <div id="costSpent" class="mt-3"><p class="q-help"><%= t.loading %></p></div>
+                </div>
+                <div class="panel rounded-xl p-5 lg:col-span-2">
+                    <h2><%= t.costProjection %></h2>
+                    <p class="q-help mt-1" id="costVolumeNote"></p>
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mt-3">
+                        <label class="text-[10px] font-bold"><%= t.costCallsPerMonth %><input id="costCalls" type="number" min="0" step="10" class="q-input mt-1" oninput="renderProjection()"></label>
+                        <label class="text-[10px] font-bold"><%= t.costAvgSeconds %><input id="costAvg" type="number" min="0" step="5" class="q-input mt-1" oninput="renderProjection()"></label>
+                        <label class="text-[10px] font-bold"><%= t.costTranscribePct %><input id="costTranscribe" type="number" min="0" max="100" step="5" class="q-input mt-1" oninput="renderProjection()"></label>
+                        <label class="text-[10px] font-bold"><%= t.costEvaluatePct %><input id="costEvaluate" type="number" min="0" max="100" step="5" class="q-input mt-1" oninput="renderProjection()"></label>
+                        <label class="text-[10px] font-bold"><%= t.model %><select id="costModel" class="q-input mt-1 no-enhance" onchange="renderProjection()"></select></label>
+                        <label class="flex items-center gap-2 text-[10px] font-bold mt-5"><input id="costKeyterms" type="checkbox" class="w-4 h-4" onchange="renderProjection()"><%= t.costKeytermsLabel %></label>
+                    </div>
+                    <div id="costProjection" class="mt-4"></div>
+                    <p class="q-help mt-3" id="costPricingNote"></p>
+                </div>
+            </div>
+        </section>
+
         <div id="detailPanel" class="panel rounded-xl p-5 mt-5 hidden">
             <div class="flex items-center justify-between mb-3"><h2 class="text-sm font-extrabold"><%= t.detail %></h2><button class="q-btn" onclick="document.getElementById('detailPanel').classList.add('hidden')"><%= t.cancel %></button></div>
             <div id="detailContent"></div>
@@ -421,6 +467,7 @@ const t = words[isRtl ? 'ar' : 'en'];
         function fmtDate(value) { return value ? new Date(value).toLocaleString() : ''; }
         function syncCustomSelect(el) { if (el && typeof el._customSync === 'function') el._customSync(); }
         function switchQTab(name) {
+            if (name === 'costs') loadCosts();
             document.querySelectorAll('.qtab-panel').forEach(el => el.classList.add('hidden'));
             document.getElementById('qtab-' + name).classList.remove('hidden');
             document.querySelectorAll('[data-qtab]').forEach(el => {
@@ -473,6 +520,96 @@ const t = words[isRtl ? 'ar' : 'en'];
                 updateScoringKey();
                 if (document.getElementById('settingsMsg').textContent === I18N.settingsLoadFailed) setStatus('settingsMsg', '');
             } catch (_) { setStatus('settingsMsg', I18N.settingsLoadFailed, 'bad'); }
+        }
+
+        // ---- Costs ----
+        let costData = null;
+        const usd = value => '$' + (Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: Number(value) < 1 ? 4 : 2 });
+        const fill = (text, map) => text.replace(/\{(\w+)\}/g, (_, k) => map[k] ?? '');
+        async function loadCosts() {
+            try {
+                costData = await api('/costs');
+            } catch (_) {
+                document.getElementById('costAccount').innerHTML = `<p class="q-status-bad">${I18N.settingsLoadFailed}</p>`;
+                return;
+            }
+            renderCostAccount();
+            renderCostSpent();
+            const c = costData.current || {};
+            const v = costData.volume || {};
+            document.getElementById('costCalls').value = v.calls_30_days || 0;
+            document.getElementById('costAvg').value = v.avg_call_seconds || 0;
+            document.getElementById('costTranscribe').value = c.transcription_mode === 'automatic' ? 100 : 20;
+            document.getElementById('costEvaluate').value = c.evaluation_mode === 'automatic' ? (c.sampling_percent ?? 100) : 20;
+            document.getElementById('costKeyterms').checked = Boolean(c.keyterms);
+            const sel = document.getElementById('costModel');
+            sel.innerHTML = (costData.models || []).map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
+            sel.value = c.model;
+            document.getElementById('costVolumeNote').textContent = fill(I18N.costVolume, { calls: v.calls_30_days || 0, avg: v.avg_call_seconds || 0, min: v.min_duration_sec || 0 });
+            const p = costData.pricing;
+            document.getElementById('costPricingNote').textContent = fill(I18N.costPricing, { date: p.checked, scribe: p.scribe_per_hour.toFixed(2), kt: p.keyterms_per_hour.toFixed(2), msg: p.agent_text_message.toFixed(2) });
+            renderProjection();
+        }
+        function renderCostAccount() {
+            const a = costData.account;
+            const box = document.getElementById('costAccount');
+            if (!a) { box.innerHTML = `<p class="q-help">${I18N.costNoKey}</p>`; return; }
+            if (a.error) { box.innerHTML = `<p class="q-status-bad">${a.error === 'invalid_key' ? I18N.costKeyInvalid : I18N.costUnavailable}</p>`; return; }
+            const pct = a.credits_limit ? Math.min(100, Math.round(a.credits_used / a.credits_limit * 100)) : 0;
+            box.innerHTML = `
+                <div class="q-stage-heading"><span class="q-kicker">${I18N.costPlan}</span><strong>${esc(a.tier || '—')}</strong></div>
+                <div class="q-stage-heading mt-2"><span class="q-kicker">${I18N.costCreditsUsed}</span><strong><bdi dir="ltr">${Number(a.credits_used || 0).toLocaleString()} / ${Number(a.credits_limit || 0).toLocaleString()}</bdi></strong></div>
+                <div class="q-meter mt-1" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%" class="${pct >= 90 ? 'is-bad' : pct >= 70 ? 'is-warn' : ''}"></span></div>
+                ${a.resets_at ? `<div class="q-stage-heading mt-2"><span class="q-kicker">${I18N.costResets}</span><span>${esc(fmtDate(a.resets_at))}</span></div>` : ''}
+                ${a.overage && Number(a.overage.amount) > 0 ? `<div class="q-stage-heading mt-2"><span class="q-kicker">${I18N.costOverage}</span><strong class="q-status-bad">${esc(a.overage.amount)} ${esc((a.overage.currency || '').toUpperCase())}</strong></div>` : ''}
+                <p class="q-help mt-3">${I18N.costCreditsNote}</p>`;
+        }
+        function renderCostSpent() {
+            const s = costData.spent || {};
+            const row = (label, x) => x ? `
+                <tr><th scope="row">${label}</th>
+                    <td><bdi dir="ltr">${usd(x.transcription_usd)}</bdi><div class="q-help"><bdi dir="ltr">${x.transcriptions} · ${x.audio_hours}</bdi> ${I18N.costHours}</div></td>
+                    <td><bdi dir="ltr">${usd(x.evaluation_usd)}</bdi><div class="q-help"><bdi dir="ltr">${x.evaluations}</bdi>${x.evaluations ? ` · <bdi dir="ltr">${x.evaluations_measured}</bdi> ${I18N.costMeasured}` : ''}</div></td>
+                    <td><strong><bdi dir="ltr">${usd(x.total_usd)}</bdi></strong></td></tr>` : '';
+            document.getElementById('costSpent').innerHTML = `
+                <table class="q-cost-table"><thead><tr><th></th><th>${I18N.costTranscription}</th><th>${I18N.costEvaluation}</th><th>${I18N.costTotal}</th></tr></thead>
+                <tbody>${row(I18N.costThisMonth, s.month)}${row(I18N.costLast30, s.last_30_days)}${row(I18N.costAllTime, s.all_time)}</tbody></table>`;
+        }
+        // Same formulas as lib/ai/elevenlabs-pricing.js, run live as inputs change.
+        function costProject(calls, avg, transcribePct, evaluatePct, model, keyterms, measured) {
+            const p = costData.pricing;
+            const transcribed = calls * Math.min(100, Math.max(0, transcribePct)) / 100;
+            const evaluated = transcribed * Math.min(100, Math.max(0, evaluatePct)) / 100;
+            const perTranscription = avg / 3600 * (p.scribe_per_hour + (keyterms ? p.keyterms_per_hour : 0));
+            const price = p.llm[model] || p.llm['claude-sonnet-4-5'];
+            const estimate = ((p.prompt_base_tokens + avg * p.transcript_tokens_per_second) * price.input + p.output_tokens * price.output) / 1e6
+                + p.messages_per_evaluation * p.agent_text_message;
+            const perEvaluation = measured > 0 ? measured : estimate;
+            const transcriptionUsd = transcribed * perTranscription;
+            const evaluationUsd = evaluated * perEvaluation;
+            return { transcribed, evaluated, hours: transcribed * avg / 3600, perEvaluation, source: measured > 0 ? 'measured' : 'estimate',
+                transcriptionUsd, evaluationUsd, total: transcriptionUsd + evaluationUsd };
+        }
+        function renderProjection() {
+            if (!costData) return;
+            const num = id => Math.max(0, Number(document.getElementById(id).value) || 0);
+            const model = document.getElementById('costModel').value;
+            const keyterms = document.getElementById('costKeyterms').checked;
+            const measured = model === costData.current.model ? Number(costData.current.measured_evaluation_usd) || 0 : 0;
+            const calls = num('costCalls'), avg = num('costAvg'), tp = num('costTranscribe'), ep = num('costEvaluate');
+            const r = costProject(calls, avg, tp, ep, model, keyterms, measured);
+            const scale = [0.5, 1, 2, 5, 10].map(f => ({ calls: Math.round(calls * f), ...costProject(Math.round(calls * f), avg, tp, ep, model, keyterms, measured) }));
+            document.getElementById('costProjection').innerHTML = `
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div class="q-cost-tile"><span class="q-kicker">${I18N.costTranscription}</span><strong><bdi dir="ltr">${usd(r.transcriptionUsd)}</bdi></strong><span class="q-help"><bdi dir="ltr">${Math.round(r.transcribed)} · ${r.hours.toFixed(1)}</bdi> ${I18N.costHours}</span></div>
+                    <div class="q-cost-tile"><span class="q-kicker">${I18N.costEvaluation}</span><strong><bdi dir="ltr">${usd(r.evaluationUsd)}</bdi></strong><span class="q-help"><bdi dir="ltr">${Math.round(r.evaluated)}</bdi></span></div>
+                    <div class="q-cost-tile"><span class="q-kicker">${I18N.costTotal}</span><strong><bdi dir="ltr">${usd(r.total)}</bdi></strong><span class="q-help"><bdi dir="ltr">${usd(calls ? r.total / calls : 0)}</bdi> ${I18N.costPerCall}</span></div>
+                    <div class="q-cost-tile"><span class="q-kicker">${I18N.costPer1000}</span><strong><bdi dir="ltr">${usd(calls ? r.total / calls * 1000 : 0)}</bdi></strong></div>
+                </div>
+                <p class="q-help mt-2">${fill(I18N.costEvalSource, { usd: usd(r.perEvaluation), source: r.source === 'measured' ? I18N.costMeasured : I18N.costEstimated })}</p>
+                <h3 class="mt-4">${I18N.costScaling}</h3>
+                <table class="q-cost-table mt-1"><thead><tr><th>${I18N.costVolumeLabel}</th><th>${I18N.costTranscription}</th><th>${I18N.costEvaluation}</th><th>${I18N.costTotal}</th></tr></thead>
+                <tbody>${scale.map(x => `<tr${x.calls === calls ? ' class="is-current"' : ''}><td><bdi dir="ltr">${x.calls.toLocaleString()}</bdi></td><td><bdi dir="ltr">${usd(x.transcriptionUsd)}</bdi></td><td><bdi dir="ltr">${usd(x.evaluationUsd)}</bdi></td><td><strong><bdi dir="ltr">${usd(x.total)}</bdi></strong></td></tr>`).join('')}</tbody></table>`;
         }
 
         let elevenLabsModels = [];

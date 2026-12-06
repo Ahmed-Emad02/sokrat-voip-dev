@@ -1774,6 +1774,19 @@ async function initAuthDb() {
     `);
     // Agent mistakes with the line the agent should have said (validated).
     await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'mistakes_json', 'LONGTEXT DEFAULT NULL');
+    // Real ElevenLabs cost of each evaluation, fetched after billing.
+    await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'el_conversation_id', 'VARCHAR(64) DEFAULT NULL');
+    await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'cost_usd', 'DECIMAL(10,6) DEFAULT NULL');
+    await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'cost_credits', 'INT DEFAULT NULL');
+    await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'cost_attempts', 'INT DEFAULT 0');
+    // Transcriptions made before cost tracking: Scribe v3 at $0.20 per audio
+    // hour. Placeholder rows (too short, no audio) were never sent.
+    await conn.execute(`
+        UPDATE \`asteriskcdrdb\`.\`cdr_transcriptions\`
+        SET cost_usd = ROUND(duration_sec / 3600 * 0.20, 6)
+        WHERE status = 'completed' AND (cost_usd IS NULL OR cost_usd = 0) AND duration_sec > 0
+          AND transcript IS NOT NULL AND transcript NOT LIKE '[%'
+    `).catch(() => {});
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS \`asteriskcdrdb\`.\`evaluation_scores\` (
             \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,

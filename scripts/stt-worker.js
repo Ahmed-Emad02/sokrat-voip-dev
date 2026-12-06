@@ -11,6 +11,7 @@ const mysql = require('mysql2/promise');
 const { execFile, execFileSync } = require('child_process');
 const { decrypt } = require('../lib/ai/crypto');
 const { evaluateTranscript } = require('../lib/ai/evaluation');
+const { transcriptionCost } = require('../lib/ai/elevenlabs-pricing');
 const {
     normaliseSegments,
     singleSegment,
@@ -178,7 +179,7 @@ async function transcribeWithElevenLabs(audioFilePath, options = {}) {
         body: formData,
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(STT_TIMEOUT_MS)]) : AbortSignal.timeout(STT_TIMEOUT_MS)
     });
-    if (!res.ok) throw new Error(`ElevenLabs API error (${res.status}): ${(await res.text()).slice(0, 800)}`);
+    if (!res.ok) throw new Error(`ElevenLabs API error (HTTP ${res.status}).`);
     const data = await res.json();
     const text = String(data?.text || '').trim();
     const segments = elevenLabsSegments(data, text);
@@ -195,7 +196,7 @@ async function transcribeWithElevenLabs(audioFilePath, options = {}) {
 async function transcribeWithCloudAiDetailed(audioFilePath, options = {}) {
     const provider = String(options.provider || 'elevenlabs').toLowerCase();
     if (provider !== 'elevenlabs') {
-        throw new Error('Only ElevenLabs Scribe v3 is configured. Change the STT provider in Configuration -> Speech-to-Text.');
+        throw new Error('Only ElevenLabs Scribe v3 is configured. Check Call Quality -> AI Providers.');
     }
     return transcribeWithElevenLabs(audioFilePath, options);
 }
@@ -246,6 +247,16 @@ async function testSttConnection(settings = {}) {
 }
 
 const testCloudSttConnection = testSttConnection;
+
+// Seconds ElevenLabs billed for a transcription (falls back to the call length).
+function billedSeconds(detailed, fallbackSeconds) {
+    const reported = Number(detailed?.raw?.audio_duration_secs);
+    return Number.isFinite(reported) && reported > 0 ? reported : Number(fallbackSeconds) || 0;
+}
+
+function hasKeyterms(settings) {
+    return parseKeyterms(settings?.prompt || '').length > 0;
+}
 
 async function getSttSettings(pool) {
     try {
@@ -534,12 +545,13 @@ async function processEvaluationJob(pool) {
                 direction: 'any'
             };
 
+        let conversationId = null;
         const result = await evaluateTranscript({
             profile,
             transcript,
             segments,
             metadata,
-            llmSettings
+            llmSettings: { ...llmSettings, onConversation: id => { conversationId = id; } }
         });
 
         const evaluation = result.evaluation;
@@ -552,8 +564,8 @@ async function processEvaluationJob(pool) {
             `INSERT INTO \`asteriskcdrdb\`.\`call_evaluations\`
              (job_id, target_type, target_id, uniqueid, profile_id, profile_version,
               overall_score, pass, critical_fail, summary, warnings_json, raw_response_json,
-              mistakes_json, provider, model, prompt_hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              mistakes_json, el_conversation_id, provider, model, prompt_hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
               id = LAST_INSERT_ID(id),
               overall_score = VALUES(overall_score),
@@ -563,6 +575,8 @@ async function processEvaluationJob(pool) {
               warnings_json = VALUES(warnings_json),
               raw_response_json = VALUES(raw_response_json),
               mistakes_json = VALUES(mistakes_json),
+              el_conversation_id = VALUES(el_conversation_id),
+              cost_usd = NULL, cost_credits = NULL, cost_attempts = 0,
               provider = VALUES(provider),
               model = VALUES(model),
               prompt_hash = VALUES(prompt_hash)`,
@@ -571,7 +585,7 @@ async function processEvaluationJob(pool) {
                 job.profile_id, job.profile_version, evaluation.overall_score,
                 evaluation.pass ? 1 : 0, evaluation.critical_fail ? 1 : 0,
                 evaluation.summary, JSON.stringify(evaluation.warnings || []),
-                JSON.stringify(result.raw), JSON.stringify(evaluation.mistakes || []),
+                JSON.stringify(result.raw), JSON.stringify(evaluation.mistakes || []), conversationId,
                 result.provider, result.model, promptHash
             ]
         );
@@ -656,11 +670,12 @@ async function processVoicemail(pool, settings) {
             UPDATE \`asteriskcdrdb\`.\`voicemail_transcriptions\`
             SET status = 'completed', transcript = ?, completed_at = NOW(), processing_started_at = NULL,
                 processing_ms = ?, engine = ?, model_used = ?, segments_json = ?,
-                provider = ?, language_detected = ?, confidence_avg = ? WHERE id = ?
+                provider = ?, language_detected = ?, confidence_avg = ?, cost_usd = ? WHERE id = ?
         `, [transcript, Date.now() - started,
             'cloud_api', detailed.model || settings.model_name || '',
             JSON.stringify(saved.segments), detailed.provider || settings.provider || null,
-            detailed.language || null, saved.confidenceAvg, job.id]);
+            detailed.language || null, saved.confidenceAvg,
+            transcriptionCost(billedSeconds(detailed, 0), { keyterms: hasKeyterms(settings) }), job.id]);
         await enqueueEvaluationJobs(pool, 'voicemail', job.id, {
             targetId: `${job.mailbox}/${job.msg_file}`,
             uniqueid: null,
@@ -731,11 +746,12 @@ async function processCall(pool, settings) {
             UPDATE \`asteriskcdrdb\`.\`cdr_transcriptions\`
             SET status = 'completed', transcript = ?, duration_sec = ?, completed_at = NOW(),
                 processing_started_at = NULL, processing_ms = ?, engine = ?, model_used = ?,
-                segments_json = ?, provider = ?, language_detected = ?, confidence_avg = ? WHERE id = ?
+                segments_json = ?, provider = ?, language_detected = ?, confidence_avg = ?, cost_usd = ? WHERE id = ?
         `, [transcript, duration, Date.now() - started,
             'cloud_api', detailed.model || settings.model_name || '',
             JSON.stringify(saved.segments), detailed.provider || settings.provider || null,
-            detailed.language || null, saved.confidenceAvg, job.id]);
+            detailed.language || null, saved.confidenceAvg,
+            transcriptionCost(billedSeconds(detailed, duration), { keyterms: hasKeyterms(settings) }), job.id]);
         let campaignId = null;
         try {
             const [campaignRows] = await pool.query(
@@ -767,6 +783,36 @@ async function processCall(pool, settings) {
     return true;
 }
 
+// ElevenLabs bills an evaluation conversation shortly after it ends; fetch the
+// real cost for one evaluation per loop until it is final (or give up).
+async function refreshEvaluationCost(pool) {
+    try {
+        const [rows] = await pool.query(
+            `SELECT id, el_conversation_id FROM \`asteriskcdrdb\`.\`call_evaluations\`
+             WHERE el_conversation_id IS NOT NULL AND cost_usd IS NULL AND cost_attempts < 10
+               AND created_at < NOW() - INTERVAL 20 SECOND
+             ORDER BY id ASC LIMIT 1`
+        );
+        const row = rows?.[0];
+        if (!row) return false;
+        const settings = await getAiEvaluationSettings(pool);
+        if (!settings || settings.provider !== 'elevenlabs') return false;
+        const { fetchConversationCost } = require('../lib/ai/elevenlabs-agent');
+        let cost = null;
+        try { cost = await fetchConversationCost(settings.api_key, row.el_conversation_id); } catch (_) {}
+        if (cost && cost.final && cost.cost_usd != null) {
+            await pool.query('UPDATE `asteriskcdrdb`.`call_evaluations` SET cost_usd = ?, cost_credits = ? WHERE id = ?',
+                [cost.cost_usd, cost.credits, row.id]);
+        } else {
+            await pool.query('UPDATE `asteriskcdrdb`.`call_evaluations` SET cost_attempts = cost_attempts + 1 WHERE id = ?', [row.id]);
+        }
+        return true;
+    } catch (err) {
+        console.error('[STT-WORKER] Could not refresh evaluation cost:', err.message);
+        return false;
+    }
+}
+
 async function processNextJob(pool) {
     if (isBusy) return;
     isBusy = true;
@@ -780,6 +826,7 @@ async function processNextJob(pool) {
         // telephony is busy and when transcription is disabled. Do not return
         // after a transcription so evaluation cannot starve behind a backlog.
         await processEvaluationJob(pool);
+        await refreshEvaluationCost(pool);
     } catch (err) {
         console.error('[STT-WORKER] Loop error:', err.message);
     } finally {
@@ -847,6 +894,7 @@ module.exports = {
     getAiEvaluationSettings,
     processEvaluationJob,
     enqueueEvaluationJobs,
+    refreshEvaluationCost,
     recoverStaleJobs,
     processNextJob
 };
