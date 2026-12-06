@@ -198,6 +198,7 @@ const { capturePbxAuditSnapshot } = require('./lib/pbx-audit-snapshots');
 const { createOperatorQueues } = require('./lib/operator-queues');
 const { createOperatorQueuesAccess } = require('./lib/operator-queues-access');
 const { enrichQueueSnapshot } = require('./lib/operator-queue-callers');
+const { parseDongleDevicesOutput } = require('./lib/dongle-devices-output');
 const { deliver: deliverWebhook, resolveSavedSecret } = require('./lib/webhook-delivery');
 const {
     DEFAULT_CALL_CODES,
@@ -12791,81 +12792,23 @@ function getDevicesOutputCached(callback) {
 
 // Parse Asterisk 'dongle show devices' CLI output
 function parseDevicesOutput(output, keepRaw = false, astDbMappings = {}) {
-    const lines = output.trim().split('\n');
-    if (lines.length === 0) return [];
-    const header = lines[0];
-    const colNames = ["ID", "Group", "State", "RSSI", "Mode", "Submode", "Provider Name", "Model", "Firmware", "IMEI", "IMSI", "Number"];
-    const indices = colNames.map(name => header.indexOf(name));
-    indices.push(header.length + 100);
-
-    const devices = [];
-    for (let i = 1; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.trim() || line.startsWith('-----') || line.includes('ID')) {
-            continue;
+    let configuredDongles;
+    try {
+        configuredDongles = parseDongleConfGain().dongles;
+    } catch (_) {} // Keep the CLI snapshot usable when dongle.conf is unavailable.
+    const devices = parseDongleDevicesOutput(output, astDbMappings, configuredDongles);
+    for (const row of devices) {
+        const dId = row.ID;
+        if (!mappedDongleDeviceKeys.has(dId)) {
+            mappedDongleDeviceKeys.add(dId);
+            execFile(ASTERISK_BIN, ['-rx', `database put DONGLE_DEVICE_MAP ${dId} ${dId}`], () => {});
         }
-        const row = {};
-        for (let j = 0; j < colNames.length; j++) {
-            const start = indices[j];
-            const end = indices[j+1];
-            if (start !== -1 && start < line.length) {
-                row[colNames[j]] = line.substring(start, Math.min(end, line.length)).trim();
-            } else {
-                row[colNames[j]] = '';
+        if (row.IMEI && row.IMEI !== '-' && row.IMEI !== 'Unknown') {
+            for (const key of [`i:${row.IMEI}`, row.IMEI]) {
+                if (mappedDongleDeviceKeys.has(key)) continue;
+                mappedDongleDeviceKeys.add(key);
+                execFile(ASTERISK_BIN, ['-rx', `database put DONGLE_DEVICE_MAP ${key} ${dId}`], () => {});
             }
-        }
-        if (row.ID && row.ID.startsWith("dongle")) {
-            const dId = row.ID;
-            const dImei = (row.IMEI || '').trim();
-            const { execFile: execFileCb } = require('child_process');
-            if (!mappedDongleDeviceKeys.has(dId)) {
-                mappedDongleDeviceKeys.add(dId);
-                execFileCb(ASTERISK_BIN, ['-rx', `database put DONGLE_DEVICE_MAP ${dId} ${dId}`], () => {});
-            }
-            if (dImei && dImei !== '-' && dImei !== 'Unknown') {
-                const imeiKey = `i:${dImei}`;
-                if (!mappedDongleDeviceKeys.has(imeiKey)) {
-                    mappedDongleDeviceKeys.add(imeiKey);
-                    execFileCb(ASTERISK_BIN, ['-rx', `database put DONGLE_DEVICE_MAP ${imeiKey} ${dId}`], () => {});
-                }
-                if (!mappedDongleDeviceKeys.has(dImei)) {
-                    mappedDongleDeviceKeys.add(dImei);
-                    execFileCb(ASTERISK_BIN, ['-rx', `database put DONGLE_DEVICE_MAP ${dImei} ${dId}`], () => {});
-                }
-            }
-
-            // Fallback for transpositions where the firmware reports IMEI in the IMSI field
-            if ((!row.IMEI || row.IMEI === '-' || row.IMEI === 'Unknown') && row.IMSI && (row.IMSI.startsWith('86') || row.IMSI.startsWith('35'))) {
-                // Firmware transposition: this value is an IMEI, not an IMSI.
-                // Leaving it in both fields makes the IMSI-drift watcher reload
-                // chan_dongle every few seconds.
-                row.IMEI = row.IMSI;
-                row.IMSI = '';
-            }
-            const parsedState = (row.State || '').toLowerCase();
-            if (parsedState.includes('not init')) row.State = 'Not Initialized';
-            else if (parsedState.includes('not connec')) row.State = 'Not Connected';
-            const st = (row.State || '').toLowerCase();
-            const isNotConnected = st.includes('not connec') || st.includes('not_conn') || st.includes('not init') || st.includes('not reg') || st.includes('not respond');
-
-            if (isNotConnected) {
-                row.Number = 'Unknown';
-            } else {
-                const mapped = (row.IMSI && astDbMappings[row.IMSI]) || (row.IMEI && astDbMappings[row.IMEI]) || (row.ID && astDbMappings[row.ID]) || null;
-                if (mapped) {
-                    row.Number = mapped;
-                } else if (!row.Number || row.Number === '-' || row.Number === 'None') {
-                    row.Number = 'Unknown';
-                }
-            }
-            try {
-                const { dongles: confDongles } = parseDongleConfGain();
-                if (confDongles && confDongles[row.ID]) {
-                    row.audio = confDongles[row.ID].audio || '';
-                    row.data = confDongles[row.ID].data || '';
-                }
-            } catch (_) {}
-            devices.push(row);
         }
     }
     return devices;

@@ -1,57 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-// Replicate parseDevicesOutput logic under test
-function parseDevicesOutput(output, keepRaw = false, astDbMappings = {}) {
-    const lines = output.trim().split('\n');
-    if (lines.length === 0) return [];
-    const header = lines[0];
-    const colNames = ["ID", "Group", "State", "RSSI", "Mode", "Submode", "Provider Name", "Model", "Firmware", "IMEI", "IMSI", "Number"];
-    const indices = colNames.map(name => header.indexOf(name));
-    indices.push(header.length + 100);
-    
-    const devices = [];
-    for (let i = 1; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.trim() || line.startsWith('-----') || line.includes('ID')) {
-            continue;
-        }
-        const row = {};
-        for (let j = 0; j < colNames.length; j++) {
-            const start = indices[j];
-            const end = indices[j+1];
-            if (start !== -1 && start < line.length) {
-                row[colNames[j]] = line.substring(start, Math.min(end, line.length)).trim();
-            } else {
-                row[colNames[j]] = '';
-            }
-        }
-        if (row.ID && row.ID.startsWith("dongle")) {
-            if ((!row.IMEI || row.IMEI === '-' || row.IMEI === 'Unknown') && row.IMSI && (row.IMSI.startsWith('86') || row.IMSI.startsWith('35'))) {
-                row.IMEI = row.IMSI;
-                row.IMSI = '';
-            }
-            const parsedState = (row.State || '').toLowerCase();
-            if (parsedState.includes('not init')) row.State = 'Not Initialized';
-            else if (parsedState.includes('not connec')) row.State = 'Not Connected';
-            const st = (row.State || '').toLowerCase();
-            const isNotConnected = st.includes('not connec') || st.includes('not_conn') || st.includes('not init') || st.includes('not reg') || st.includes('not respond');
-
-            if (isNotConnected) {
-                row.Number = 'Unknown';
-            } else {
-                const mapped = (row.IMSI && astDbMappings[row.IMSI]) || (row.IMEI && astDbMappings[row.IMEI]) || (row.ID && astDbMappings[row.ID]) || null;
-                if (mapped) {
-                    row.Number = mapped;
-                } else if (!row.Number || row.Number === '-' || row.Number === 'None') {
-                    row.Number = 'Unknown';
-                }
-            }
-            devices.push(row);
-        }
-    }
-    return devices;
-}
+const { parseDongleDevicesOutput } = require('../lib/dongle-devices-output');
 
 test('parseDevicesOutput sets Number to Unknown for disconnected dongles even if slot mapping exists', () => {
     const mockOutput = [
@@ -66,7 +16,7 @@ test('parseDevicesOutput sets Number to Unknown for disconnected dongles even if
         '602019529273991': '+201275888396'
     };
 
-    const parsed = parseDevicesOutput(mockOutput, false, astDbMappings);
+    const parsed = parseDongleDevicesOutput(mockOutput, astDbMappings);
     assert.equal(parsed.length, 2);
 
     // Active dongle0 resolves number by IMSI mapping
@@ -80,20 +30,52 @@ test('parseDevicesOutput sets Number to Unknown for disconnected dongles even if
     assert.equal(parsed[1].Number, 'Unknown');
 });
 
-test('parseDevicesOutput treats an IMEI in the IMSI column as IMEI only', () => {
-    const header = "ID           Group State      RSSI Mode Submode Provider Name  Model      Firmware          IMEI             IMSI             Number        ";
-    const colNames = ["ID", "Group", "State", "RSSI", "Mode", "Submode", "Provider Name", "Model", "Firmware", "IMEI", "IMSI", "Number"];
-    const values = {
-        ID: 'dongle9', Group: '0', State: 'Free', RSSI: '7', Mode: '0', Submode: '0',
-        'Provider Name': 'etisalat egypt', Model: 'E173', Firmware: '21.157.71.00.135',
-        IMEI: '', IMSI: '868402000740315', Number: '+201100351333'
-    };
+const header = 'ID           Group State      RSSI Mode Submode Provider Name  Model      Firmware          IMEI             IMSI             Number        ';
+const columns = ['ID', 'Group', 'State', 'RSSI', 'Mode', 'Submode', 'Provider Name', 'Model', 'Firmware', 'IMEI', 'IMSI', 'Number'];
+
+function deviceOutput(imsi, imei = '') {
+    const values = { ID: 'dongle9', State: 'Free', IMEI: imei, IMSI: imsi };
     let line = '';
-    for (const name of colNames) {
-        line = line.padEnd(header.indexOf(name), ' ') + values[name];
+    for (const name of columns) {
+        line = line.padEnd(header.indexOf(name), ' ') + (values[name] || '');
     }
-    const parsed = parseDevicesOutput([header, line].join('\n'));
-    assert.equal(parsed.length, 1);
-    assert.equal(parsed[0].IMEI, '868402000740315');
-    assert.equal(parsed[0].IMSI, '', 'transposed IMEI must not remain a live IMSI');
+    return `${header}\n${line}`;
+}
+
+test('preserves valid 350 and 352 IMSIs when the modem IMEI is missing', () => {
+    for (const [imsi, imei] of [['350001000000001', ''], ['352001000000001', '-']]) {
+        const [device] = parseDongleDevicesOutput(deviceOutput(imsi, imei), { [imsi]: '+15550100101' }, {
+            dongle9: { imei: '351234567890123' }
+        });
+        assert.equal(device.IMEI, imei);
+        assert.equal(device.IMSI, imsi);
+        assert.equal(device.Number, '+15550100101');
+    }
+});
+
+test('repairs a transposition only if the candidate matches the IMEI configured for that slot', () => {
+    const imei = '861234567890123';
+    const output = deviceOutput(imei, 'Unknown');
+    const [unconfirmed] = parseDongleDevicesOutput(output, {}, { dongle8: { imei } });
+    assert.equal(unconfirmed.IMEI, 'Unknown');
+    assert.equal(unconfirmed.IMSI, imei);
+
+    const [confirmed] = parseDongleDevicesOutput(output, { [imei]: '+15550100101' }, {
+        dongle9: { imei, audio: '/dev/ttyUSB1', data: '/dev/ttyUSB2' }
+    });
+    assert.equal(confirmed.IMEI, imei);
+    assert.equal(confirmed.IMSI, '');
+    assert.equal(confirmed.Number, '+15550100101');
+    assert.equal(confirmed.audio, '/dev/ttyUSB1');
+    assert.equal(confirmed.data, '/dev/ttyUSB2');
+});
+
+test('does not replace an IMEI already reported in its own column', () => {
+    const imei = '861234567890123';
+    const configuredImei = '351234567890123';
+    const [device] = parseDongleDevicesOutput(deviceOutput(configuredImei, imei), {}, {
+        dongle9: { imei: configuredImei }
+    });
+    assert.equal(device.IMEI, imei);
+    assert.equal(device.IMSI, configuredImei);
 });
