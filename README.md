@@ -26,17 +26,23 @@
 
 ## 🚀 Installation
 
+> **Private repository:** Sokrat VOIP lives in the private `sokrat-protech/sokrat-voip` repository. Create a GitHub token with read access to it (fine-grained: *Contents: Read-only* on this repository) and export it before running any command below:
+> ```bash
+> export SOKRAT_GITHUB_TOKEN=<token>
+> ```
+> The installer saves it to `/etc/sokrat/github-token` (mode 600) and registers it as a git credential helper, so later upgrades authenticate automatically. For a manual `git clone`, enter the token as the password when git asks.
+
 ### Option A: Complete 1-Step Setup (Fresh Rocky Linux 8 Server)
 > **Recommended**: Prompts for all setup questions **first** (before downloading git, packages, or offline archives), then automatically installs Asterisk 18, Issabel 5 (100% offline bundle), and Sokrat VOIP completely unattended.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/bootstrap.sh | bash
+curl -fsSL -H "Authorization: token $SOKRAT_GITHUB_TOKEN" https://raw.githubusercontent.com/sokrat-protech/sokrat-voip/main/bootstrap.sh | SOKRAT_GITHUB_TOKEN=$SOKRAT_GITHUB_TOKEN bash
 ```
 
 *Or via Git if the repository is cloned manually:*
 ```bash
 yum install -y git && \
-git clone https://github.com/Ahmed-Emad02/sokrat-voip-dev.git /opt/sokrat-voip && \
+git clone https://github.com/sokrat-protech/sokrat-voip.git /opt/sokrat-voip && \
 cd /opt/sokrat-voip/installer-bundle && \
 bash setup-issabel-asterisk.sh && \
 bash install-sokrat.sh
@@ -56,7 +62,7 @@ bash install-sokrat.sh
 
 ### Option B: Quick Online Install (Existing Issabel 5 Server)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/install.sh | bash
+curl -fsSL -H "Authorization: token $SOKRAT_GITHUB_TOKEN" https://raw.githubusercontent.com/sokrat-protech/sokrat-voip/main/install.sh | SOKRAT_GITHUB_TOKEN=$SOKRAT_GITHUB_TOKEN bash
 ```
 
 ### Option C: Step-by-Step Offline Setup
@@ -64,7 +70,7 @@ curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/i
 **Step 1 — Install Issabel 5 & Asterisk 18 (100% Offline Bundle):**
 ```bash
 yum install -y git && \
-git clone https://github.com/Ahmed-Emad02/sokrat-voip-dev.git /opt/sokrat-voip && \
+git clone https://github.com/sokrat-protech/sokrat-voip.git /opt/sokrat-voip && \
 cd /opt/sokrat-voip/installer-bundle && \
 bash setup-issabel-asterisk.sh
 ```
@@ -77,7 +83,7 @@ bash install-sokrat.sh
 
 ### Quick Uninstall (Restore Default Issabel Web GUI)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/uninstall.sh | bash
+curl -fsSL -H "Authorization: token $SOKRAT_GITHUB_TOKEN" https://raw.githubusercontent.com/sokrat-protech/sokrat-voip/main/uninstall.sh | SOKRAT_GITHUB_TOKEN=$SOKRAT_GITHUB_TOKEN bash
 ```
 
 ---
@@ -161,7 +167,7 @@ Audit history starts when the feature is enabled. It tracks authenticated Sokrat
 Upgrade an existing Sokrat VOIP installation safely with a single command. This applies new stability patches for Asterisk / `chan_dongle`, provisions any new database tables and columns (`CREATE TABLE IF NOT EXISTS`), and sanitizes dialplans to prevent call transfer disconnects—**all while strictly preserving PBX extensions, routes, trunks, IVRs, and call history (CDR)**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/scripts/safe-upgrade.sh | bash
+curl -fsSL -H "Authorization: token $SOKRAT_GITHUB_TOKEN" https://raw.githubusercontent.com/sokrat-protech/sokrat-voip/main/scripts/safe-upgrade.sh | SOKRAT_GITHUB_TOKEN=$SOKRAT_GITHUB_TOKEN bash
 ```
 
 *Or directly from an existing installation:*
@@ -192,7 +198,7 @@ ssh root@<server-ip> "bash /opt/sokrat-voip/scripts/retrieve-backups.sh --stream
 
 *Or via curl one-liner directly over SSH:*
 ```bash
-ssh root@<server-ip> "curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/scripts/retrieve-backups.sh | bash -s -- --stream" > sokrat_backup_$(date +%Y%m%d).tar.gz
+ssh root@<server-ip> "curl -fsSL -H 'Authorization: token <TOKEN>' https://raw.githubusercontent.com/sokrat-protech/sokrat-voip/main/scripts/retrieve-backups.sh | SOKRAT_GITHUB_TOKEN=<TOKEN> bash -s -- --stream" > sokrat_backup_$(date +%Y%m%d).tar.gz
 ```
 
 ### 📦 Local Server Commands

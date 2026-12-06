@@ -4,7 +4,7 @@
 
 | Repo | Local Path | GitHub | Install Dir |
 |---|---|---|---|
-| **Dev** | `C:\Users\0xSiTe\Desktop\sokrat-voip-dev` | `Ahmed-Emad02/sokrat-voip-dev.git` | `/opt/issabel-dashboard` |
+| **Dev** | `C:\Users\0xSiTe\Desktop\sokrat-voip-dev` | `sokrat-protech/sokrat-voip.git` | `/opt/issabel-dashboard` |
 | **Stable** | `C:\Users\0xSiTe\Desktop\sokrat-voip-stable` | `Ahmed-Emad02/sokrat-voip-stable.git` | `/opt/sokrat-voip` |
 | **Primary Server** | `100.109.229.122` | — | `/opt/issabel-dashboard` |
 

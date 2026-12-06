@@ -1,6 +1,6 @@
 # Sokrat VOIP & Telephony Suite — Engineering Handoff Document
 **Date:** October 20, 2026
-**Primary Repository:** `sokrat-voip` (Remote: `https://github.com/Ahmed-Emad02/sokrat-voip-dev.git`)
+**Primary Repository:** `sokrat-voip` (Remote: `https://github.com/sokrat-protech/sokrat-voip.git`)
 **Target Servers:**
 - **Test Server:** `100.98.185.86` (`sokrat-demo`, branch `feature/auto-interface-discovery`, commit `da1c0ad`)
 - **Production Server:** `100.92.104.104` (`sokrat-sales`, branch `main`, commit `a0bec4b`)

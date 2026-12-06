@@ -48,7 +48,24 @@ sokrat_install_frpc_online() {
     echo "  Warning: online frpc download failed or did not match its checksum; not installed" >&2
     return 1
 }
-REPO_URL="https://github.com/Ahmed-Emad02/sokrat-voip-dev.git"
+REPO_URL="https://github.com/sokrat-protech/sokrat-voip.git"
+OLD_REPO_URL="https://github.com/Ahmed-Emad02/sokrat-voip-dev.git"
+# The PBX repository (sokrat-protech/sokrat-voip) is private. A GitHub token
+# from SOKRAT_GITHUB_TOKEN, or saved earlier in /etc/sokrat/github-token, is
+# registered as a git credential helper for github.com so clone, fetch and
+# upgrades authenticate without putting the token in any URL or .git/config.
+sokrat_github_auth() {
+    local token_file=/etc/sokrat/github-token
+    if [[ -n "${SOKRAT_GITHUB_TOKEN:-}" ]]; then
+        mkdir -p /etc/sokrat && chmod 700 /etc/sokrat
+        ( umask 077; printf '%s\n' "$SOKRAT_GITHUB_TOKEN" > "$token_file" )
+    fi
+    [[ -s "$token_file" ]] || return 0
+    git config --global credential.https://github.com.helper \
+        '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$(cat /etc/sokrat/github-token)"; }; f'
+}
+sokrat_github_auth
+
 PUSH_GATEWAY_DIR="${PUSH_GATEWAY_DIR:-/opt/sokrat-push-gateway}"
 FCM_SOURCE="${FCM_CREDENTIALS_FILE:-$INSTALL_DIR/installer-bundle/secrets/firebase-service-account.json}"
 [ -f "$FCM_SOURCE" ] || FCM_SOURCE=/etc/sokrat/firebase/service-account.json
@@ -212,6 +229,17 @@ if [ ! -d "$INSTALL_DIR" ]; then
     timeout 60 git clone --branch "$REPO_BRANCH" --single-branch "$REPO_URL" "$INSTALL_DIR" || { echo 'PBX clone failed; upgrade stopped' >&2; exit 1; }
 elif [ -d "$INSTALL_DIR/.git" ]; then
     cd "$INSTALL_DIR"
+    # The repository moved to sokrat-protech/sokrat-voip (private). Switch
+    # origin only when this server can read the new repository, so a server
+    # without a token keeps updating from the old one instead of silently
+    # stopping.
+    if [ "$(git remote get-url origin 2>/dev/null)" = "$OLD_REPO_URL" ]; then
+        if timeout 30 git ls-remote --heads "$REPO_URL" "$REPO_BRANCH" >/dev/null 2>&1; then
+            git remote set-url origin "$REPO_URL" && echo "  Repository origin moved to $REPO_URL"
+        else
+            echo "  WARNING: cannot read $REPO_URL (private). Set SOKRAT_GITHUB_TOKEN or /etc/sokrat/github-token to move this server; updating from the old repository for now." >&2
+        fi
+    fi
     echo "  Checking for remote repository updates..."
     # An air-gapped PBX (offline bundle install) has no upstream. Keep applying
     # the schema, driver and dialplan steps from the on-disk codebase instead of

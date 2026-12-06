@@ -38,7 +38,7 @@ fi
 # shellcheck disable=SC1091
 source "$SOKRAT_BUNDLE_DIR/bundle-lib.sh"
 is_offline() { [ "$SOKRAT_OFFLINE" = "1" ]; }
-REPO_URL=https://github.com/Ahmed-Emad02/sokrat-voip-dev.git
+REPO_URL=https://github.com/sokrat-protech/sokrat-voip.git
 REPO_BRANCH=${SOKRAT_PBX_BRANCH:-main}
 SOFTPHONE_DIR=/opt/sokrat-softphone
 SOFTPHONE_REPO_URL=https://github.com/Ahmed-Emad02/sokrat-voice.git
@@ -511,6 +511,21 @@ systemctl stop sokrat-voip 2>/dev/null || true
 # Optimize git HTTP settings to prevent SSL_ERROR_SYSCALL on slow/unstable networks
 git config --global http.postBuffer 524288000 2>/dev/null || true
 git config --global http.lowSpeedLimit 1000 2>/dev/null || true
+# The PBX repository (sokrat-protech/sokrat-voip) is private. A GitHub token
+# from SOKRAT_GITHUB_TOKEN, or saved earlier in /etc/sokrat/github-token, is
+# registered as a git credential helper for github.com so clone, fetch and
+# upgrades authenticate without putting the token in any URL or .git/config.
+sokrat_github_auth() {
+    local token_file=/etc/sokrat/github-token
+    if [[ -n "${SOKRAT_GITHUB_TOKEN:-}" ]]; then
+        mkdir -p /etc/sokrat && chmod 700 /etc/sokrat
+        ( umask 077; printf '%s\n' "$SOKRAT_GITHUB_TOKEN" > "$token_file" )
+    fi
+    [[ -s "$token_file" ]] || return 0
+    git config --global credential.https://github.com.helper \
+        '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$(cat /etc/sokrat/github-token)"; }; f'
+}
+sokrat_github_auth
 git config --global http.lowSpeedTime 300 2>/dev/null || true
 
 # If files are already present in $INSTALL_DIR (e.g. from bundle or manual extract)

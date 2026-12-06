@@ -8,16 +8,33 @@
 # Once inputs are entered, the entire installation runs unattended.
 #
 # Usage (run as root on fresh Rocky Linux 8):
-#   curl -fsSL https://raw.githubusercontent.com/Ahmed-Emad02/sokrat-voip-dev/main/bootstrap.sh | bash
+#   export SOKRAT_GITHUB_TOKEN=<GitHub token with read access to sokrat-protech/sokrat-voip>
+#   curl -fsSL -H "Authorization: token $SOKRAT_GITHUB_TOKEN" \
+#     https://raw.githubusercontent.com/sokrat-protech/sokrat-voip/main/bootstrap.sh | SOKRAT_GITHUB_TOKEN=$SOKRAT_GITHUB_TOKEN bash
 # ==============================================================================
 set -euo pipefail
 
 export PATH="/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:${PATH:-}"
 
 INSTALL_DIR="/opt/sokrat-voip"
-REPO_URL="https://github.com/Ahmed-Emad02/sokrat-voip-dev.git"
+REPO_URL="https://github.com/sokrat-protech/sokrat-voip.git"
 REPO_BRANCH="main"
 SOKRAT_INPUTS_FILE="${SOKRAT_INPUTS_FILE:-/var/lib/sokrat/install-inputs.env}"
+
+# The PBX repository (sokrat-protech/sokrat-voip) is private. A GitHub token
+# from SOKRAT_GITHUB_TOKEN, or saved earlier in /etc/sokrat/github-token, is
+# registered as a git credential helper for github.com so clone, fetch and
+# upgrades authenticate without putting the token in any URL or .git/config.
+sokrat_github_auth() {
+    local token_file=/etc/sokrat/github-token
+    if [[ -n "${SOKRAT_GITHUB_TOKEN:-}" ]]; then
+        mkdir -p /etc/sokrat && chmod 700 /etc/sokrat
+        ( umask 077; printf '%s\n' "$SOKRAT_GITHUB_TOKEN" > "$token_file" )
+    fi
+    [[ -s "$token_file" ]] || return 0
+    git config --global credential.https://github.com.helper \
+        '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$(cat /etc/sokrat/github-token)"; }; f'
+}
 
 echo "=================================================================="
 echo " Sokrat VOIP — Master Appliance Setup"
@@ -249,6 +266,7 @@ else
     mkdir -p "$(dirname "$INSTALL_DIR")"
     # Only the current tree: the history holds old copies of the offline
     # bundle archives and would roughly double the download.
+    command -v git >/dev/null && sokrat_github_auth
     git clone --depth 1 --single-branch --branch "$REPO_BRANCH" "$REPO_URL" "$INSTALL_DIR" || exit 1
 fi
 
