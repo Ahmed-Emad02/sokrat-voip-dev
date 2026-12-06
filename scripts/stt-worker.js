@@ -351,6 +351,10 @@ function inferCallDirection(row = {}) {
 
 async function enqueueEvaluationJobs(pool, targetType, transcriptionId, metadata = {}) {
     try {
+        // Manual mode (the default) never spends credits on its own; calls are
+        // scored only when someone presses Evaluate.
+        const [modeRows] = await pool.query('SELECT enabled, auto_evaluate FROM `asterisk`.`ai_evaluation_settings` WHERE id = 1');
+        if (!Number(modeRows?.[0]?.enabled) || !Number(modeRows?.[0]?.auto_evaluate)) return 0;
         const [profiles] = await pool.query(
             `SELECT id, version, scope_type, scope_id, sampling_percent, min_duration_sec,
                     direction, language, name, context_text, instructions_text,
@@ -842,6 +846,7 @@ module.exports = {
     getSttSettings,
     getAiEvaluationSettings,
     processEvaluationJob,
+    enqueueEvaluationJobs,
     recoverStaleJobs,
     processNextJob
 };

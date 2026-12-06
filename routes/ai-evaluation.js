@@ -240,6 +240,7 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
                     monthly_budget_usd: Number(row.monthly_budget_usd || 0),
                     require_evidence: Boolean(Number(row.require_evidence ?? 1)),
                     has_api_key: Boolean(row.api_key_enc) || sharedKey,
+                    auto_evaluate: Boolean(Number(row.auto_evaluate)),
                     uses_transcription_key: sharedKey
                 }
             });
@@ -299,6 +300,19 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
             res.json({ success: true, message: 'AI evaluation settings saved.' });
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    // Manual (default) or automatic evaluation of newly transcribed calls.
+    router.post('/settings/evaluation-mode', gateManage, async (req, res) => {
+        const mode = req.body?.mode;
+        if (mode !== 'manual' && mode !== 'automatic') return res.status(400).json({ success: false, error: 'Mode must be manual or automatic.' });
+        try {
+            await pool.query('INSERT IGNORE INTO `asterisk`.`ai_evaluation_settings` (id) VALUES (1)');
+            await pool.query('UPDATE `asterisk`.`ai_evaluation_settings` SET auto_evaluate = ? WHERE id = 1', [mode === 'automatic' ? 1 : 0]);
+            res.json({ success: true, mode });
+        } catch (_) {
+            res.status(500).json({ success: false, error: 'Could not change the evaluation mode.' });
         }
     });
 

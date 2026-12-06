@@ -23,7 +23,7 @@ const words = {
         edit: 'Edit', deactivate: 'Deactivate', refresh: 'Refresh', loading: 'Loading...',
         sttProvider: 'Speech-to-text provider', sttSettings: 'ElevenLabs Scribe v3', sttHint: 'Locked to ElevenLabs Scribe v3. Add the API key here; the saved key is never sent back to this page.',
         configureStt: 'Configure transcription', keySaved: 'API key saved', keyMissing: 'No API key', saveStt: 'Save Transcription Settings', scanStt: 'Scan & queue audio', sttSaved: 'Transcription settings saved.',
-        searchTranscripts: 'Search transcripts...', items: 'items', manual: 'Manual', automatic: 'Automatic', transcriptionMode: 'Call transcription', transcribe: 'Transcribe', retry: 'Retry', transcribing: 'Transcribing...', notTranscribed: 'Not transcribed', noReview: 'No recordings to review yet. Recorded calls and voicemails appear here when available.', noTranscript: 'Transcript is not ready yet.', openScorecard: 'Open scorecard', evaluateThis: 'Evaluate this transcript', evaluationQueued: 'Evaluation queued.',
+        searchTranscripts: 'Search transcripts...', items: 'items', manual: 'Manual', automatic: 'Automatic', transcriptionMode: 'Call transcription', evaluationMode: 'Call evaluation', autoCreditsHint: 'Automatic uses ElevenLabs credits on every new call. Manual spends credits only when you press Transcribe or Evaluate.', needsEvaluationSetup: 'Turn on evaluation and add a key in AI Providers first.', needsActiveProfile: 'Activate at least one profile first.', transcribe: 'Transcribe', retry: 'Retry', transcribing: 'Transcribing...', notTranscribed: 'Not transcribed', noReview: 'No recordings to review yet. Recorded calls and voicemails appear here when available.', noTranscript: 'Transcript is not ready yet.', openScorecard: 'Open scorecard', evaluateThis: 'Evaluate this transcript', evaluationQueued: 'Evaluation queued.',
         callTranscript: 'Call recording', voicemailTranscript: 'Voicemail recording', from: 'From', to: 'To', mailbox: 'Mailbox', file: 'File', duration: 'Duration', queued: 'Queued', processing: 'In progress', completed: 'Ready', failed: 'Failed', disabled: 'Disabled', pending: 'Queued', reviewed: 'Scored', notReviewed: 'Not reviewed', autoCalls: 'Auto-transcribe calls', autoVoicemails: 'Auto-transcribe voicemails', minSeconds: 'Minimum seconds', dialectPrompt: 'Dialect prompt', engineState: 'Engine state', configureProvider: 'Configure provider', providerHint: 'Provider, model, and endpoint are fixed to ElevenLabs Scribe v3. The saved key is never sent back to this page.',
         transcriptionStage: 'Transcription', evaluationStage: 'Quality evaluation', sectionLabel: 'Call Quality workspace',
         reviewHint: 'Turn a recording into a transcript, then evaluate it against a profile.',
@@ -81,7 +81,7 @@ const words = {
         edit: 'تعديل', deactivate: 'تعطيل', refresh: 'تحديث', loading: 'جارٍ التحميل...',
         sttProvider: 'مزود تحويل الصوت إلى نص', sttSettings: 'ElevenLabs Scribe v3', sttHint: 'المحرك مثبت على ElevenLabs Scribe v3. أضف مفتاح API هنا؛ لا يُعاد إرسال المفتاح المحفوظ إلى هذه الصفحة.',
         configureStt: 'إعداد التفريغ', keySaved: 'مفتاح API محفوظ', keyMissing: 'لا يوجد مفتاح', saveStt: 'حفظ إعدادات التفريغ', scanStt: 'فحص وإضافة الصوت', sttSaved: 'تم حفظ إعدادات التفريغ.',
-        searchTranscripts: 'بحث في النصوص...', items: 'عنصر', manual: 'يدوي', automatic: 'تلقائي', transcriptionMode: 'تفريغ المكالمات', transcribe: 'تفريغ', retry: 'إعادة المحاولة', transcribing: 'جارٍ التفريغ...', notTranscribed: 'غير مفرغ', noReview: 'لا توجد تسجيلات للمراجعة بعد. تظهر المكالمات المسجّلة ورسائل البريد الصوتي هنا عند توفرها.', noTranscript: 'النص غير جاهز بعد.', openScorecard: 'فتح بطاقة التقييم', evaluateThis: 'تقييم هذا النص', evaluationQueued: 'تم إضافة التقييم للطابور.',
+        searchTranscripts: 'بحث في النصوص...', items: 'عنصر', manual: 'يدوي', automatic: 'تلقائي', transcriptionMode: 'تفريغ المكالمات', evaluationMode: 'تقييم المكالمات', autoCreditsHint: 'الوضع التلقائي يستهلك رصيد ElevenLabs مع كل مكالمة جديدة. الوضع اليدوي لا يستهلك إلا عند الضغط على تفريغ أو تقييم.', needsEvaluationSetup: 'فعّل التقييم وأضف مفتاحاً في مزودي الذكاء الاصطناعي أولاً.', needsActiveProfile: 'فعّل ملف تقييم واحداً على الأقل أولاً.', transcribe: 'تفريغ', retry: 'إعادة المحاولة', transcribing: 'جارٍ التفريغ...', notTranscribed: 'غير مفرغ', noReview: 'لا توجد تسجيلات للمراجعة بعد. تظهر المكالمات المسجّلة ورسائل البريد الصوتي هنا عند توفرها.', noTranscript: 'النص غير جاهز بعد.', openScorecard: 'فتح بطاقة التقييم', evaluateThis: 'تقييم هذا النص', evaluationQueued: 'تم إضافة التقييم للطابور.',
         callTranscript: 'تسجيل المكالمة', voicemailTranscript: 'تسجيل البريد الصوتي', from: 'من', to: 'إلى', mailbox: 'صندوق البريد', file: 'الملف', duration: 'المدة', queued: 'في الطابور', processing: 'جارٍ المعالجة', completed: 'جاهز', failed: 'فشل', disabled: 'معطل', pending: 'في الطابور', reviewed: 'تم التقييم', notReviewed: 'لم تتم المراجعة', autoCalls: 'تفريغ المكالمات تلقائياً', autoVoicemails: 'تفريغ البريد الصوتي تلقائياً', minSeconds: 'الحد الأدنى بالثواني', dialectPrompt: 'موجه اللهجة', engineState: 'حالة المحرك', configureProvider: 'إعداد المزود', providerHint: 'المزود والنموذج والرابط مثبتة على ElevenLabs Scribe v3. لا يُعاد إرسال المفتاح المحفوظ إلى هذه الصفحة.',
         transcriptionStage: 'تحويل الصوت إلى نص', evaluationStage: 'تقييم الجودة', sectionLabel: 'مساحة عمل جودة المكالمات',
         reviewHint: 'حوّل التسجيل إلى نص أولاً، ثم قيّمه باستخدام قالب تقييم.',
@@ -179,12 +179,18 @@ const t = words[isRtl ? 'ar' : 'en'];
                     <div class="min-w-0">
                         <div class="flex items-center gap-2"><h2><%= t.voiceQueue %></h2><span id="reviewCount" class="q-kicker"></span></div>
                         <p class="q-help"><%= t.reviewHint %></p>
+                        <p class="q-help"><%= t.autoCreditsHint %></p>
                     </div>
                     <div class="q-review-controls">
                         <span class="q-kicker"><%= t.transcriptionMode %></span>
                         <div class="q-mode" role="group" aria-label="<%= t.transcriptionMode %>">
                             <button type="button" data-transcription-mode="manual" aria-pressed="true" onclick="setTranscriptionMode('manual')"><%= t.manual %></button>
                             <button type="button" data-transcription-mode="automatic" aria-pressed="false" onclick="setTranscriptionMode('automatic')"><%= t.automatic %></button>
+                        </div>
+                        <span class="q-kicker"><%= t.evaluationMode %></span>
+                        <div class="q-mode" role="group" aria-label="<%= t.evaluationMode %>">
+                            <button type="button" data-evaluation-mode="manual" aria-pressed="true" onclick="setEvaluationMode('manual')"><%= t.manual %></button>
+                            <button type="button" data-evaluation-mode="automatic" aria-pressed="false" onclick="setEvaluationMode('automatic')"><%= t.automatic %></button>
                         </div>
                         <div class="q-filter" role="group" aria-label="<%= t.filterType %>">
                             <button type="button" data-review-filter="all" aria-pressed="true" onclick="setReviewFilter('all')"><%= t.all %></button>
@@ -453,6 +459,9 @@ const t = words[isRtl ? 'ar' : 'en'];
                 if (providerEl.value === 'elevenlabs' && elevenLabsModels.some(m => m.id === s.model)) modelSelect.value = s.model;
                 document.getElementById('setModel').value = providerEl.value === 'elevenlabs' ? '' : (s.model || '');
                 savedUsesTranscriptionKey = Boolean(s.uses_transcription_key);
+                evaluationMode = s.auto_evaluate ? 'automatic' : 'manual';
+                scoringReady = Boolean(s.enabled) && Boolean(s.has_api_key);
+                updateEvaluationModeButtons();
                 document.getElementById('setApiUrl').value = s.api_url || '';
                 document.getElementById('setTemp').value = s.temperature ?? 0;
                 document.getElementById('setMaxTokens').value = s.max_tokens || 4096;
@@ -796,6 +805,32 @@ const t = words[isRtl ? 'ar' : 'en'];
                 btn.setAttribute('aria-pressed', btn.dataset.transcriptionMode === transcriptionMode ? 'true' : 'false');
                 btn.disabled = modeChanging;
             });
+        }
+        let evaluationMode = 'manual';
+        let evaluationModeChanging = false;
+        let scoringReady = false;
+        function updateEvaluationModeButtons() {
+            document.querySelectorAll('[data-evaluation-mode]').forEach(btn => {
+                btn.setAttribute('aria-pressed', btn.dataset.evaluationMode === evaluationMode ? 'true' : 'false');
+                btn.disabled = evaluationModeChanging;
+            });
+        }
+        async function setEvaluationMode(mode) {
+            if (evaluationModeChanging || mode === evaluationMode) return;
+            if (mode === 'automatic' && !scoringReady) { setStatus('reviewMsg', I18N.needsEvaluationSetup, 'bad'); return; }
+            if (mode === 'automatic' && !profiles.some(profile => profile.active)) { setStatus('reviewMsg', I18N.needsActiveProfile, 'bad'); return; }
+            evaluationModeChanging = true;
+            setStatus('reviewMsg', '');
+            updateEvaluationModeButtons();
+            try {
+                await api('/settings/evaluation-mode', { method: 'POST', body: JSON.stringify({ mode }) });
+                evaluationMode = mode;
+            } catch (_) {
+                setStatus('reviewMsg', I18N.modeChangeFailed, 'bad');
+            } finally {
+                evaluationModeChanging = false;
+                updateEvaluationModeButtons();
+            }
         }
         async function setTranscriptionMode(mode) {
             if (modeChanging || mode === transcriptionMode) return;

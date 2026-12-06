@@ -1619,7 +1619,7 @@ async function initAuthDb() {
             \`model_name\` VARCHAR(64) DEFAULT 'scribe_v3',
             \`language\` VARCHAR(10) DEFAULT 'ar',
             \`prompt\` TEXT DEFAULT NULL,
-            \`transcribe_calls\` TINYINT(1) DEFAULT 1,
+            \`transcribe_calls\` TINYINT(1) DEFAULT 0,
             \`transcribe_voicemails\` TINYINT(1) DEFAULT 0,
             \`min_duration_sec\` INT DEFAULT 3,
             \`max_concurrency\` INT DEFAULT 1,
@@ -1643,9 +1643,6 @@ async function initAuthDb() {
         await ensureDbColumn(conn, `asteriskcdrdb.${table}`, 'error_message', 'VARCHAR(500) DEFAULT NULL');
     }
     await conn.execute('INSERT IGNORE INTO `asterisk`.`stt_settings` (id) VALUES (1)');
-    // Before a key is ever entered, record every call for transcription so the
-    // first ElevenLabs key turns the whole pipeline on.
-    await conn.execute("UPDATE `asterisk`.`stt_settings` SET transcribe_calls = 1 WHERE id = 1 AND (api_key IS NULL OR api_key = '')").catch(() => {});
 
     // --- AI call evaluation / quality schema ---
     await conn.execute(`
@@ -1799,6 +1796,9 @@ async function initAuthDb() {
         await ensureDbColumn(conn, `asteriskcdrdb.${table}`, 'confidence_avg', 'DECIMAL(5,4) DEFAULT NULL');
         await ensureDbColumn(conn, `asteriskcdrdb.${table}`, 'cost_usd', 'DECIMAL(10,6) DEFAULT 0');
     }
+    // Manual by default: calls are only scored when someone asks, so no
+    // ElevenLabs credits are spent until automatic evaluation is switched on.
+    await ensureDbColumn(conn, 'asterisk.ai_evaluation_settings', 'auto_evaluate', 'TINYINT(1) DEFAULT 0');
     await conn.execute('INSERT IGNORE INTO `asterisk`.`ai_evaluation_settings` (id) VALUES (1)');
     // Installs that never configured scoring move to the one-key ElevenLabs
     // setup (Scribe transcription + ElevenLabs-hosted evaluation model).
