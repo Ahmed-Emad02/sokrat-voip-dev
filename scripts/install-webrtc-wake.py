@@ -53,7 +53,21 @@ exten => s,1,GotoIf($["${DB(DEVICE/${ARG1}/tech)}"!="pjsip"]?done)
 
 [sub-sokrat-group-wake]
 exten => s,1,GotoIf($["${ARG1}"=""]?done)
- same => n,GotoIf($["${SOKRAT_CALL_ID}"!=""]?identified)
+; A later Dial on the same channel (next ring-group / follow-me stage): the
+; app treats the call id of a cancelled INVITE as ended and declines a repeat,
+; so retire it, cancel its push, and wake the new stage under a fresh id.
+ same => n,GotoIf($["${SOKRAT_PUSH_SENT}"!="1" | "${DIALSTATUS}"=""]?stage)
+ same => n,Gosub(sub-sokrat-webrtc-wake-cancel,s,1)
+ same => n,Set(SOKRAT_RESET_IDX=1)
+ same => n(reset),Set(SOKRAT_RESET_CALLEE=${CUT(SOKRAT_WAKE_CALLEES,-,${SOKRAT_RESET_IDX})})
+ same => n,GotoIf($["${SOKRAT_RESET_CALLEE}"=""]?renew)
+ same => n,Set(__SOKRAT_WAKE_SENT_${SOKRAT_RESET_CALLEE}=)
+ same => n,Set(SOKRAT_RESET_IDX=$[${SOKRAT_RESET_IDX}+1])
+ same => n,Goto(reset)
+ same => n(renew),Set(__SOKRAT_WAKE_CALLEES=)
+ same => n,Set(__SOKRAT_CALL_ID=${FILTER(0-9a-f-,${SHELL(/usr/bin/uuidgen)})})
+ same => n,Set(DIALSTATUS=)
+ same => n(stage),GotoIf($["${SOKRAT_CALL_ID}"!=""]?identified)
  same => n,Set(__SOKRAT_CALL_ID=${FILTER(0-9a-f-,${SHELL(/usr/bin/uuidgen)})})
  same => n(identified),Set(HASH(__SIPHEADERS,X-Sokrat-Call-ID)=${SOKRAT_CALL_ID})
  same => n,Set(__SOKRAT_PUSH_SENT=1)

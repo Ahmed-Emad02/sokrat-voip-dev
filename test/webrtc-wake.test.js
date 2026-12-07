@@ -56,6 +56,13 @@ test('dry-run is read-only; apply compiles only exact WebRTC entries and preserv
     assert.doesNotMatch(text, /exten => 405|\[macro-|\[from-internal-custom\]|exten => _|Progress\(|VOLUME\(/);
     assert.match(text, /Macro\(exten-vm,novm,404,0,0,0\)/);
     assert.match(text, /\[sub-sokrat-group-wake\]/);
+    // A later ring stage retires the cancelled call id and wakes under a new one.
+    const group = text.slice(text.indexOf('[sub-sokrat-group-wake]'), text.indexOf('[sub-sokrat-webrtc-wake-cancel]'));
+    assert.match(group, /GotoIf\(\$\["\$\{SOKRAT_PUSH_SENT\}"!="1" \| "\$\{DIALSTATUS\}"=""\]\?stage\)/);
+    assert.match(group, /Gosub\(sub-sokrat-webrtc-wake-cancel,s,1\)/);
+    assert.match(group, /Set\(__SOKRAT_WAKE_SENT_\$\{SOKRAT_RESET_CALLEE\}=\)/);
+    assert.ok(group.indexOf('(renew),Set(__SOKRAT_WAKE_CALLEES=)') < group.indexOf('Set(__SOKRAT_CALL_ID='));
+    assert.ok(group.indexOf('(stage)') < group.indexOf('(identified),Set(HASH(__SIPHEADERS,X-Sokrat-Call-ID)'));
     assert.match(f.read('etc/asterisk/extensions.conf'),
         /exten => s,n,Gosub\(sub-sokrat-group-wake,s,1\(\$\{ARG3\}\)\)/);
     assert.equal(f.read('etc/asterisk/extensions_additional.conf'), generated);
