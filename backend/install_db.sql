@@ -1248,6 +1248,21 @@ PREPARE sokrat_stmt FROM @sokrat_sql;
 EXECUTE sokrat_stmt;
 DEALLOCATE PREPARE sokrat_stmt;
 
+-- Ring group member lists: FreePBX ships grplist as VARCHAR(255), which caps a
+-- group at 64 three-digit or 51 four-digit extensions. Widen it once; the API
+-- (lib/ring-group-members.js) enforces the same bound with a clear message
+-- instead of letting MySQL strict mode fail the write.
+SET @sokrat_sql := (
+  SELECT IF(COALESCE((SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                       WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'ringgroups'
+                         AND COLUMN_NAME = 'grplist'), 0) BETWEEN 1 AND 1023,
+    'ALTER TABLE `asterisk`.`ringgroups` MODIFY `grplist` VARCHAR(1024) NOT NULL',
+    'DO 0')
+);
+PREPARE sokrat_stmt FROM @sokrat_sql;
+EXECUTE sokrat_stmt;
+DEALLOCATE PREPARE sokrat_stmt;
+
 -- Queue empty defaults: match Issabel/Asterisk defaults so a call is never
 -- rejected just because an agent's device state looks unavailable. The old
 -- "joinempty=no" made calls skip the queue entirely and never reach the phones.

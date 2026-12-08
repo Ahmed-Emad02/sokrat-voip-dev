@@ -42,6 +42,7 @@ const { slotsReturningOn, createHotplugKicker } = require('./lib/dongle-hotplug-
 const { annotateUsbLinkWarnings } = require('./lib/dongle-usb-link');
 const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
 const { findVacantSlots: findVacantSlotsShared } = require('./lib/dongle-vacancy');
+const { validateMembers: validateRingGroupMembers } = require('./lib/ring-group-members');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
 
 let XLSX = null;
@@ -20765,6 +20766,19 @@ app.get('/api/config/ringgroups', async (req, res) => {
     }
 });
 
+/**
+ * A ring group write can still overflow the column on a box whose schema has
+ * not been widened yet. Report that as a client error with an actionable
+ * message instead of leaking MySQL's ER_DATA_TOO_LONG as a 500.
+ */
+function ringGroupOverflowError(error) {
+    if (!error) return null;
+    if (error.code === 'ER_DATA_TOO_LONG' || error.errno === 1406) {
+        return 'Member list exceeds the ring group storage limit. Remove extensions, or run the schema upgrade that widens ringgroups.grplist.';
+    }
+    return null;
+}
+
 // POST /api/config/ringgroups - Create Ring Group
 app.post('/api/config/ringgroups', async (req, res) => {
     try {
@@ -20781,7 +20795,11 @@ app.post('/api/config/ringgroups', async (req, res) => {
         // Members are optional: an empty group is valid while it is being
         // prepared, and mixed SIP/WebRTC/desk-phone extensions are all just
         // numeric members. Never inject or assume an extension here.
-        const extListFormatted = String(grplist || '').replace(/[\r\n, ]+/g, '-').replace(/^-+|-+$/g, '');
+        const members = validateRingGroupMembers(grplist);
+        if (!members.ok) {
+            return res.status(400).json({ success: false, error: members.error });
+        }
+        const extListFormatted = members.formatted;
         const ringStrategy = strategy || 'ringall';
         const ringTime = parseInt(grptime, 10) || 20;
         const annMsgId = parseInt(annmsg_id, 10) || 0;
@@ -20812,6 +20830,8 @@ app.post('/api/config/ringgroups', async (req, res) => {
             ...(reloadRes.error ? { reloadError: reloadRes.error } : {})
         });
     } catch (error) {
+        const overflow = ringGroupOverflowError(error);
+        if (overflow) return res.status(400).json({ success: false, error: overflow });
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -20838,9 +20858,14 @@ app.put('/api/config/ringgroups/:grpnum', async (req, res) => {
         if (!desc) {
             return res.status(400).json({ success: false, error: 'Description is required.' });
         }
-        const extListFormatted = (grplist !== undefined)
-            ? String(grplist || '').replace(/[\r\n, ]+/g, '-').replace(/^-+|-+$/g, '')
-            : String(current.grplist || '');
+        let extListFormatted = String(current.grplist || '');
+        if (grplist !== undefined) {
+            const members = validateRingGroupMembers(grplist);
+            if (!members.ok) {
+                return res.status(400).json({ success: false, error: members.error });
+            }
+            extListFormatted = members.formatted;
+        }
         const ringStrategy = (strategy !== undefined && String(strategy).trim()) ? String(strategy).trim() : (current.strategy || 'ringall');
         const ringTime = (grptime !== undefined && String(grptime).trim() !== '' && Number.isFinite(parseInt(grptime, 10)))
             ? parseInt(grptime, 10)
@@ -20871,6 +20896,8 @@ app.put('/api/config/ringgroups/:grpnum', async (req, res) => {
             ...(reloadRes.error ? { reloadError: reloadRes.error } : {})
         });
     } catch (error) {
+        const overflow = ringGroupOverflowError(error);
+        if (overflow) return res.status(400).json({ success: false, error: overflow });
         res.status(500).json({ success: false, error: error.message });
     }
 });

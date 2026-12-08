@@ -11,7 +11,8 @@ test('ring groups accept empty and mixed extension lists without injecting defau
     assert.ok(create, 'ring group create endpoint must exist');
     const body = create[0];
     assert.doesNotMatch(body, /Extension List is required/);
-    assert.match(body, /String\(grplist \|\| ''\)/);
+    assert.match(body, /validateRingGroupMembers\(grplist\)/, 'members are normalised through the shared helper');
+    assert.match(body, /if \(!members\.ok\)/, 'an over-long member list is refused instead of reaching MySQL');
     assert.doesNotMatch(body, /grplist.*\|\|.*['"]101['"]/, 'must not inject a hardcoded member');
     assert.match(body, /reloadPbxConfigPromise\(\)/);
     const ui = fs.readFileSync(path.join(root, 'views/scripts/config-page.ejs'), 'utf8');

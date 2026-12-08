@@ -486,3 +486,19 @@ test('chan_dongle forensic logging is packaged and active in the release bundle'
     }
     assert.ok(!binary.includes(Buffer.from('AT+CMEE=0')), 'bundle must not request bare ERROR replies');
 });
+
+test('ring group member column is widened so large groups are not truncated by MySQL', () => {
+    const sql = fs.readFileSync(path.join(__dirname, '..', 'backend', 'install_db.sql'), 'utf8');
+    assert.match(
+        sql,
+        /ALTER TABLE `asterisk`\.`ringgroups` MODIFY `grplist` VARCHAR\(1024\) NOT NULL/,
+        'install_db.sql must widen ringgroups.grplist to 1024'
+    );
+    assert.match(
+        sql,
+        /CHARACTER_MAXIMUM_LENGTH[\s\S]{0,400}TABLE_NAME = 'ringgroups'[\s\S]{0,200}COLUMN_NAME = 'grplist'[\s\S]{0,200}BETWEEN 1 AND 1023/,
+        'the widen must be conditional so repeated installs and upgrades are no-ops'
+    );
+    const upgrader = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'safe-upgrade.sh'), 'utf8');
+    assert.match(upgrader, /backend\/install_db\.sql/, 'the upgrader must apply the widened schema');
+});
