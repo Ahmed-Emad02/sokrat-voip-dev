@@ -38,6 +38,7 @@ const {
     validateRefreshRequest
 } = require('./lib/dongle-provisioning');
 const { readDongleSections, slotIntentionallyDisabled, recoveryEligible, createDongleRuntime } = require('./lib/dongle-recovery');
+const { createDongleDiag, countDongleCalls, policyAllowsDiag } = require('./lib/dongle-diag');
 const { slotsReturningOn, createHotplugKicker } = require('./lib/dongle-hotplug-kick');
 const { annotateUsbLinkWarnings } = require('./lib/dongle-usb-link');
 const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
@@ -15342,6 +15343,182 @@ app.post('/api/gsm-dongles/virtual-replug/:dongleId', async (req, res) => {
             source: 'api:/api/gsm-dongles/virtual-replug'
         });
         return res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- Desktop app: dongle self-repair ("Diag") -------------------------------
+// GET  /api/extension/v1/dongle-diag/lookup?time=<ms>&phone=&duration=<s>
+// GET  /api/extension/v1/dongle-diag/status?ids=dongle1,dongle3
+// POST /api/extension/v1/dongle-diag/:dongleId/run
+// GET  /api/extension/v1/dongle-diag/jobs/:jobId
+// Gated by the "Dongle number in history" policy (show_dongle_number) and by
+// the extension's SMS dongle scope, so Diag cannot reach a dongle the app
+// never shows.
+
+const DONGLE_DIAG_INVENTORY_TTL = 10000;
+let dongleDiagInventory = { at: 0, rows: null };
+
+/** Device table + SIM number, cached briefly so status polling is cheap. */
+async function readDongleDiagInventory({ fresh = false } = {}) {
+    if (!fresh && dongleDiagInventory.rows && (Date.now() - dongleDiagInventory.at) < DONGLE_DIAG_INVENTORY_TTL) {
+        return dongleDiagInventory.rows;
+    }
+    const rows = new Map();
+    try {
+        const numbers = await readDongleNumbersCached();
+        for (const row of (await dongleDeviceRows()).values()) {
+            const id = String(row.ID || '').toLowerCase();
+            if (!/^dongle[0-9]+$/.test(id)) continue;
+            const number = String(numbers[id] || row.Number || '').trim();
+            rows.set(id, {
+                id,
+                state: String(row.State || ''),
+                group: String(row.Group || '').trim(),
+                sim_number: number && !/^(unknown|-|none)$/i.test(number) ? number : null
+            });
+        }
+        dongleDiagInventory = { at: Date.now(), rows };
+        return rows;
+    } catch (err) {
+        console.warn('[dongle-diag] inventory:', err.message);
+        return dongleDiagInventory.rows || rows;
+    }
+}
+
+async function dongleDiagAllowed(extension) {
+    try {
+        const [rows] = await pool.query(
+            'SELECT COALESCE(show_dongle_number, 0) AS show_dongle_number FROM `asterisk`.`extension_policies` WHERE extension = ? LIMIT 1',
+            [String(extension || '').trim()]
+        );
+        return policyAllowsDiag(rows && rows[0]);
+    } catch (err) {
+        console.error('[dongle-diag] policy lookup:', err.message);
+        return false;
+    }
+}
+
+const dongleDiag = createDongleDiag({
+    findCall: (args) => extensionRecordings.findExtensionCall(pool, args),
+    readInventory: readDongleDiagInventory,
+    rebootModem: (dongleId, source) => rebootDongleModem(dongleId, { source, healthCheck: false }),
+    virtualReplug: (dongleId, source) => virtualReplugDongle(dongleId, { source, healthCheck: false, allowOtherCalls: true }),
+    isRecovering: (dongleId) => dongleRuntime.isRecovering(dongleId),
+    resolveIdentity: async () => {
+        // Outbound routes dial dongle/i:<IMEI>; map identities to slot names.
+        const map = { imei: {}, imsi: {} };
+        try {
+            for (const section of parseProvisioningState(DONGLE_CONF_PATH).values()) {
+                if (!/^dongle\d+$/.test(section.name)) continue;
+                if (section.imei) map.imei[section.imei] = section.name;
+                if (section.imsi) map.imsi[section.imsi] = section.name;
+            }
+        } catch (_) {}
+        return map;
+    },
+    isCallActiveOn: async (dongleId) => {
+        const count = await countDongleChannels(dongleId);
+        return count === null ? null : count > 0;
+    },
+    audit: appendDongleRestartAudit,
+    emitJob: (extension, job) => chatSocket.emitToExtensions([extension], 'dongle:diag', { job }),
+    alertReplug: async ({ dongleId, simNumber, startedBy, at }) => {
+        const admins = helpRequestsLib.resolveAdmins(await helpRequestsLib.loadDirectory(pool), startedBy)
+            .map((admin) => String(admin.extension))
+            .filter(Boolean);
+        const payload = { dongle_id: dongleId, sim_number: simNumber || null, started_by: startedBy, at };
+        if (admins.length) chatSocket.emitToExtensions(admins, 'dongle:replug-needed', payload);
+        for (const ext of admins) io.to(dialerAgentRoom(ext)).emit('dongleReplugNeeded', payload);
+        io.to(DIALER_MONITOR_ROOM).emit('dongleReplugNeeded', payload);
+    }
+});
+
+/** Shared gate for the four Diag endpoints: 403 unless the policy says 1. */
+function requireDongleDiagPolicy(req, res) {
+    return dongleDiagAllowed(req.sokratExtension).then((allowed) => {
+        if (allowed) return null;
+        res.status(403).json({
+            success: false,
+            error: 'Dongle diagnosis is not enabled for this extension.',
+            code: 'diag_not_allowed'
+        });
+        return true;
+    });
+}
+
+app.get('/api/extension/v1/dongle-diag/lookup', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        if (await requireDongleDiagPolicy(req, res)) return;
+        const extension = String(req.sokratExtension || '').trim();
+        const time = Number(req.query.time);
+        if (!Number.isFinite(time) || time <= 0) {
+            return res.status(400).json({ success: false, error: 'time is required' });
+        }
+        const rawPhone = String(req.query.phone || '').trim().slice(0, 40);
+        let variants = [];
+        if (rawPhone) {
+            const cleaned = cleanPhoneString(rawPhone) || rawPhone;
+            const digits = cleaned.replace(/\D/g, '');
+            variants = [...new Set([...(getPhoneVariants(rawPhone, '20') || []), cleaned, digits].filter(Boolean))];
+        }
+        const result = await dongleDiag.lookup({
+            extension,
+            time,
+            durationSec: Number(req.query.duration) || 0,
+            variants,
+            allowedDongles: await getExtensionSmsDongles(extension)
+        });
+        return res.json(result);
+    } catch (error) {
+        console.error('[dongle-diag] lookup:', error.message);
+        return res.status(500).json({ success: false, error: 'Dongle diagnosis lookup unavailable' });
+    }
+});
+
+app.get('/api/extension/v1/dongle-diag/status', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        if (await requireDongleDiagPolicy(req, res)) return;
+        const extension = String(req.sokratExtension || '').trim();
+        const ids = String(req.query.ids || '').split(',').map((id) => id.trim()).filter(Boolean);
+        const result = await dongleDiag.status(ids, {
+            allowedDongles: await getExtensionSmsDongles(extension)
+        });
+        return res.json(result);
+    } catch (error) {
+        console.error('[dongle-diag] status:', error.message);
+        return res.status(500).json({ success: false, error: 'Dongle diagnosis status unavailable' });
+    }
+});
+
+app.post('/api/extension/v1/dongle-diag/:dongleId/run', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        if (await requireDongleDiagPolicy(req, res)) return;
+        const extension = String(req.sokratExtension || '').trim();
+        const result = await dongleDiag.run({
+            dongleId: String(req.params.dongleId || '').toLowerCase(),
+            extension,
+            allowedDongles: await getExtensionSmsDongles(extension)
+        });
+        return res.status(result.status).json(result.body);
+    } catch (error) {
+        console.error('[dongle-diag] run:', error.message);
+        return res.status(500).json({ success: false, error: 'Dongle diagnosis could not be started' });
+    }
+});
+
+app.get('/api/extension/v1/dongle-diag/jobs/:jobId', requireExtensionSignature(pool), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        if (await requireDongleDiagPolicy(req, res)) return;
+        const job = dongleDiag.getJob(req.params.jobId, String(req.sokratExtension || '').trim());
+        if (!job) return res.status(404).json({ success: false, error: 'Diagnosis job not found', code: 'diag_job_not_found' });
+        return res.json({ success: true, job });
+    } catch (error) {
+        console.error('[dongle-diag] job:', error.message);
+        return res.status(500).json({ success: false, error: 'Dongle diagnosis job unavailable' });
     }
 });
 
