@@ -15374,6 +15374,8 @@ async function readDongleDiagInventory({ fresh = false } = {}) {
                 id,
                 state: String(row.State || ''),
                 group: String(row.Group || '').trim(),
+                imei: String(row.IMEI || '').trim(),
+                imsi: String(row.IMSI || '').trim(),
                 sim_number: number && !/^(unknown|-|none)$/i.test(number) ? number : null
             });
         }
@@ -15405,13 +15407,21 @@ const dongleDiag = createDongleDiag({
     virtualReplug: (dongleId, source) => virtualReplugDongle(dongleId, { source, healthCheck: false, allowOtherCalls: true }),
     isRecovering: (dongleId) => dongleRuntime.isRecovering(dongleId),
     resolveIdentity: async () => {
-        // Outbound routes dial dongle/i:<IMEI>; map identities to slot names.
+        // Outbound routes dial dongle/i:<IMEI> and a failed call records only
+        // that identity. dongle.conf can lag a slot change, so the live device
+        // table is read first and dongle.conf fills whatever it does not know.
         const map = { imei: {}, imsi: {} };
+        try {
+            for (const row of (await readDongleDiagInventory({ fresh: true })).values()) {
+                if (row.imei) map.imei[row.imei] = row.id;
+                if (row.imsi) map.imsi[row.imsi] = row.id;
+            }
+        } catch (_) {}
         try {
             for (const section of parseProvisioningState(DONGLE_CONF_PATH).values()) {
                 if (!/^dongle\d+$/.test(section.name)) continue;
-                if (section.imei) map.imei[section.imei] = section.name;
-                if (section.imsi) map.imsi[section.imsi] = section.name;
+                if (section.imei && !map.imei[section.imei]) map.imei[section.imei] = section.name;
+                if (section.imsi && !map.imsi[section.imsi]) map.imsi[section.imsi] = section.name;
             }
         } catch (_) {}
         return map;
