@@ -43,3 +43,30 @@ test('a resolved pair is written into the new section', () => {
     assert.match(result.section, /audio=\/dev\/serial\/by-path\/pci-0000:00:14\.0-usb-0:2:1\.2-port0/);
     assert.match(result.section, /data=\/dev\/serial\/by-path\/pci-0000:00:14\.0-usb-0:2:1\.3-port0/);
 });
+
+test('filling an existing section clears identity the new modem did not supply', () => {
+    // A slot reclaimed after a stick swap must not keep the old SIM or serial
+    // speed: `null` makes upsertSection delete those lines.
+    const stale = new Map([['dongle1', {
+        name: 'dongle1', imei: '123456789012345', imsi: '602040010993942', baud: '57600'
+    }]]);
+    const result = validateAddRequest({
+        slot: 'dongle1', imei: '555555555555555',
+        audioPort: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.2-port0',
+        dataPort: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.3-port0'
+    }, stale, ['dongle1']);
+    assert.equal(result.ok, true);
+    assert.equal(result.fields.imsi, null);
+    assert.equal(result.fields.baud, null);
+    assert.equal(result.fields.imei, '555555555555555');
+});
+
+test('filling an existing section keeps imsi and 57600 when the modem reports them', () => {
+    const result = validateAddRequest({
+        slot: 'dongle1', imei: '555555555555555', imsi: '602019529273991', baud: 57600,
+        audioPort: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.2-port0',
+        dataPort: '/dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.3-port0'
+    }, new Map([['dongle1', { name: 'dongle1' }]]), ['dongle1']);
+    assert.equal(result.fields.imsi, '602019529273991');
+    assert.equal(result.fields.baud, '57600');
+});

@@ -31,6 +31,7 @@ const {
     freeSlots: listFreeSlots,
     annotateCandidates,
     validateAddRequest,
+    buildReclaimFields,
     appendSection,
     upsertSection,
     planAdoption,
@@ -14827,8 +14828,10 @@ async function runAdoptionPass(trigger) {
                     skipped.push({ imei: op.imei, reason: 'slot removed or intentionally disabled' });
                     continue;
                 }
-                const fields = { imei: op.imei, imsi: op.imsi || null, audio: pinned.audioPort, data: pinned.dataPort };
-                if (Number(candidate.baud) === 57600) fields.baud = '57600';
+                const fields = buildReclaimFields({
+                    imei: op.imei, imsi: op.imsi, baud: candidate.baud,
+                    audioPort: pinned.audioPort, dataPort: pinned.dataPort
+                });
                 const previous = Object.fromEntries(Object.keys(fields).map(key => [key, current[key] ?? null]));
                 assertAuthorized();
                 const result = upsertSection(DONGLE_CONF_PATH, op.slot, fields);

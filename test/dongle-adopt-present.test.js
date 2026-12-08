@@ -186,3 +186,17 @@ test('a reclaimed slot goes to the modem on its own USB device, not the first on
     const text = fs.readFileSync(ws.conf, 'utf8');
     assert.match(text, /\[dongle1\]\ntxgain=5\nrxgain=1\nimei=352215044511010\n/, 'the stick keeps its slot and gains');
 });
+
+test('reclaiming a slot drops the previous stick imsi and baud', () => {
+    // Same slot, new stick: identity and transport of the old one must not leak
+    // into the new modem's section (the driver would open it at the wrong speed).
+    const configured = `\n[dongle0]\ntxgain=4\nimei=359945031447504\nimsi=602040010993942\nbaud=57600\naudio=/dev/ttyUSB9\ndata=/dev/ttyUSB8\n`;
+    const ws = workspace(configured);
+    const withoutIdentity = { ...E173, imsi: '' };
+    const result = runWith(ws, [withoutIdentity]);
+    assert.deepEqual(result.adopted.map(item => [item.slot, item.reclaimed]), [['dongle0', true]]);
+    const text = fs.readFileSync(ws.conf, 'utf8');
+    assert.match(text, /\[dongle0\]\ntxgain=4\nimei=352215044511010\n/, 'gain kept, IMEI replaced');
+    assert.doesNotMatch(text, /imsi=/, 'stale IMSI removed');
+    assert.doesNotMatch(text, /baud=/, 'stale baud removed');
+});

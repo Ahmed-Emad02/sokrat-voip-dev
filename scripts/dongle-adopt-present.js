@@ -260,7 +260,8 @@ function run(options) {
             slot, imei, imsi: entry.imsi, audioPort: pair.audioPort, dataPort: pair.dataPort, baud: pair.baud
         }, sections, [slot]);
         if (!validation.ok || !validation.fields) { skip(validation.error || 'slot is not fillable'); continue; }
-        available.splice(available.indexOf(slot), 1);
+        const index = available.indexOf(slot);
+        if (index >= 0) available.splice(index, 1);
         const record = {
             slot, imei, imsi: validation.fields.imsi || '', audio: pair.audioPort, data: pair.dataPort,
             reclaimed: reclaimable.includes(slot)

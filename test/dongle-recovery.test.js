@@ -390,6 +390,7 @@ function adoptionPass(f, { normalize = false, normalizedItem = null, reclaim = f
         annotateCandidates: provisioning.annotateCandidates,
         planAdoption: provisioning.planAdoption,
         validateRefreshRequest: provisioning.validateRefreshRequest,
+        buildReclaimFields: provisioning.buildReclaimFields,
         upsertSection: provisioning.upsertSection,
         isHealthyDongleState: healthy, isCallStateValue: inCall,
         dongleRuntime: f.runtime,
