@@ -6063,6 +6063,44 @@ app.use(async (req, res, next) => {
         res.locals.federationSettings = cachedFedSettings;
         res.locals.federationPeers = cachedFedPeers;
         res.locals.federationRemoteExtensions = cachedFedRemoteExts;
+        // Every-server roster for report filters (Call History, Overview) and
+        // the employee extension picker. Remote entries carry the dial alias
+        // plus a site-qualified filter value ("20:101") so two servers using
+        // the same extension number stay distinguishable.
+        const filterRosterSite = String((cachedFedSettings && cachedFedSettings.local_site_code) || '10');
+        const filterRosterPeers = new Map((cachedFedPeers || []).map(peer => [Number(peer.id), peer]));
+        const filterRosterRemote = (String(cachedFedSettings && cachedFedSettings.panel_role) === 'central' ? (cachedFedRemoteExts || []) : [])
+            .map(remoteExt => {
+                const peer = filterRosterPeers.get(Number(remoteExt.peer_id));
+                const nativeExtension = String(remoteExt.native_extension || '').trim();
+                if (!peer || !nativeExtension) return null;
+                const site = String(peer.site_code);
+                const alias = String(remoteExt.dial_alias || nativeExtension).trim();
+                const siteName = peer.node_name || `Site ${site}`;
+                return {
+                    extension: nativeExtension,
+                    name: remoteExt.display_name || nativeExtension,
+                    site,
+                    siteName,
+                    alias,
+                    isRemote: true,
+                    online: String(remoteExt.status || '') === 'online',
+                    value: `${site}:${nativeExtension}`,
+                    assignValue: alias,
+                    label: `${alias} - ${remoteExt.display_name || nativeExtension} (${siteName})`
+                };
+            })
+            .filter(Boolean);
+        res.locals.filterRoster = [
+            ...(res.locals.roster || []).map(emp => ({
+                ...emp,
+                site: filterRosterSite,
+                value: `${filterRosterSite}:${emp.extension}`,
+                assignValue: String(emp.extension),
+                label: `${emp.extension} - ${emp.name || emp.extension}`
+            })),
+            ...filterRosterRemote
+        ];
         // Numbering mode + number blocks for the Live Panel. Range mode labels
         // servers by their range and never exposes site codes; site_code mode
         // keeps the legacy (#<site>) labels.
@@ -8065,15 +8103,70 @@ async function parseDashboardFilters(req) {
     };
 }
 
-function buildCdrFilterClauses(filters, dashDonglesList, dashTrunksList) {
+// Federated extension filters use site-qualified values ("20:101" = peer site
+// 20, extension 101) because extension numbers repeat across servers. A plain
+// value belongs to this PBX; a plain value that matches a peer's dial alias
+// (20101) resolves to that peer so a user scoped to it still sees its calls.
+const FED_FILTER_ALIAS_RE = /^([A-Za-z0-9_-]+):([0-9*#]+)$/;
+
+function buildSiteAwareExtensionClause(selectedExtensions, isUnion = false) {
+    const values = (Array.isArray(selectedExtensions) ? selectedExtensions : [selectedExtensions])
+        .map(value => String(value == null ? '' : value).trim())
+        .filter(value => value && value !== 'ALL');
+    if (values.length === 0) return { clause: '', params: [] };
+
+    const localSite = String((cachedFedSettings && cachedFedSettings.local_site_code) || '10');
+    const aliasMap = new Map();
+    for (const remoteExt of (cachedFedRemoteExts || [])) {
+        const peer = (cachedFedPeers || []).find(p => Number(p.id) === Number(remoteExt.peer_id));
+        if (!peer || !remoteExt.dial_alias) continue;
+        aliasMap.set(String(remoteExt.dial_alias), { site: String(peer.site_code), ext: String(remoteExt.native_extension) });
+    }
+
+    const bySite = new Map();
+    const addEntry = (site, ext) => {
+        if (!ext) return;
+        const key = String(site);
+        if (!bySite.has(key)) bySite.set(key, []);
+        bySite.get(key).push(String(ext));
+    };
+    for (const value of values) {
+        const match = value.match(FED_FILTER_ALIAS_RE);
+        if (match) {
+            addEntry(match[1], match[2]);
+            continue;
+        }
+        const alias = aliasMap.get(value);
+        if (alias) addEntry(alias.site, alias.ext);
+        else addEntry(localSite, value);
+    }
+
+    const deviceMatch = "c.channel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)') OR c.dstchannel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)')";
+    const groups = [];
+    const params = [];
+    for (const [site, exts] of bySite) {
+        const uniqueExts = [...new Set(exts)];
+        const regexpPattern = uniqueExts.map(ext => ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+        if (!isUnion) {
+            groups.push(`(c.src IN (?) OR c.dst IN (?) OR c.cnum IN (?) OR ${deviceMatch})`);
+            params.push(uniqueExts, uniqueExts, uniqueExts, regexpPattern, regexpPattern);
+            continue;
+        }
+        groups.push(`(c.node_site_code = ? AND (c.src IN (?) OR c.dst IN (?) OR c.cnum IN (?) OR ${deviceMatch}))`);
+        params.push(site, uniqueExts, uniqueExts, uniqueExts, regexpPattern, regexpPattern);
+    }
+
+    return { clause: ` AND (${groups.join(' OR ')})`, params };
+}
+
+function buildCdrFilterClauses(filters, dashDonglesList, dashTrunksList, isUnion = false) {
     let clause = '';
     let params = [];
 
     if (filters.targetExtensionFilter !== 'ALL') {
-        const exts = filters.targetExtensionFilter;
-        const regexpPattern = exts.map(e => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-        clause += " AND (c.src IN (?) OR c.dst IN (?) OR c.cnum IN (?) OR c.channel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)') OR c.dstchannel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)'))";
-        params.push(exts, exts, exts, regexpPattern, regexpPattern);
+        const target = buildSiteAwareExtensionClause(filters.targetExtensionFilter, isUnion);
+        clause += target.clause;
+        params.push(...target.params);
     }
     if (filters.searchSrc) {
         clause += " AND c.src LIKE ?";
@@ -8125,7 +8218,7 @@ function buildCdrFilterClauses(filters, dashDonglesList, dashTrunksList) {
 
 function buildDashboardCdrQuery(filters, res) {
     const cdrSource = buildCdrSource(res.locals.federationScope);
-    const extra = buildCdrFilterClauses(filters, filters.dashDonglesList, filters.dashTrunksList);
+    const extra = buildCdrFilterClauses(filters, filters.dashDonglesList, filters.dashTrunksList, cdrSource.isUnion);
     const tenantClause = filters.tenantAccountcode ? ' AND c.accountcode = ?' : '';
     const query = `
         SELECT c.src, c.dst, c.billsec, ${CDR_DISPOSITION_SQL} as disposition, c.channel, c.dstchannel, c.calldate, c.did, c.uniqueid, COALESCE(u.name, NULLIF(TRIM(c.cnam), ''), 'No Name') as src_name
@@ -8146,7 +8239,7 @@ function buildDashboardCdrQuery(filters, res) {
 
 function buildDetailedCdrQuery(filters, res) {
     const cdrSource = buildCdrSource(res.locals.federationScope);
-    const extra = buildCdrFilterClauses(filters, filters.dashDonglesList, filters.dashTrunksList);
+    const extra = buildCdrFilterClauses(filters, filters.dashDonglesList, filters.dashTrunksList, cdrSource.isUnion);
     const nodeColumns = cdrSource.isUnion ? ', c.node_site_code, c.node_name, c.is_local' : '';
     const tenantClause = filters.tenantAccountcode ? ' AND c.accountcode = ?' : '';
     const query = `
@@ -9076,25 +9169,47 @@ app.get('/cdr', async (req, res) => {
             const scopedSites = Array.isArray(fedFilterScope.sites) ? fedFilterScope.sites.map(String) : [];
             const restrictSites = scopedSites.length > 0 && scopedSites.length < allSites.length;
             const localSiteForFilter = String(fedFilterScope.localSiteCode || '10');
-            const knownExts = new Set(cdrRoster.map(emp => String(emp.extension)));
+            const knownExts = new Set(cdrRoster.map(emp => `${emp.extension}`));
             for (const re of (res.locals.federationRemoteExtensions || [])) {
                 const peer = peersById.get(Number(re.peer_id));
                 if (!peer || Number(peer.allow_report_read) === 0) continue;
                 const site = String(peer.site_code);
                 if (site === localSiteForFilter || (restrictSites && !scopedSites.includes(site))) continue;
                 const extension = String(re.native_extension || '').trim();
-                if (!extension || knownExts.has(extension)) continue;
-                knownExts.add(extension);
+                if (!extension || knownExts.has(`${site}:${extension}`)) continue;
+                knownExts.add(`${site}:${extension}`);
                 cdrRoster.push({
                     extension,
                     name: re.display_name || extension,
                     site_code: site,
                     node_name: peer.node_name || `Site ${site}`,
+                    alias: String(re.dial_alias || extension),
                     is_remote: true,
                     online: String(re.status || '') === 'online'
                 });
             }
+            const localSiteForLabels = String(fedFilterScope.localSiteCode || '10');
+            cdrRoster = cdrRoster.map(emp => {
+                const site = String(emp.is_remote ? emp.site_code : localSiteForLabels);
+                const alias = emp.alias || String(emp.extension);
+                return Object.assign({}, emp, {
+                    site,
+                    value: `${site}:${emp.extension}`,
+                    assignValue: alias,
+                    label: emp.is_remote
+                        ? `${alias} - ${emp.name || emp.extension} (${emp.node_name || ('Site ' + site)})`
+                        : `${emp.extension} - ${emp.name || emp.extension}`
+                });
+            });
         }
+        // Local-only entries (no federation scope, scoped user, tenants) still
+        // need the same filter shape so the views always read .value/.label.
+        const localSiteForValues = String((cachedFedSettings && cachedFedSettings.local_site_code) || '10');
+        cdrRoster = cdrRoster.map(emp => (emp.value ? emp : Object.assign({}, emp, {
+            value: `${localSiteForValues}:${emp.extension}`,
+            assignValue: String(emp.extension),
+            label: `${emp.extension} - ${emp.name || emp.extension}`
+        })));
         const searchSrc = req.query.searchSrc || '';
         const searchDst = req.query.searchDst || '';
         const searchDid = req.query.searchDid || '';
@@ -9144,12 +9259,10 @@ app.get('/cdr', async (req, res) => {
         let queryParams = [startDate, endDate, ...(tenantAccountcode ? [tenantAccountcode] : []), ...cdrSource.nodeFilterParams];
 
         if (targetExtensionFilter !== 'ALL') {
-            const exts = targetExtensionFilter;
-            const regexpPattern = exts.map(e => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-            const clause = " AND (c.src IN (?) OR c.dst IN (?) OR c.cnum IN (?) OR c.channel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)') OR c.dstchannel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)'))";
-            query += clause; countQuery += clause;
-            queryParams.push(exts, exts, exts, regexpPattern, regexpPattern);
-            countParams.push(exts, exts, exts, regexpPattern, regexpPattern);
+            const target = buildSiteAwareExtensionClause(targetExtensionFilter, cdrSource.isUnion);
+            query += target.clause; countQuery += target.clause;
+            queryParams.push(...target.params);
+            countParams.push(...target.params);
         }
         if (searchSrc) {
             const clause = " AND c.src LIKE ?";
@@ -9366,11 +9479,9 @@ app.get('/cdr/export', requireAuth, requireActionPermission('cdr-export'), async
         let queryParams = [startDate, endDate, ...(tenantAccountcode ? [tenantAccountcode] : []), ...cdrSource.nodeFilterParams];
 
         if (targetExtensionFilter !== 'ALL') {
-            const exts = targetExtensionFilter;
-            const regexpPattern = exts.map(e => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-            const clause = " AND (c.src IN (?) OR c.dst IN (?) OR c.cnum IN (?) OR c.channel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)') OR c.dstchannel REGEXP CONCAT('^[A-Za-z0-9_]+/(', ?, ')([^0-9]|$)'))";
-            query += clause;
-            queryParams.push(exts, exts, exts, regexpPattern, regexpPattern);
+            const target = buildSiteAwareExtensionClause(targetExtensionFilter, cdrSource.isUnion);
+            query += target.clause;
+            queryParams.push(...target.params);
         }
         if (searchSrc) {
             const clause = " AND c.src LIKE ?";

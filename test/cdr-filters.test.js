@@ -173,8 +173,10 @@ test('Call History extension filter lists a linked PBX extension with its server
         ]
     });
 
-    assert.ok(html.includes('value="501"'), 'remote extension must be selectable');
+    assert.ok(html.includes('value="30:501"'), 'remote extension must be selectable under its site-qualified filter value');
     assert.ok(html.includes('Branch PBX'), 'remote extension must name its PBX so equal numbers stay distinguishable');
+    assert.ok(html.includes('value="10:101"'), 'local extensions use the local site-qualified value too');
+    assert.ok(!html.includes('value="501"'), 'a bare remote extension number must never be a filter value; it would match other servers');
 });
 
 test('Call History line filter renders a linked PBX dongle with its server name', async () => {

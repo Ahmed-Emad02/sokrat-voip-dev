@@ -152,11 +152,12 @@
                                     <button type="button" onclick="selectAllExtensions('createExtensions', true); updateExtensionSummary('createExtensions', 'createExtensionSelectedSummary');" class="text-sky-400 hover:text-sky-300 font-bold"><%= isRtl ? 'تحديد الكل' : 'Select All' %></button>
                                     <button type="button" onclick="selectAllExtensions('createExtensions', false); updateExtensionSummary('createExtensions', 'createExtensionSelectedSummary');" class="text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-bold"><%= isRtl ? 'إلغاء الكل' : 'Clear All' %></button>
                                 </div>
-                                <% if (typeof roster !== 'undefined' && roster && roster.length > 0) { %>
-                                    <% roster.forEach(emp => { %>
+                                                                    <% const createExtRoster = (typeof filterRoster !== 'undefined' && Array.isArray(filterRoster)) ? filterRoster : ((typeof roster !== 'undefined' && roster) ? roster : []); %>
+                                    <% if (createExtRoster.length > 0) { %>
+                                        <% createExtRoster.forEach(emp => { const extValue = emp.assignValue || emp.extension; const extLabel = emp.label || ((emp.extension || '') + ' - ' + (emp.name || emp.extension || '')); %>
                                         <label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer text-xs text-[var(--text-primary)]">
-                                            <input type="checkbox" name="extensions" value="<%= emp.extension %>" class="createExtensions tab-checkbox" onchange="updateExtensionSummary('createExtensions', 'createExtensionSelectedSummary')">
-                                            <span class="font-mono font-bold"><%= emp.extension %> - <%= emp.name %></span>
+                                            <input type="checkbox" name="extensions" value="<%= extValue %>" class="createExtensions tab-checkbox" onchange="updateExtensionSummary('createExtensions', 'createExtensionSelectedSummary')">
+                                            <span class="font-mono font-bold"><%= extLabel %></span>
                                         </label>
                                     <% }); %>
                                 <% } else { %>
@@ -671,11 +672,12 @@
                                 <button type="button" onclick="selectAllExtensions('editExtensions', true); updateExtensionSummary('editExtensions', 'editExtensionSelectedSummary');" class="text-sky-400 hover:text-sky-300 font-bold"><%= isRtl ? 'تحديد الكل' : 'Select All' %></button>
                                 <button type="button" onclick="selectAllExtensions('editExtensions', false); updateExtensionSummary('editExtensions', 'editExtensionSelectedSummary');" class="text-[var(--text-muted)] hover:text-[var(--text-secondary)] font-bold"><%= isRtl ? 'إلغاء الكل' : 'Clear All' %></button>
                             </div>
-                            <% if (typeof roster !== 'undefined' && roster && roster.length > 0) { %>
-                                <% roster.forEach(emp => { %>
+                                                            <% const editExtRoster = (typeof filterRoster !== 'undefined' && Array.isArray(filterRoster)) ? filterRoster : ((typeof roster !== 'undefined' && roster) ? roster : []); %>
+                                <% if (editExtRoster.length > 0) { %>
+                                    <% editExtRoster.forEach(emp => { const extValue = emp.assignValue || emp.extension; const extLabel = emp.label || ((emp.extension || '') + ' - ' + (emp.name || emp.extension || '')); %>
                                     <label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer text-xs text-[var(--text-primary)]">
-                                        <input type="checkbox" name="extensions" value="<%= emp.extension %>" class="editExtensions tab-checkbox" onchange="updateExtensionSummary('editExtensions', 'editExtensionSelectedSummary')">
-                                        <span class="font-mono font-bold"><%= emp.extension %> - <%= emp.name %></span>
+                                        <input type="checkbox" name="extensions" value="<%= extValue %>" class="editExtensions tab-checkbox" onchange="updateExtensionSummary('editExtensions', 'editExtensionSelectedSummary')">
+                                        <span class="font-mono font-bold"><%= extLabel %></span>
                                     </label>
                                 <% }); %>
                             <% } else { %>

@@ -215,7 +215,17 @@ const isRtl = currentLang === 'ar';
                     <label for="dashTargetExtensionSelect" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.roster %></label>
                     <select name="targetExtension" id="dashTargetExtensionSelect" multiple class="hidden no-enhance">
                         <% 
-                          let rosterList = (typeof roster !== 'undefined' && Array.isArray(roster)) ? roster : [];
+                          const dashRosterBase = (typeof filterRoster !== 'undefined' && Array.isArray(filterRoster)) ? filterRoster : ((typeof roster !== 'undefined' && Array.isArray(roster)) ? roster : []);
+                          const dashLocalSite = (typeof federationScope !== 'undefined' && federationScope && federationScope.localSiteCode) ? String(federationScope.localSiteCode) : '10';
+                          let rosterList = dashRosterBase.map(emp => {
+                              const site = String(emp.site || emp.site_code || (emp.is_remote ? '' : dashLocalSite));
+                              return Object.assign({}, emp, {
+                                  site,
+                                  value: emp.value || `${site || dashLocalSite}:${emp.extension}`,
+                                  assignValue: emp.assignValue || String(emp.alias || emp.extension),
+                                  label: emp.label || `${emp.extension} - ${emp.name || emp.extension}`
+                              });
+                          });
                           let scopedExts = null;
                           if (typeof userExtensions !== 'undefined' && Array.isArray(userExtensions) && userExtensions.length > 0) {
                               scopedExts = userExtensions;
@@ -224,7 +234,7 @@ const isRtl = currentLang === 'ar';
                           }
                           const isScopedUser = Boolean(scopedExts && scopedExts.length > 0 && (typeof isSuperAdmin !== 'undefined' && !isSuperAdmin));
                           if (isScopedUser) {
-                              rosterList = rosterList.filter(emp => scopedExts.includes(emp.extension));
+                              rosterList = rosterList.filter(emp => scopedExts.includes(emp.value) || scopedExts.includes(String(emp.extension)) || scopedExts.includes(String(emp.assignValue || '')));
                           }
                           let selectedExts = Array.isArray(filters.targetExtension) ? filters.targetExtension : (filters.targetExtension && filters.targetExtension !== 'ALL' ? [filters.targetExtension] : ['ALL']);
                           if (isScopedUser) {
@@ -241,9 +251,9 @@ const isRtl = currentLang === 'ar';
                             <option value="ALL" <%= isAllExt ? 'selected' : '' %>><%= t.allExt %></option>
                         <% } %>
                         <% rosterList.forEach(emp => { 
-                            let isSel = isScopedUser || (!isAllExt && selectedExts.includes(emp.extension));
+                            let isSel = isScopedUser || (!isAllExt && selectedExts.includes(emp.value));
                         %>
-                            <option value="<%= emp.extension %>" <%= isSel ? 'selected' : '' %>><%= '\u2066' + emp.extension + '\u2069' %> - <%= emp.name %></option>
+                            <option value="<%= emp.value %>" <%= isSel ? 'selected' : '' %>><%= emp.label %></option>
                         <% }) %>
                     </select>
 
@@ -259,13 +269,14 @@ const isRtl = currentLang === 'ar';
                                 <span class="font-bold text-[var(--text-primary)]"><%= t.allExt %></span>
                             </label>
                         <% } %>
-                        <% rosterList.forEach(emp => { 
-                            let isSel = isScopedUser || (!isAllExt && selectedExts.includes(emp.extension));
+                        <% rosterList.forEach((emp, empIdx) => { 
+                            let isSel = isScopedUser || (!isAllExt && selectedExts.includes(emp.value));
+                            const dashEmpDomId = 'dash_ext_chk_' + empIdx;
                         %>
-                            <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer text-xs select-none" for="dash_ext_chk_<%= emp.extension %>">
-                                <input type="checkbox" id="dash_ext_chk_<%= emp.extension %>" name="dash_ext_chk" value="<%= emp.extension %>" <%= isSel ? 'checked' : '' %> onchange="onExtChecklistChange(this)" class="dash-ext-chk rounded accent-[var(--accent-color)] cursor-pointer">
-                                <span class="text-zinc-300 font-mono"><bdi class="ltr-num" dir="ltr"><%= emp.extension %></bdi></span>
-                                <span class="text-zinc-400 truncate"><%= emp.name %></span>
+                            <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer text-xs select-none" for="<%= dashEmpDomId %>">
+                                <input type="checkbox" id="<%= dashEmpDomId %>" name="dash_ext_chk" value="<%= emp.value %>" <%= isSel ? 'checked' : '' %> onchange="onExtChecklistChange(this)" class="dash-ext-chk rounded accent-[var(--accent-color)] cursor-pointer">
+                                <span class="text-zinc-300 font-mono"><bdi class="ltr-num" dir="ltr"><%= emp.value %></bdi></span>
+                                <span class="text-zinc-400 truncate"><%= emp.name || emp.extension %><% if (emp.siteName || emp.node_name) { %> <span class="text-[10px] text-[var(--text-muted)]">(<%= emp.siteName || emp.node_name %>)</span><% } %></span>
                             </label>
                         <% }) %>
                     </div>
