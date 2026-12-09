@@ -2778,7 +2778,7 @@ PY_JB_OVERRIDE
 # channel is answered before playback so SIP clients and carriers do not cut
 # the recording as early media; the generated macro remains untouched.
 SOKRAT_NO_LINES_SRC=
-for candidate in "${SCRIPT_DIR:-}/sounds" "$SCRIPT_DIR/installer-bundle/sounds" "$INSTALL_DIR/installer-bundle/sounds" "/tmp/sokrat-repo/installer-bundle/sounds"; do
+for candidate in "${SCRIPT_DIR:-}/sounds" "$SCRIPT_DIR/installer-bundle/sounds" "$INSTALL_DIR/installer-bundle/sounds" "/tmp/sokrat-repo/installer-bundle/sounds" "/tmp/installer-bundle/sounds"; do
     if [ -f "$candidate/sokrat-no-lines-ar.wav" ] && [ -f "$candidate/sokrat-no-lines-silence.wav" ]; then
         SOKRAT_NO_LINES_SRC="$candidate"
         break
