@@ -21,7 +21,7 @@ test('server-side peer IP normalization strips ports and protocols cleanly', () 
     assert.equal(sanitizePeerIp(null), null);
 });
 
-test('views/operator.ejs renders extension cards without peer IP badges', async () => {
+test('views/operator.ejs renders extension cards with peer IP badges', async () => {
     const html = await ejs.renderFile(operatorEjsPath, {
         currentLang: 'en',
         isRtl: false,
@@ -36,15 +36,16 @@ test('views/operator.ejs renders extension cards without peer IP badges', async 
         employeeGroups: ['Engineering', 'Support']
     });
 
-    assert.equal(html.includes('id="ipText-'), false, 'Should not render any IP badge elements');
     const card101 = html.match(/<article id="card-101"[\s\S]*?<\/article>/);
-    assert.ok(card101, 'Should still render extension 101 card');
-    assert.equal(card101[0].includes('192.168.1.101'), false, 'Should not display the peer IP address on the card');
-    assert.ok(html.includes('id="card-102"'), 'Should still render extension 102 card');
+    const card102 = html.match(/<article id="card-102"[\s\S]*?<\/article>/);
+    assert.ok(card101 && card102, 'Should still render both extension cards');
+    assert.match(card101[0], /id="ipText-101"[^>]*dir="ltr"[^>]*>192\.168\.1\.101</, 'Should display the peer IP on the card');
+    assert.doesNotMatch(card101[0], /id="ipText-101"[^>]*hidden/);
+    assert.match(card102[0], /id="ipText-102"[^>]*hidden/, 'Should hide the IP badge when no peer IP is known');
     assert.ok(html.includes('employee-ip-badge'), 'Agent-status badge styling should remain available');
 });
 
-test('views/operator.ejs keeps agent-status badge styling but has no IP-specific selectors', () => {
+test('views/operator.ejs keeps agent-status badge styling with no extra IP-specific selectors', () => {
     const content = fs.readFileSync(operatorEjsPath, 'utf8');
 
     assert.ok(content.includes('.employee-ip-badge'), 'Should keep the shared badge CSS class for agent status');
@@ -52,10 +53,11 @@ test('views/operator.ejs keeps agent-status badge styling but has no IP-specific
     assert.equal(content.includes('[id^="ipText-"]'), false, 'Should not define IP-specific selectors');
 });
 
-test('views/operator.ejs client script no longer listens to peerIPs or updates IP text', () => {
+test('views/operator.ejs client script listens to peerIPs and updates IP text', () => {
     const content = fs.readFileSync(operatorEjsPath, 'utf8');
 
-    assert.equal(content.includes("socket.on('peerIPs'"), false, 'Should not listen to the peerIPs event');
-    assert.equal(content.includes("getElementById('ipText-' + ext)"), false, 'Should not look up IP badge elements');
-    assert.equal(content.includes('ipText.classList'), false, 'Should not toggle IP badge visibility');
+    assert.ok(content.includes("socket.on('peerIPs'"), 'Should listen to the peerIPs event');
+    assert.ok(content.includes("getElementById('ipText-' + ext)"), 'Should look up IP badge elements');
+    assert.ok(content.includes("el.classList.toggle('hidden', !ip)"), 'Should toggle IP badge visibility');
+    assert.ok(content.includes('el.textContent = ip;'), 'Should update the shown IP address');
 });

@@ -654,6 +654,10 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
                                         <span id="sipBadge-<%= emp.cardId %>" class="h-2 w-2 rounded-full bg-zinc-800 transition-all duration-300"></span>
                                         <span id="sipLabel-<%= emp.cardId %>" class="text-[11px] font-bold uppercase tracking-wide text-zinc-500 transition-all duration-300"><%= isOnline ? t.online : t.offline %></span>
                                     </div>
+                                    <span id="ipText-<%= emp.cardId %>"
+                                          class="text-[10px] font-mono ltr-num opacity-70 <%= emp.ip ? '' : 'hidden' %>"
+                                          dir="ltr"
+                                          title="<%= emp.isRemote ? (isRtl ? 'عنوان IP للسيرفر' : 'Server IP') : (isRtl ? 'عنوان IP' : 'IP address') %>"><%= emp.ip || '' %></span>
                                 </div>
                             </div>
 
@@ -1087,6 +1091,11 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
                             const online = localPeerStatus[ext];
                             const label = document.getElementById('sipLabel-' + ext);
                             if (label) label.textContent = online ? '<%= t.online %>' : '<%= t.offline %>';
+                            const ipText = document.getElementById('ipText-' + ext);
+                            if (ipText && !online) {
+                                ipText.textContent = '';
+                                ipText.classList.add('hidden');
+                            }
                             const callState = localCallStatus[ext]?.state || 'Idle';
                             updateCardStateClass(ext, online, callState);
                             // The status switch is only meaningful while the
@@ -1098,6 +1107,17 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
                         if (window.refreshIntercomRosterIfOpen) window.refreshIntercomRosterIfOpen();
                         if (window.refreshTransferRosterIfOpen) window.refreshTransferRosterIfOpen();
                     });
+                }
+            });
+
+            socket.on('peerIPs', (ipMap) => {
+                if (!ipMap || typeof ipMap !== 'object') return;
+                for (const ext in ipMap) {
+                    const el = document.getElementById('ipText-' + ext);
+                    if (!el) continue;
+                    const ip = typeof ipMap[ext] === 'string' ? ipMap[ext].trim() : '';
+                    el.textContent = ip;
+                    el.classList.toggle('hidden', !ip);
                 }
             });
 
