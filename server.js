@@ -15462,32 +15462,67 @@ async function dongleDiagAllowed(extension) {
     }
 }
 
+/**
+ * imei/imsi -> dongle slot. Outbound routes dial dongle/i:<IMEI> and a failed
+ * call records only that identity. dongle.conf can lag a slot change, so the
+ * live device table is read first and dongle.conf fills what it does not know.
+ */
+async function resolveDongleIdentities() {
+    const map = { imei: {}, imsi: {} };
+    try {
+        for (const row of (await readDongleDiagInventory({ fresh: true })).values()) {
+            if (row.imei) map.imei[row.imei] = row.id;
+            if (row.imsi) map.imsi[row.imsi] = row.id;
+        }
+    } catch (_) {}
+    try {
+        for (const section of parseProvisioningState(DONGLE_CONF_PATH).values()) {
+            if (!/^dongle\d+$/.test(section.name)) continue;
+            if (section.imei && !map.imei[section.imei]) map.imei[section.imei] = section.name;
+            if (section.imsi && !map.imsi[section.imsi]) map.imsi[section.imsi] = section.name;
+        }
+    } catch (_) {}
+    return map;
+}
+
+/** Did this extension dial out through `dongleId` since `sinceMs`? */
+async function hadRecentCallVia({ extension, dongleId, sinceMs }) {
+    const id = String(dongleId || '').toLowerCase();
+    if (!/^dongle\d+$/.test(id)) return false;
+    const identities = await resolveDongleIdentities();
+    const imei = Object.keys(identities.imei).find((value) => identities.imei[value] === id) || null;
+    const imsi = Object.keys(identities.imsi).find((value) => identities.imsi[value] === id) || null;
+    const since = new Date(Number(sinceMs) > 0 ? Number(sinceMs) : Date.now() - 2 * 60 * 60 * 1000);
+    const clauses = ['LOWER(c.dstchannel) LIKE LOWER(?)', 'LOWER(c.lastdata) LIKE LOWER(?)'];
+    const params = [since, `Dongle/${id}-%`, `Dongle/${id}/%`];
+    if (imei) {
+        clauses.push('LOWER(c.lastdata) LIKE LOWER(?)');
+        params.push(`dongle/i:${imei}/%`);
+    }
+    if (imsi) {
+        clauses.push('LOWER(c.lastdata) LIKE LOWER(?)');
+        params.push(`dongle/s:${imsi}/%`);
+    }
+    params.push(...extensionRecordings.ownershipParams(extension));
+    const [rows] = await pool.query(
+        `SELECT 1 FROM \`asteriskcdrdb\`.\`cdr\` c
+          WHERE c.calldate >= ?
+            AND (${clauses.join(' OR ')})
+            AND ${extensionRecordings.ownershipSql('c')}
+          LIMIT 1`,
+        params
+    );
+    return Boolean(rows && rows.length);
+}
+
 const dongleDiag = createDongleDiag({
     findCall: (args) => extensionRecordings.findExtensionCall(pool, args),
+    hadRecentCallVia,
     readInventory: readDongleDiagInventory,
     rebootModem: (dongleId, source) => rebootDongleModem(dongleId, { source, healthCheck: false }),
     virtualReplug: (dongleId, source) => virtualReplugDongle(dongleId, { source, healthCheck: false, allowOtherCalls: true }),
     isRecovering: (dongleId) => dongleRuntime.isRecovering(dongleId),
-    resolveIdentity: async () => {
-        // Outbound routes dial dongle/i:<IMEI> and a failed call records only
-        // that identity. dongle.conf can lag a slot change, so the live device
-        // table is read first and dongle.conf fills whatever it does not know.
-        const map = { imei: {}, imsi: {} };
-        try {
-            for (const row of (await readDongleDiagInventory({ fresh: true })).values()) {
-                if (row.imei) map.imei[row.imei] = row.id;
-                if (row.imsi) map.imsi[row.imsi] = row.id;
-            }
-        } catch (_) {}
-        try {
-            for (const section of parseProvisioningState(DONGLE_CONF_PATH).values()) {
-                if (!/^dongle\d+$/.test(section.name)) continue;
-                if (section.imei && !map.imei[section.imei]) map.imei[section.imei] = section.name;
-                if (section.imsi && !map.imsi[section.imsi]) map.imsi[section.imsi] = section.name;
-            }
-        } catch (_) {}
-        return map;
-    },
+    resolveIdentity: resolveDongleIdentities,
     isCallActiveOn: async (dongleId) => {
         const count = await countDongleChannels(dongleId);
         return count === null ? null : count > 0;

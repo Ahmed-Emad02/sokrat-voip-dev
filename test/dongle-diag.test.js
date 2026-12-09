@@ -19,6 +19,7 @@ function harness(overrides = {}) {
     const emitted = [];
     const alerts = [];
     const calls = { reboot: [], replug: [] };
+    const sleeps = [];
     let seq = 0;
     const defaults = {
         findCall: async () => null,
@@ -31,13 +32,13 @@ function harness(overrides = {}) {
         emitJob: (extension, job) => emitted.push({ extension, ...job }),
         alertReplug: async (event) => { alerts.push(event); },
         newId: () => `job-${++seq}`,
-        sleep: async () => {},
+        sleep: async (ms) => { sleeps.push(ms); },
         pollMs: 1,
         restartTimeoutMs: 5,
         replugTimeoutMs: 5
     };
     const service = createDongleDiag({ ...defaults, ...overrides });
-    return { service, state, audits, emitted, alerts, calls };
+    return { service, state, audits, emitted, alerts, calls, sleeps };
 }
 
 async function waitDone(service, job, extension = '151') {
@@ -291,6 +292,11 @@ test('still broken after both steps alerts the admins for a physical replug', as
     assert.equal(alerts[0].simNumber, '+201000000001');
     assert.equal(alerts[0].startedBy, '151');
     assert.equal(alerts[0].at, job.finished_at);
+
+    // A physical replug is a real attempt: the next try waits out the cooldown.
+    const again = await service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.code, 'diag_cooldown');
 });
 
 test('a replug refused by a live dongle call is reported as blocked', async () => {
@@ -382,4 +388,180 @@ test('IMEI / IMSI dial targets (dongle/i:..., dongle/s:...) map to the slot', as
         resolveIdentity: async () => ({ imei: {}, imsi: {} }),
     });
     assert.strictEqual((await unknown.lookup({ extension: '102', time: Date.now() })).dongle, null);
+});
+
+test('a joiner can read the job and receives its events', async () => {
+    let release;
+    const state = { dongle1: { state: 'Not connected' } };
+    const { service, emitted } = harness({
+        state,
+        rebootModem: () => new Promise((resolve) => { release = () => resolve({ ok: true }); })
+    });
+
+    const first = await service.run({ dongleId: 'dongle1', extension: '151' });
+    await flush();
+    const joined = await service.run({ dongleId: 'dongle1', extension: '152' });
+
+    assert.equal(joined.status, 200);
+    assert.equal(joined.body.joined, true);
+    assert.equal(joined.body.job.id, first.body.job.id);
+    // Participants stay internal, as before.
+    assert.equal(joined.body.job.participants, undefined);
+    assert.equal(service.getJob(first.body.job.id, '152').id, first.body.job.id);
+    assert.equal(service.getJob(first.body.job.id, '153'), null);
+
+    release();
+    const done = await waitDone(service, first.body.job, '152');
+    assert.equal(done.result, 'needs_physical_replug');
+    assert.ok(emitted.some((event) => event.extension === '152' && event.step === 'wait_restart'));
+    assert.ok(emitted.some((event) => event.extension === '152' && event.status === 'done'));
+});
+
+test('only a real repair attempt starts the cooldown', async () => {
+    // blocked_call_active
+    const blocked = harness({ state: { dongle1: { state: 'Active' } }, isCallActiveOn: async () => true });
+    const firstBlocked = await blocked.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal((await waitDone(blocked.service, firstBlocked.body.job)).result, 'blocked_call_active');
+    const retryBlocked = await blocked.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(retryBlocked.status, 202);
+    assert.notEqual(retryBlocked.body.code, 'diag_cooldown');
+
+    // already_free
+    const free = harness({ state: { dongle1: { state: 'Free' } } });
+    const firstFree = await free.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(firstFree.body.job.result, 'already_free');
+    const retryFree = await free.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(retryFree.status, 200);
+    assert.equal(retryFree.body.job.result, 'already_free');
+
+    // failed
+    const failed = harness({
+        state: { dongle1: { state: 'Not connected' } },
+        sleep: async () => { throw new Error('poll failed'); }
+    });
+    const firstFailed = await failed.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal((await waitDone(failed.service, firstFailed.body.job)).result, 'failed');
+    const retryFailed = await failed.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(retryFailed.status, 202);
+    assert.equal((await waitDone(failed.service, retryFailed.body.job)).result, 'failed');
+});
+
+test('Diag requires a recent outbound call through the dongle', async () => {
+    const seen = [];
+    const { service } = harness({
+        state: { dongle1: { state: 'GSM Not Registered' } },
+        hadRecentCallVia: async (args) => { seen.push(args); return false; }
+    });
+    const denied = await service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.code, 'diag_no_recent_call');
+    assert.equal(denied.body.error, 'Diag is only available for a dongle your own recent call used.');
+    assert.equal(seen[0].extension, '151');
+    assert.equal(seen[0].dongleId, 'dongle1');
+    const lookback = Date.now() - seen[0].sinceMs;
+    assert.ok(lookback >= 2 * 60 * 60 * 1000 - 1000 && lookback <= 2 * 60 * 60 * 1000 + 5000, String(lookback));
+
+    // Joining an already-running job needs the joiner's own recent call too.
+    let release;
+    const caller = harness({
+        state: { dongle1: { state: 'Not connected' } },
+        hadRecentCallVia: async ({ extension }) => extension === '151',
+        rebootModem: () => new Promise((resolve) => { release = () => resolve({ ok: true }); })
+    });
+    const first = await caller.service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(first.status, 202);
+    await flush();
+    const joinDenied = await caller.service.run({ dongleId: 'dongle1', extension: '152' });
+    assert.equal(joinDenied.status, 403);
+    assert.equal(joinDenied.body.code, 'diag_no_recent_call');
+
+    release();
+    await waitDone(caller.service, first.body.job);
+});
+
+test('a fourth started run within 30 minutes is rate limited', async () => {
+    const state = {};
+    for (const id of ['dongle1', 'dongle2', 'dongle3', 'dongle4']) state[id] = { state: 'Free' };
+    const { service } = harness({ state });
+
+    for (const id of ['dongle1', 'dongle2', 'dongle3']) {
+        const result = await service.run({ dongleId: id, extension: '151' });
+        assert.equal(result.status, 200, id);
+    }
+    const fourth = await service.run({ dongleId: 'dongle4', extension: '151' });
+    assert.equal(fourth.status, 429);
+    assert.equal(fourth.body.code, 'diag_rate_limited');
+    assert.ok(fourth.body.retry_after_s > 0 && fourth.body.retry_after_s <= 1800, String(fourth.body.retry_after_s));
+
+    // Another extension has its own window.
+    assert.equal((await service.run({ dongleId: 'dongle4', extension: '152' })).status, 200);
+});
+
+test('recovery starting before the restart hands the job over', async () => {
+    let checks = 0;
+    const { service, calls } = harness({
+        state: { dongle1: { state: 'Not connected' } },
+        isRecovering: () => { checks += 1; return checks > 1; }
+    });
+    const started = await service.run({ dongleId: 'dongle1', extension: '151' });
+    const job = await waitDone(service, started.body.job);
+
+    assert.equal(job.result, 'handed_to_recovery');
+    assert.equal(job.message, RESULT_MESSAGES.handed_to_recovery);
+    assert.deepEqual(calls.reboot, []);
+    assert.deepEqual(calls.replug, []);
+
+    // No cooldown: the recovery guard is what answers next.
+    const again = await service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.code, 'diag_recovering');
+});
+
+test('recovery starting before the replug hands the job over without touching USB', async () => {
+    let recovering = false;
+    const state = { dongle1: { state: 'Not connected' } };
+    const { service, calls } = harness({
+        state,
+        isRecovering: () => recovering,
+        rebootModem: async (id) => { calls.reboot.push(id); recovering = true; return { ok: true }; }
+    });
+    const started = await service.run({ dongleId: 'dongle1', extension: '151' });
+    const job = await waitDone(service, started.body.job);
+
+    assert.equal(job.result, 'handed_to_recovery');
+    assert.equal(job.message, RESULT_MESSAGES.handed_to_recovery);
+    assert.deepEqual(calls.reboot, ['dongle1']);
+    assert.deepEqual(calls.replug, []);
+});
+
+test('a failed reboot skips the restart wait and replugs at once', async () => {
+    const refusedState = { dongle1: { state: 'Not connected' } };
+    const refusedReboots = [];
+    const refusedReplugs = [];
+    const refused = harness({
+        state: refusedState,
+        rebootModem: async (id) => { refusedReboots.push(id); return { ok: false, error: 'modem busy' }; },
+        virtualReplug: async (id) => { refusedReplugs.push(id); refusedState.dongle1.state = 'Free'; return { ok: true }; }
+    });
+    const refusedStart = await refused.service.run({ dongleId: 'dongle1', extension: '151' });
+    const refusedJob = await waitDone(refused.service, refusedStart.body.job);
+    assert.equal(refusedJob.result, 'fixed_by_replug');
+    assert.deepEqual(refusedReboots, ['dongle1']);
+    assert.deepEqual(refusedReplugs, ['dongle1']);
+    assert.equal(refused.sleeps.length, 1);
+    assert.ok(refused.audits.some((entry) => entry.phase === 'restart_failed'));
+
+    const thrownState = { dongle2: { state: 'Not connected' } };
+    const thrownReplugs = [];
+    const thrown = harness({
+        state: thrownState,
+        rebootModem: async () => { throw new Error('asterisk down'); },
+        virtualReplug: async (id) => { thrownReplugs.push(id); thrownState.dongle2.state = 'Free'; return { ok: true }; }
+    });
+    const thrownStart = await thrown.service.run({ dongleId: 'dongle2', extension: '151' });
+    const thrownJob = await waitDone(thrown.service, thrownStart.body.job);
+    assert.equal(thrownJob.result, 'fixed_by_replug');
+    assert.deepEqual(thrownReplugs, ['dongle2']);
+    assert.equal(thrown.sleeps.length, 1);
+    assert.ok(thrown.audits.some((entry) => entry.phase === 'restart_failed' && /asterisk down/.test(entry.error)));
 });
