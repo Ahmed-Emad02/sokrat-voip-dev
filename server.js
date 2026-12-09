@@ -14704,13 +14704,14 @@ function isCallStateValue(state) {
     return /(outgoing|incoming|active|dialing|alerting|ring|waiting|held|hold|busy|hook)/i.test(String(state || ''));
 }
 
-/** Channels currently up on any dongle. chan_dongle restarts a reconfigured
- *  pvt immediately (restart_time never leaves RESTATE_TIME_NOW), so a config
- *  write while a call is up would drop it. */
-async function countDongleChannels() {
+/** Channels currently up on a dongle (all dongles when no id is given).
+ *  chan_dongle restarts a reconfigured pvt immediately (restart_time never
+ *  leaves RESTATE_TIME_NOW), so a config write while a call is up would drop
+ *  it. */
+async function countDongleChannels(dongleId = null) {
     try {
         const out = String(await execFileAsync(ASTERISK_BIN, ['-rx', 'core show channels'], { timeout: 5000 }) || '');
-        return out.split('\n').filter(line => /Dongle\//i.test(line)).length;
+        return countDongleCalls(out, dongleId);
     } catch (_) {
         return null;
     }
@@ -15196,6 +15197,48 @@ async function usbPowerCycleDevice(deviceDir) {
     return 'bind-cycle';
 }
 
+/** Ask the modem firmware to reboot (AT+CFUN=1,1). Shared by the dashboard
+ *  route and the app's Diag job; resolves instead of throwing. */
+function rebootDongleModem(dongleId, options = {}) {
+    const source = options.source || 'api:/api/gsm-dongles/reboot-modem';
+    return new Promise((resolve) => {
+        appendDongleRestartAudit({ type: 'modem_reboot', phase: 'requested', dongleId, source });
+        execFile(ASTERISK_BIN, ['-rx', `dongle cmd ${dongleId} AT+CFUN=1,1`], (error, stdout, stderr) => {
+            if (error) {
+                const raw = stderr || error.message;
+                appendDongleRestartAudit({
+                    type: 'modem_reboot',
+                    phase: 'command_failed',
+                    dongleId,
+                    source,
+                    error: (raw || '').trim()
+                });
+                return resolve({ ok: false, error: raw });
+            }
+            appendDongleRestartAudit({
+                type: 'modem_reboot',
+                phase: 'command_ok',
+                dongleId,
+                source,
+                output: (stdout || '').trim()
+            });
+            if (options.healthCheck !== false) {
+                scheduleDongleHealthCheck(dongleId, {
+                    source,
+                    reason: options.reason || 'at_cfun_reboot',
+                    delayMs: 20000
+                });
+            }
+            setTimeout(() => io.emit('usbDevicesUpdated'), 3000);
+            resolve({
+                ok: true,
+                output: (stdout || '').trim(),
+                healthCheck: options.healthCheck === false ? null : 'scheduled'
+            });
+        });
+    });
+}
+
 // API Endpoint to reboot modem firmware via AT command (AT+CFUN=1,1)
 app.post('/api/gsm-dongles/reboot-modem/:dongleId', requireAuth, requireActionPermission('gsm-control'), async (req, res) => {
     const { dongleId } = req.params;
@@ -15210,43 +15253,139 @@ app.post('/api/gsm-dongles/reboot-modem/:dongleId', requireAuth, requireActionPe
             return res.status(403).json({ success: false, error: "Forbidden: Access denied to this dongle." });
         }
     }
-    appendDongleRestartAudit({
-        type: 'modem_reboot',
-        phase: 'requested',
-        dongleId,
-        source: 'api:/api/gsm-dongles/reboot-modem'
-    });
-    execFile(ASTERISK_BIN, ['-rx', `dongle cmd ${dongleId} AT+CFUN=1,1`], (error, stdout, stderr) => {
-        if (error) {
-            appendDongleRestartAudit({
-                type: 'modem_reboot',
-                phase: 'command_failed',
-                dongleId,
-                source: 'api:/api/gsm-dongles/reboot-modem',
-                error: (stderr || error.message || '').trim()
-            });
-            return res.status(500).json({ success: false, error: stderr || error.message });
-        }
-        appendDongleRestartAudit({
-            type: 'modem_reboot',
-            phase: 'command_ok',
-            dongleId,
-            source: 'api:/api/gsm-dongles/reboot-modem',
-            output: (stdout || '').trim()
-        });
-        scheduleDongleHealthCheck(dongleId, {
-            source: 'api:/api/gsm-dongles/reboot-modem',
-            reason: 'at_cfun_reboot',
-            delayMs: 20000
-        });
-        setTimeout(() => io.emit('usbDevicesUpdated'), 3000);
-        res.json({
-            success: true,
-            message: `Modem reboot command sent to ${dongleId}; post-reboot health check scheduled`,
-            healthCheck: 'scheduled'
-        });
+    const result = await rebootDongleModem(dongleId);
+    if (!result.ok) {
+        return res.status(500).json({ success: false, error: result.error });
+    }
+    return res.json({
+        success: true,
+        message: `Modem reboot command sent to ${dongleId}; post-reboot health check scheduled`,
+        healthCheck: result.healthCheck
     });
 });
+
+/**
+ * Power-cycle one modem's USB port, then let chan_dongle pick it up again.
+ *
+ * The power cycle itself only touches this device's sysfs node, but the
+ * `.so` reload right after it re-creates every pvt, so a replug still drops
+ * calls on the other dongles. The active-call guard is therefore global for
+ * every caller, Diag included; `countDongleChannels(dongleId)` is only used
+ * for the pre-repair "is this dongle busy" check.
+ *
+ * `options.healthCheck === false` skips the post-replug dashboard health check
+ * so a Diag job does not arm the dashboard's restart cooldown.
+ */
+async function virtualReplugDongle(dongleId, options = {}) {
+    const id = String(dongleId || '').toLowerCase();
+    const source = options.source || 'api:/api/gsm-dongles/virtual-replug';
+
+    const target = usbSysfsDeviceForDongle(id);
+    if (!target) {
+        appendDongleRestartAudit({
+            type: 'virtual_replug', phase: 'device_not_found', dongleId: id, source
+        });
+        return {
+            ok: false,
+            status: 409,
+            code: 'device_not_found',
+            error: `No USB device behind ${id}'s configured ports: the modem is unplugged or its pins do not resolve. Replug it physically.`
+        };
+    }
+
+    // allowOtherCalls (Diag): calls on OTHER dongles may continue. The cycle then
+    // restarts only this dongle instead of reloading chan_dongle (which would
+    // drop every line), so only a call on this dongle blocks it.
+    const perDeviceOnly = options.allowOtherCalls === true;
+    const activeChannels = await countDongleChannels(perDeviceOnly ? id : undefined);
+    if (activeChannels === null) {
+        return {
+            ok: false,
+            status: 409,
+            code: 'channel_state_unknown',
+            error: 'Cannot determine whether a dongle call is active; refusing a USB power cycle.'
+        };
+    }
+    if (activeChannels > 0) {
+        return {
+            ok: false,
+            status: 409,
+            code: 'active_call',
+            error: 'A dongle call is in progress; a USB power cycle would drop every line. Retry when idle.'
+        };
+    }
+    appendDongleRestartAudit({
+        type: 'virtual_replug', phase: 'requested', dongleId: id,
+        device: path.basename(target.device), tty: target.tty, source
+    });
+    try {
+        // Re-check immediately before the destructive step: a call may have
+        // arrived while the device lookup and audit write ran.
+        const rechecked = await countDongleChannels(perDeviceOnly ? id : undefined);
+        if (rechecked === null || rechecked > 0) {
+            appendDongleRestartAudit({
+                type: 'virtual_replug', phase: 'blocked_active_call', dongleId: id, source
+            });
+            return {
+                ok: false,
+                status: 409,
+                code: rechecked === null ? 'channel_state_unknown' : 'active_call',
+                error: rechecked === null
+                    ? 'Cannot determine whether a dongle call is active; refusing a USB power cycle.'
+                    : 'A dongle call started while preparing the power cycle; it was not performed.'
+            };
+        }
+        // Decide the reattach scope right before cutting power: a full driver
+        // reload only when no dongle call is active anywhere.
+        const othersBusy = perDeviceOnly ? await countDongleChannels() : 0;
+        const reloadScope = perDeviceOnly && othersBusy !== 0 ? 'device' : 'module';
+        const method = await usbPowerCycleDevice(target.device);
+        await new Promise(resolve => setTimeout(resolve, 6000));
+        if (reloadScope === 'device') {
+            await execFileAsync(ASTERISK_BIN, ['-rx', `dongle restart now ${id}`], { timeout: 30000 }).catch(() => {});
+        } else {
+            await execFileAsync(ASTERISK_BIN, ['-rx', 'module reload chan_dongle.so'], { timeout: 30000 }).catch(() => {});
+        }
+        appendDongleRestartAudit({ type: 'virtual_replug', phase: 'reattach', dongleId: id, scope: reloadScope, source });
+        let state = null;
+        for (let i = 0; i < 10; i += 1) {
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            const states = await dongleStates().catch(() => new Map());
+            state = states.get(id) || null;
+            if (isHealthyDongleState(state)) break;
+        }
+        const healthy = isHealthyDongleState(state);
+        appendDongleRestartAudit({
+            type: 'virtual_replug', phase: healthy ? 'recovered' : 'still_down', dongleId: id,
+            device: path.basename(target.device), method, state, source
+        });
+        io.emit('usbDevicesUpdated');
+        if (!healthy) {
+            return {
+                ok: false,
+                status: 502,
+                code: 'still_down',
+                method,
+                state,
+                error: `USB power cycle (${method}) did not revive ${id}. The modem firmware is hung; replug it physically.`
+            };
+        }
+        if (options.healthCheck !== false) {
+            scheduleDongleHealthCheck(id, {
+                source,
+                reason: options.reason || 'virtual_replug',
+                delayMs: 20000
+            });
+        }
+        return { ok: true, method, state, message: `${id} recovered after a USB power cycle (${method}).` };
+    } catch (error) {
+        appendDongleRestartAudit({
+            type: 'virtual_replug', phase: 'command_failed', dongleId: id,
+            device: path.basename(target.device), error: error.message, source
+        });
+        return { ok: false, status: 500, code: 'failed', error: error.message };
+    }
+}
 
 // API Endpoint to power-cycle a modem's USB port (kernel sysfs authorized/bind)
 app.post('/api/gsm-dongles/virtual-replug/:dongleId', async (req, res) => {
@@ -15259,91 +15398,14 @@ app.post('/api/gsm-dongles/virtual-replug/:dongleId', async (req, res) => {
         return res.status(403).json({ success: false, error: 'Forbidden: Access denied to this dongle.' });
     }
 
-    const target = usbSysfsDeviceForDongle(dongleId);
-    if (!target) {
-        appendDongleRestartAudit({
-            type: 'virtual_replug', phase: 'device_not_found', dongleId,
-            source: 'api:/api/gsm-dongles/virtual-replug'
-        });
-        return res.status(409).json({
-            success: false,
-            error: `No USB device behind ${dongleId}'s configured ports: the modem is unplugged or its pins do not resolve. Replug it physically.`
-        });
-    }
-
-    const activeChannels = await countDongleChannels();
-    if (activeChannels === null) {
-        return res.status(409).json({
-            success: false,
-            error: 'Cannot determine whether a dongle call is active; refusing a USB power cycle.'
-        });
-    }
-    if (activeChannels > 0) {
-        return res.status(409).json({
-            success: false,
-            error: 'A dongle call is in progress; a USB power cycle would drop every line. Retry when idle.'
-        });
-    }
-    appendDongleRestartAudit({
-        type: 'virtual_replug', phase: 'requested', dongleId,
-        device: path.basename(target.device), tty: target.tty,
-        source: 'api:/api/gsm-dongles/virtual-replug'
-    });
-    try {
-        // Re-check immediately before the destructive step: a call may have
-        // arrived while the device lookup and audit write ran.
-        const rechecked = await countDongleChannels();
-        if (rechecked === null || rechecked > 0) {
-            appendDongleRestartAudit({
-                type: 'virtual_replug', phase: 'blocked_active_call', dongleId,
-                source: 'api:/api/gsm-dongles/virtual-replug'
-            });
-            return res.status(409).json({
-                success: false,
-                error: rechecked === null
-                    ? 'Cannot determine whether a dongle call is active; refusing a USB power cycle.'
-                    : 'A dongle call started while preparing the power cycle; it was not performed.'
-            });
+    const result = await virtualReplugDongle(dongleId);
+    if (!result.ok) {
+        if (result.status === 502) {
+            return res.status(502).json({ success: false, method: result.method, state: result.state, error: result.error });
         }
-        const method = await usbPowerCycleDevice(target.device);
-        await new Promise(resolve => setTimeout(resolve, 6000));
-        await execFileAsync(ASTERISK_BIN, ['-rx', 'module reload chan_dongle.so'], { timeout: 30000 }).catch(() => {});
-        let state = null;
-        for (let i = 0; i < 10; i += 1) {
-            await new Promise(resolve => setTimeout(resolve, 3000));
-            const states = await dongleStates().catch(() => new Map());
-            state = states.get(dongleId) || null;
-            if (isHealthyDongleState(state)) break;
-        }
-        const healthy = isHealthyDongleState(state);
-        appendDongleRestartAudit({
-            type: 'virtual_replug', phase: healthy ? 'recovered' : 'still_down', dongleId,
-            device: path.basename(target.device), method, state,
-            source: 'api:/api/gsm-dongles/virtual-replug'
-        });
-        io.emit('usbDevicesUpdated');
-        if (!healthy) {
-            return res.status(502).json({
-                success: false,
-                method,
-                state,
-                error: `USB power cycle (${method}) did not revive ${dongleId}. The modem firmware is hung; replug it physically.`
-            });
-        }
-        scheduleDongleHealthCheck(dongleId, {
-            source: 'api:/api/gsm-dongles/virtual-replug',
-            reason: 'virtual_replug',
-            delayMs: 20000
-        });
-        return res.json({ success: true, method, state, message: `${dongleId} recovered after a USB power cycle (${method}).` });
-    } catch (error) {
-        appendDongleRestartAudit({
-            type: 'virtual_replug', phase: 'command_failed', dongleId,
-            device: path.basename(target.device), error: error.message,
-            source: 'api:/api/gsm-dongles/virtual-replug'
-        });
-        return res.status(500).json({ success: false, error: error.message });
+        return res.status(result.status || 500).json({ success: false, error: result.error });
     }
+    return res.json({ success: true, method: result.method, state: result.state, message: result.message });
 });
 
 // --- Desktop app: dongle self-repair ("Diag") -------------------------------
