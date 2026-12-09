@@ -92,6 +92,7 @@ const { SupervisorLineService, normalizeMode: normalizeSuperviseMode, isValidExt
 const createCustomersRouter = require('./routes/customers');
 const { CustomerService } = require('./lib/customers');
 const { isRootSession, isAiCampaignRow, canAccessAiCampaign } = require('./lib/ai/access');
+const elevenLabsUsage = require('./lib/ai/elevenlabs-usage');
 const agentStatusService = require('./lib/agent-status');
 const { createAgentStatusAutomationRules } = require('./lib/agent-status-automation-rules');
 const createAgentStatusAutomationRouter = require('./routes/agent-status-automation');
@@ -1782,14 +1783,43 @@ async function initAuthDb() {
     await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'cost_usd', 'DECIMAL(10,6) DEFAULT NULL');
     await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'cost_credits', 'INT DEFAULT NULL');
     await ensureDbColumn(conn, 'asteriskcdrdb.call_evaluations', 'cost_attempts', 'INT DEFAULT 0');
-    // Transcriptions made before cost tracking: Scribe v3 at $0.20 per audio
-    // hour. Placeholder rows (too short, no audio) were never sent.
+    // ElevenLabs costs only. An earlier backfill priced every old transcription
+    // (local Whisper, Deepgram) at Scribe rates; clear those, then price
+    // ElevenLabs transcriptions made before cost tracking at $0.20/hour.
+    for (const table of ['cdr_transcriptions', 'voicemail_transcriptions']) {
+        await conn.execute(`
+            UPDATE \`asteriskcdrdb\`.\`${table}\` SET cost_usd = 0
+            WHERE cost_usd > 0 AND (provider IS NULL OR provider <> 'elevenlabs')
+        `).catch(() => {});
+    }
     await conn.execute(`
         UPDATE \`asteriskcdrdb\`.\`cdr_transcriptions\`
         SET cost_usd = ROUND(duration_sec / 3600 * 0.20, 6)
         WHERE status = 'completed' AND (cost_usd IS NULL OR cost_usd = 0) AND duration_sec > 0
-          AND transcript IS NOT NULL AND transcript NOT LIKE '[%'
+          AND provider = 'elevenlabs' AND transcript IS NOT NULL AND transcript NOT LIKE '[%'
     `).catch(() => {});
+    // Ledger of every ElevenLabs charge (see lib/ai/elevenlabs-usage.js),
+    // seeded once from the result tables.
+    await conn.execute(elevenLabsUsage.CREATE_TABLE);
+    const [[usageCount]] = await conn.query('SELECT COUNT(*) AS n FROM `asteriskcdrdb`.`elevenlabs_usage`');
+    if (!Number(usageCount.n)) {
+        for (const table of ['cdr_transcriptions', 'voicemail_transcriptions']) {
+            await conn.execute(`
+                INSERT INTO \`asteriskcdrdb\`.\`elevenlabs_usage\` (created_at, kind, source_table, source_id, model, audio_seconds, cost_usd)
+                SELECT COALESCE(completed_at, created_at), 'transcription', '${table}', id, model_used, ROUND(cost_usd / 0.20 * 3600, 2), cost_usd
+                FROM \`asteriskcdrdb\`.\`${table}\` WHERE provider = 'elevenlabs' AND cost_usd > 0
+            `).catch(() => {});
+        }
+        await conn.execute(`
+            INSERT IGNORE INTO \`asteriskcdrdb\`.\`elevenlabs_usage\` (created_at, kind, source_table, source_id, conversation_id, model, cost_usd, cost_credits, cost_attempts)
+            SELECT created_at, 'evaluation', 'evaluation_jobs', job_id, el_conversation_id, model, cost_usd, cost_credits, cost_attempts
+            FROM \`asteriskcdrdb\`.\`call_evaluations\` WHERE el_conversation_id IS NOT NULL
+        `).catch(() => {});
+    }
+    // USD → EGP for cost display: last market rate, or a fixed rate set by an admin.
+    await ensureDbColumn(conn, 'asterisk.ai_evaluation_settings', 'fx_usd_egp', 'DECIMAL(10,4) DEFAULT NULL');
+    await ensureDbColumn(conn, 'asterisk.ai_evaluation_settings', 'fx_usd_egp_at', 'DATETIME DEFAULT NULL');
+    await ensureDbColumn(conn, 'asterisk.ai_evaluation_settings', 'fx_usd_egp_manual', 'DECIMAL(10,4) DEFAULT NULL');
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS \`asteriskcdrdb\`.\`evaluation_scores\` (
             \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,

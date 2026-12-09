@@ -15,6 +15,8 @@ const { standardSampleUrl, canonicalSampleUrl, allowedSampleUrl, scoreSample } =
 const { isRootSession } = require('../lib/ai/access');
 const { ELEVENLABS_EVALUATION_MODELS, DEFAULT_ELEVENLABS_MODEL, fetchSubscription } = require('../lib/ai/elevenlabs-agent');
 const { PRICING, evaluationEstimate } = require('../lib/ai/elevenlabs-pricing');
+const elevenLabsUsage = require('../lib/ai/elevenlabs-usage');
+const { getUsdEgpRate, validRate } = require('../lib/fx-rate');
 
 const ASTERISK_BIN = process.env.ASTERISK_BIN || '/usr/sbin/asterisk';
 const SIP_ENDPOINT_RE = /^(PJSIP|SIP|IAX2)\/[A-Za-z0-9_.@:-]+$/i;
@@ -324,6 +326,12 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
             const calls30 = Number(volume.calls) || 0;
             const avgSeconds = calls30 ? Math.round(Number(volume.seconds) / calls30) : 0;
 
+            // Everything ElevenLabs billed, from the usage ledger: retries,
+            // failed evaluations, samples and re-transcriptions included.
+            const [[avgEval = {}]] = await pool.query(
+                `SELECT AVG(cost_usd) AS usd, COUNT(cost_usd) AS n FROM \`asteriskcdrdb\`.\`elevenlabs_usage\`
+                 WHERE kind IN ('evaluation', 'sample') AND cost_usd IS NOT NULL AND model = ?`, [model]);
+            const measuredEval = Number(avgEval.n) >= 3 ? Number(avgEval.usd) : null;
             const spent = {};
             for (const [period, where] of [
                 ['month', "created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')"],
@@ -331,32 +339,38 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
                 ['all_time', '1 = 1']
             ]) {
                 const [[t = {}]] = await pool.query(`
-                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd, COALESCE(SUM(duration_sec), 0) AS seconds
-                    FROM \`asteriskcdrdb\`.\`cdr_transcriptions\` WHERE status = 'completed' AND cost_usd > 0 AND ${where}`);
-                const [[v = {}]] = await pool.query(`
-                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd
-                    FROM \`asteriskcdrdb\`.\`voicemail_transcriptions\` WHERE status = 'completed' AND cost_usd > 0 AND ${where}`);
+                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd, COALESCE(SUM(audio_seconds), 0) AS seconds
+                    FROM \`asteriskcdrdb\`.\`elevenlabs_usage\` WHERE kind = 'transcription' AND ${where}`);
                 const [[e = {}]] = await pool.query(`
-                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd, SUM(cost_usd IS NOT NULL) AS measured
-                    FROM \`asteriskcdrdb\`.\`call_evaluations\` WHERE ${where}`);
+                    SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd, COUNT(cost_usd) AS measured,
+                           COALESCE(SUM(cost_credits), 0) AS credits, SUM(kind = 'sample') AS samples
+                    FROM \`asteriskcdrdb\`.\`elevenlabs_usage\` WHERE kind IN ('evaluation', 'sample') AND ${where}`);
                 const measuredCount = Number(e.measured) || 0;
                 const unmeasured = (Number(e.n) || 0) - measuredCount;
+                // Not yet billed: the server's measured average, else the estimate.
                 const perEval = measuredCount ? Number(e.usd) / measuredCount : evaluationEstimate(model, avgSeconds);
-                const transcriptionUsd = Number(t.usd) + Number(v.usd);
-                const evaluationUsd = Number(e.usd) + unmeasured * perEval;
+                const transcriptionUsd = Number(t.usd) || 0;
+                const evaluationUsd = (Number(e.usd) || 0) + unmeasured * perEval;
                 spent[period] = {
-                    transcriptions: (Number(t.n) || 0) + (Number(v.n) || 0),
+                    transcriptions: Number(t.n) || 0,
                     audio_hours: Math.round(Number(t.seconds) / 36) / 100,
-                    transcription_usd: Math.round(transcriptionUsd * 100) / 100,
+                    transcription_usd: Math.round(transcriptionUsd * 10000) / 10000,
                     evaluations: Number(e.n) || 0,
                     evaluations_measured: measuredCount,
-                    evaluation_usd: Math.round(evaluationUsd * 100) / 100,
-                    total_usd: Math.round((transcriptionUsd + evaluationUsd) * 100) / 100
+                    evaluation_samples: Number(e.samples) || 0,
+                    evaluation_usd: Math.round(evaluationUsd * 10000) / 10000,
+                    total_usd: Math.round((transcriptionUsd + evaluationUsd) * 10000) / 10000
                 };
             }
-            const [[avgEval = {}]] = await pool.query(
-                'SELECT AVG(cost_usd) AS usd, COUNT(cost_usd) AS n FROM `asteriskcdrdb`.`call_evaluations` WHERE cost_usd IS NOT NULL AND model = ?', [model]);
-            const [[sampling = {}]] = await pool.query('SELECT MAX(sampling_percent) AS pct FROM `asterisk`.`evaluation_profiles` WHERE active = 1');
+            // Automatic mode scores a call once per matching active profile,
+            // each at its sampling rate. Only global profiles match every call.
+            const [profileRows] = await pool.query(
+                "SELECT sampling_percent FROM `asterisk`.`evaluation_profiles` WHERE active = 1 AND (scope_type = 'global' OR scope_type IS NULL)");
+            const profiles = profileRows.length;
+            const avgSampling = profiles
+                ? profileRows.reduce((sum, r) => sum + Math.min(100, Math.max(0, Number(r.sampling_percent ?? 100))), 0) / profiles
+                : 100;
+            const fx = await getUsdEgpRate(pool).catch(() => ({ rate: null, source: null, updated_at: null, stale: true }));
 
             // Live balance from ElevenLabs (cached for a minute).
             let account = null;
@@ -381,10 +395,12 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
                     model,
                     transcription_mode: Number(stt.transcribe_calls) ? 'automatic' : 'manual',
                     evaluation_mode: Number(evalRow.auto_evaluate) ? 'automatic' : 'manual',
-                    sampling_percent: sampling.pct == null ? 100 : Number(sampling.pct),
+                    sampling_percent: Math.round(avgSampling),
+                    evaluations_per_call: Math.max(1, profiles),
                     keyterms: String(stt.prompt || '').trim().length > 0,
-                    measured_evaluation_usd: Number(avgEval.n) >= 3 ? Math.round(Number(avgEval.usd) * 1e6) / 1e6 : null
-                }
+                    measured_evaluation_usd: measuredEval == null ? null : Math.round(measuredEval * 1e6) / 1e6
+                },
+                fx
             });
         } catch (err) {
             res.status(500).json({ success: false, error: 'Could not calculate costs.' });
@@ -401,6 +417,22 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
             res.json({ success: true, mode });
         } catch (_) {
             res.status(500).json({ success: false, error: 'Could not change the evaluation mode.' });
+        }
+    });
+
+    // Fixed USD → EGP rate for cost display; empty or 0 goes back to the
+    // daily market rate.
+    router.post('/settings/fx-rate', gateManage, async (req, res) => {
+        const raw = req.body?.usd_egp;
+        const clear = raw === null || raw === '' || Number(raw) === 0;
+        const rate = clear ? null : validRate(raw);
+        if (!clear && !rate) return res.status(400).json({ success: false, error: 'Enter a rate between 1 and 10000 EGP per USD.' });
+        try {
+            await pool.query('INSERT IGNORE INTO `asterisk`.`ai_evaluation_settings` (id) VALUES (1)');
+            await pool.query('UPDATE `asterisk`.`ai_evaluation_settings` SET fx_usd_egp_manual = ? WHERE id = 1', [rate]);
+            res.json({ success: true, fx: await getUsdEgpRate(pool) });
+        } catch (_) {
+            res.status(500).json({ success: false, error: 'Could not save the exchange rate.' });
         }
     });
 
@@ -451,7 +483,10 @@ module.exports = function createAiEvaluationRouter({ pool, encrypt, decrypt }) {
             try {
                 const result = await scoreSample({
                     provider, api_key: apiKey, api_url: target, model,
-                    temperature: 0, max_tokens: 1024, retry_json_mode: false, signal
+                    temperature: 0, max_tokens: 1024, retry_json_mode: false, signal,
+                    // A sample is a real, billed ElevenLabs conversation.
+                    onConversation: id => elevenLabsUsage.safe(
+                        elevenLabsUsage.recordConversation(pool, { kind: 'sample', conversationId: id, model: model || DEFAULT_ELEVENLABS_MODEL }), 'sample')
                 });
                 return res.json({ success: true, latencyMs: Date.now() - started, result });
             } catch (err) {

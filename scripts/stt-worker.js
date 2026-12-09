@@ -11,6 +11,7 @@ const mysql = require('mysql2/promise');
 const { execFile, execFileSync } = require('child_process');
 const { decrypt } = require('../lib/ai/crypto');
 const { evaluateTranscript } = require('../lib/ai/evaluation');
+const elevenLabsUsage = require('../lib/ai/elevenlabs-usage');
 const { transcriptionCost } = require('../lib/ai/elevenlabs-pricing');
 const {
     normaliseSegments,
@@ -256,6 +257,23 @@ function billedSeconds(detailed, fallbackSeconds) {
 
 function hasKeyterms(settings) {
     return parseKeyterms(settings?.prompt || '').length > 0;
+}
+
+// ElevenLabs cost of a finished transcription (0 for any other engine), and
+// a ledger row so re-transcriptions are counted too.
+async function chargeTranscription(pool, sourceTable, sourceId, detailed, settings, fallbackSeconds) {
+    const provider = detailed?.provider || settings?.provider || null;
+    if (provider !== 'elevenlabs') return 0;
+    const seconds = billedSeconds(detailed, fallbackSeconds);
+    const cost = transcriptionCost(seconds, { keyterms: hasKeyterms(settings) });
+    try {
+        await elevenLabsUsage.recordTranscription(pool, {
+            sourceTable, sourceId, model: detailed?.model || settings?.model_name || null, seconds, costUsd: cost
+        });
+    } catch (err) {
+        console.error('[STT-WORKER] Could not record transcription cost:', err.message);
+    }
+    return cost;
 }
 
 async function getSttSettings(pool) {
@@ -551,7 +569,17 @@ async function processEvaluationJob(pool) {
             transcript,
             segments,
             metadata,
-            llmSettings: { ...llmSettings, onConversation: id => { conversationId = id; } }
+            llmSettings: {
+                ...llmSettings,
+                // Billed from the moment the conversation starts, even if
+                // the evaluation fails afterwards.
+                onConversation: id => {
+                    conversationId = id;
+                    elevenLabsUsage.safe(elevenLabsUsage.recordConversation(pool, {
+                        conversationId: id, sourceId: job.id, model: llmSettings.model || require('../lib/ai/elevenlabs-agent').DEFAULT_ELEVENLABS_MODEL
+                    }), 'evaluation');
+                }
+            }
         });
 
         const evaluation = result.evaluation;
@@ -594,6 +622,14 @@ async function processEvaluationJob(pool) {
             [job.id]
         );
         const evaluationId = evaluationRow?.id;
+        if (evaluationId && conversationId) {
+            // The cost may already be known if ElevenLabs billed it quickly.
+            await pool.query(
+                `UPDATE \`asteriskcdrdb\`.\`call_evaluations\` e
+                 JOIN \`asteriskcdrdb\`.\`elevenlabs_usage\` u ON u.conversation_id = e.el_conversation_id
+                 SET e.cost_usd = u.cost_usd, e.cost_credits = u.cost_credits
+                 WHERE e.id = ? AND u.cost_usd IS NOT NULL`, [evaluationId]);
+        }
         if (evaluationId) {
             await pool.query('DELETE FROM `asteriskcdrdb`.`evaluation_scores` WHERE evaluation_id = ?', [evaluationId]);
             if (evaluation.criteria.length) {
@@ -675,7 +711,7 @@ async function processVoicemail(pool, settings) {
             'cloud_api', detailed.model || settings.model_name || '',
             JSON.stringify(saved.segments), detailed.provider || settings.provider || null,
             detailed.language || null, saved.confidenceAvg,
-            transcriptionCost(billedSeconds(detailed, 0), { keyterms: hasKeyterms(settings) }), job.id]);
+            await chargeTranscription(pool, 'voicemail_transcriptions', job.id, detailed, settings, 0), job.id]);
         await enqueueEvaluationJobs(pool, 'voicemail', job.id, {
             targetId: `${job.mailbox}/${job.msg_file}`,
             uniqueid: null,
@@ -751,7 +787,7 @@ async function processCall(pool, settings) {
             'cloud_api', detailed.model || settings.model_name || '',
             JSON.stringify(saved.segments), detailed.provider || settings.provider || null,
             detailed.language || null, saved.confidenceAvg,
-            transcriptionCost(billedSeconds(detailed, duration), { keyterms: hasKeyterms(settings) }), job.id]);
+            await chargeTranscription(pool, 'cdr_transcriptions', job.id, detailed, settings, duration), job.id]);
         let campaignId = null;
         try {
             const [campaignRows] = await pool.query(
@@ -783,28 +819,30 @@ async function processCall(pool, settings) {
     return true;
 }
 
-// ElevenLabs bills an evaluation conversation shortly after it ends; fetch the
-// real cost for one evaluation per loop until it is final (or give up).
+// ElevenLabs bills a conversation shortly after it ends; fetch the real cost
+// for one ledger row per loop until it is final (or give up after 10 tries).
 async function refreshEvaluationCost(pool) {
     try {
         const [rows] = await pool.query(
-            `SELECT id, el_conversation_id FROM \`asteriskcdrdb\`.\`call_evaluations\`
-             WHERE el_conversation_id IS NOT NULL AND cost_usd IS NULL AND cost_attempts < 10
+            `SELECT id, conversation_id FROM \`asteriskcdrdb\`.\`elevenlabs_usage\`
+             WHERE conversation_id IS NOT NULL AND cost_usd IS NULL AND cost_attempts < 10
                AND created_at < NOW() - INTERVAL 20 SECOND
              ORDER BY id ASC LIMIT 1`
         );
         const row = rows?.[0];
         if (!row) return false;
         const settings = await getAiEvaluationSettings(pool);
-        if (!settings || settings.provider !== 'elevenlabs') return false;
+        if (!settings || settings.provider !== 'elevenlabs' || !settings.api_key) return false;
         const { fetchConversationCost } = require('../lib/ai/elevenlabs-agent');
         let cost = null;
-        try { cost = await fetchConversationCost(settings.api_key, row.el_conversation_id); } catch (_) {}
+        try { cost = await fetchConversationCost(settings.api_key, row.conversation_id); } catch (_) {}
         if (cost && cost.final && cost.cost_usd != null) {
-            await pool.query('UPDATE `asteriskcdrdb`.`call_evaluations` SET cost_usd = ?, cost_credits = ? WHERE id = ?',
+            await pool.query('UPDATE `asteriskcdrdb`.`elevenlabs_usage` SET cost_usd = ?, cost_credits = ? WHERE id = ?',
                 [cost.cost_usd, cost.credits, row.id]);
+            await pool.query('UPDATE `asteriskcdrdb`.`call_evaluations` SET cost_usd = ?, cost_credits = ? WHERE el_conversation_id = ?',
+                [cost.cost_usd, cost.credits, row.conversation_id]);
         } else {
-            await pool.query('UPDATE `asteriskcdrdb`.`call_evaluations` SET cost_attempts = cost_attempts + 1 WHERE id = ?', [row.id]);
+            await pool.query('UPDATE `asteriskcdrdb`.`elevenlabs_usage` SET cost_attempts = cost_attempts + 1 WHERE id = ?', [row.id]);
         }
         return true;
     } catch (err) {
@@ -895,6 +933,7 @@ module.exports = {
     processEvaluationJob,
     enqueueEvaluationJobs,
     refreshEvaluationCost,
+    chargeTranscription,
     recoverStaleJobs,
     processNextJob
 };

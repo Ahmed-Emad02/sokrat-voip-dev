@@ -194,3 +194,6 @@ html.light-theme .q-better p { color: #047857; }
 .q-cost-table tr.is-current td { background: color-mix(in srgb, var(--accent-color) 10%, transparent); }
 .q-cost-tile { border: 1px solid var(--border-primary); border-radius: 10px; padding: 0.7rem 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; }
 .q-cost-tile strong { font-size: 1.25rem; font-weight: 900; }
+/* Egyptian pounds under each dollar amount in Costs. */
+.q-egp { display: block; font-size: 0.72rem; font-weight: 500; color: var(--text-muted); }
+.q-cost-fx { border-top: 1px solid var(--border-primary); padding-top: 0.9rem; }
