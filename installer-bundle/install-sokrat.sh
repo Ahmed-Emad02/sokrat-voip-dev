@@ -2724,58 +2724,6 @@ text += end + '\n'
 path.write_text(text)
 PY_JB_OVERRIDE
 
-# Arabic announcement for a call that cannot use any outbound line. The
-# channel is answered before playback so SIP clients and carriers do not cut
-# the recording as early media; the generated macro remains untouched.
-SOKRAT_NO_LINES_SRC=
-for candidate in "${SCRIPT_DIR:-}/sounds" "$SCRIPT_DIR/installer-bundle/sounds" "$INSTALL_DIR/installer-bundle/sounds" "/tmp/sokrat-repo/installer-bundle/sounds" "/tmp/installer-bundle/sounds"; do
-    if [ -f "$candidate/sokrat-no-lines-ar.wav" ] && [ -f "$candidate/sokrat-no-lines-silence.wav" ]; then
-        SOKRAT_NO_LINES_SRC="$candidate"
-        break
-    fi
-done
-if [ -n "$SOKRAT_NO_LINES_SRC" ]; then
-    SOKRAT_SOUND_DIR=/var/lib/asterisk/sounds/en
-    SOKRAT_SOUND_BACKUP=/var/lib/asterisk/sounds-backup/sokrat-no-lines-original
-    mkdir -p "$SOKRAT_SOUND_DIR" "$SOKRAT_SOUND_BACKUP"
-    for name in all-circuits-busy-now pls-try-call-later; do
-        for suffix in gsm sln ulaw alaw wav; do
-            src="$SOKRAT_SOUND_DIR/$name.$suffix"
-            if [ -f "$src" ] && [ ! -f "$SOKRAT_SOUND_BACKUP/$name.$suffix" ]; then
-                cp -a "$src" "$SOKRAT_SOUND_BACKUP/$name.$suffix"
-            fi
-        done
-    done
-    install -o asterisk -g asterisk -m 644 "$SOKRAT_NO_LINES_SRC/sokrat-no-lines-ar.wav" "$SOKRAT_SOUND_DIR/all-circuits-busy-now.wav"
-    install -o asterisk -g asterisk -m 644 "$SOKRAT_NO_LINES_SRC/sokrat-no-lines-silence.wav" "$SOKRAT_SOUND_DIR/pls-try-call-later.wav"
-    # Leave only WAV so an older English GSM/SLN copy cannot win codec selection.
-    for name in all-circuits-busy-now pls-try-call-later; do
-        for suffix in gsm sln ulaw alaw; do rm -f "$SOKRAT_SOUND_DIR/$name.$suffix"; done
-    done
-    python3 - "$OVERRIDE_CONF" <<'PY_NO_LINES_OVERRIDE'
-import re
-import sys
-from pathlib import Path
-path = Path(sys.argv[1])
-text = path.read_text()
-begin = '; BEGIN SOKRAT NO OUTBOUND LINES ANNOUNCEMENT'
-end = '; END SOKRAT NO OUTBOUND LINES ANNOUNCEMENT'
-if begin in text:
-    text = re.sub(re.escape(begin) + r'.*?' + re.escape(end) + r'\n?', '', text, flags=re.DOTALL)
-text = text.rstrip() + '\n\n' + begin + '\n'
-text += '[macro-outisbusy]\n'
-text += 'exten => s,6,Answer()\n'
-text += 'exten => s,7,Playback(all-circuits-busy-now&pls-try-call-later)\n'
-text += 'exten => s,8,Congestion(20)\n'
-text += 'exten => s,9,Hangup()\n'
-text += end + '\n'
-path.write_text(text)
-PY_NO_LINES_OVERRIDE
-    echo "  Arabic no-outbound-lines announcement installed"
-else
-    echo "  Warning: Sokrat no-outbound-lines prompt assets not found; skipped"
-fi
-
 # Strip old [ext-external-failover] and [sub-failover-screen] before appending
 python3 -c "import re;f=open('/etc/asterisk/extensions_custom.conf').read();f=re.sub(r'\[ext-external-failover\].*?(?=\n\[|\Z)', '', f, flags=re.DOTALL);f=re.sub(r'\[sub-failover-screen\].*?(?=\n\[|\Z)', '', f, flags=re.DOTALL);open('/etc/asterisk/extensions_custom.conf','w').write(f)"
 
