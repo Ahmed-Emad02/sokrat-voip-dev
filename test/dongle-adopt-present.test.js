@@ -150,6 +150,46 @@ test('adoption waits through the post-restart chan_dongle load and fails closed 
     }));
 });
 
+test('a module that loaded but reports Not Running is never treated as ready', () => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dongle-notrun-'));
+    fs.writeFileSync(path.join(bin, 'asterisk'), '#!/bin/bash\n'
+        + 'echo "Module                         Description                              Use Count  Status      Support Level"\n'
+        + 'echo "chan_dongle.so                 Huawei 3G Dongle Channel Driver          0          Not Running          extended"\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH,
+        SOKRAT_DONGLE_ADOPT_READY_TIMEOUT: '1', SOKRAT_DONGLE_ADOPT_READY_POLL: '0.2' };
+    assert.throws(() => execFileSync('bash', ['-c', `. "${CONFIG_HELPER}"; dongle_config_wait_for_chan_dongle`], { env, stdio: 'pipe' }));
+});
+
+test('adoption skips at once when no modem is plugged in or chan_dongle is not installed', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dongle-none-'));
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'asterisk'), '#!/bin/bash\nexit 1\n', { mode: 0o755 });
+    const usb = path.join(dir, 'usb');
+    fs.mkdirSync(path.join(usb, '1-1'), { recursive: true });
+    fs.writeFileSync(path.join(usb, '1-1', 'idVendor'), '8087\n');
+    const target = path.join(dir, 'dongle.conf');
+    fs.writeFileSync(target, '');
+    const so = path.join(dir, 'chan_dongle.so');
+    fs.writeFileSync(so, '');
+    const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH,
+        SOKRAT_SYSFS_USB: usb, SOKRAT_CHAN_DONGLE_SO: so, SOKRAT_DONGLE_ADOPT_READY_TIMEOUT: '30' };
+    const adopt = `. "${CONFIG_HELPER}"; dongle_config_adopt_present "${target}"`;
+    let started = Date.now();
+    let out = execFileSync('bash', ['-c', adopt], { env, encoding: 'utf8' });
+    assert.match(out, /skipped: no GSM modem plugged in/);
+    assert.ok(Date.now() - started < 5000, 'no readiness wait without a modem');
+
+    fs.writeFileSync(path.join(usb, '1-1', 'idVendor'), '12d1\n');
+    started = Date.now();
+    out = execFileSync('bash', ['-c', adopt], { env: { ...env, SOKRAT_CHAN_DONGLE_SO: path.join(dir, 'missing.so') }, encoding: 'utf8' });
+    assert.match(out, /skipped: chan_dongle is not installed/);
+    assert.ok(Date.now() - started < 5000, 'no readiness wait without chan_dongle');
+
+    out = execFileSync('bash', ['-c', adopt], { env: { ...env, SOKRAT_DONGLE_ADOPT_READY_TIMEOUT: '1', SOKRAT_DONGLE_ADOPT_READY_POLL: '0.2' }, encoding: 'utf8' });
+    assert.match(out, /did not become ready within 1s/);
+});
+
 test('all three deployment scripts run the adoption step through the shared helper', () => {
     for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'scripts/safe-upgrade.sh']) {
         const text = fs.readFileSync(path.join(ROOT, file), 'utf8');

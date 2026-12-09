@@ -50,16 +50,36 @@ dongle_config_wait_for_chan_dongle() {
     local poll="${SOKRAT_DONGLE_ADOPT_READY_POLL:-2}"
     case "$timeout" in ''|*[!0-9]*) timeout=60 ;; esac
     case "$poll" in ''|*[!0-9.]*|*.*.*) poll=2 ;; esac
-    [ "$timeout" -ge 0 ] 2>/dev/null || timeout=60
+    DONGLE_ADOPT_READY_WAITED="$timeout"
     local deadline=$((SECONDS + timeout))
     while :; do
+        # "Not Running" is a module that loaded but declined: not ready.
         if asterisk -rx 'module show like chan_dongle' 2>/dev/null \
-            | grep -qE 'chan_dongle\.so[[:space:]].*[[:space:]]Running([[:space:]]|$)'; then
+            | grep -E '^chan_dongle\.so[[:space:]]' | grep -v 'Not Running' \
+            | grep -qE '[[:space:]]Running([[:space:]]|$)'; then
             return 0
         fi
         [ "$SECONDS" -ge "$deadline" ] && return 1
         sleep "$poll"
     done
+}
+
+# Nothing to adopt when no Huawei modem is on the USB bus or chan_dongle is not
+# installed; skip at once instead of waiting out the readiness timeout.
+dongle_config_modem_present() {
+    local f
+    for f in "${SOKRAT_SYSFS_USB:-/sys/bus/usb/devices}"/*/idVendor; do
+        [ -r "$f" ] && grep -qix '12d1' "$f" && return 0
+    done
+    return 1
+}
+
+dongle_config_chan_dongle_installed() {
+    local so
+    for so in ${SOKRAT_CHAN_DONGLE_SO:-/usr/lib64/asterisk/modules/chan_dongle.so /usr/lib/asterisk/modules/chan_dongle.so}; do
+        [ -f "$so" ] && return 0
+    done
+    return 1
 }
 
 # Operator-run install/upgrade step: write modems that are already plugged in
@@ -74,8 +94,16 @@ dongle_config_adopt_present() {
         return 0
     fi
     [ -f "$target" ] || return 0
+    if ! dongle_config_modem_present; then
+        echo "  Dongle adoption skipped: no GSM modem plugged in"
+        return 0
+    fi
+    if ! dongle_config_chan_dongle_installed; then
+        echo "  Dongle adoption skipped: chan_dongle is not installed; add modems from the dashboard"
+        return 0
+    fi
     if ! dongle_config_wait_for_chan_dongle; then
-        echo "  Dongle adoption skipped: chan_dongle did not become ready within ${SOKRAT_DONGLE_ADOPT_READY_TIMEOUT:-60}s; add modems from the dashboard"
+        echo "  Dongle adoption skipped: chan_dongle did not become ready within ${DONGLE_ADOPT_READY_WAITED}s; add modems from the dashboard"
         return 0
     fi
     calls=$(asterisk -rx 'core show channels count' 2>/dev/null | sed -n 's/^\([0-9][0-9]*\) active call.*/\1/p')
