@@ -333,6 +333,39 @@ test('a call on this dongle blocks the repair before anything is sent', async ()
     assert.deepEqual(calls.replug, []);
 });
 
+test('an unknown call state blocks the repair instead of rebooting', async () => {
+    const { service, calls } = harness({
+        state: { dongle1: { state: 'GSM Not Registered' } },
+        isCallActiveOn: async () => null
+    });
+    const started = await service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(started.status, 202);
+    const job = await waitDone(service, started.body.job);
+    assert.equal(job.result, 'blocked_call_active');
+    assert.deepEqual(calls.reboot, []);
+    assert.deepEqual(calls.replug, []);
+});
+
+test('isRunning reports the dongle being repaired and clears when the job ends', async () => {
+    let release;
+    const state = { dongle1: { state: 'Not connected' } };
+    const { service } = harness({
+        state,
+        rebootModem: () => new Promise((resolve) => { release = () => resolve({ ok: true }); })
+    });
+
+    assert.equal(service.isRunning('DONGLE1'), false);
+    const started = await service.run({ dongleId: 'dongle1', extension: '151' });
+    await flush();
+    assert.equal(service.isRunning('dongle1'), true);
+    assert.equal(service.isRunning('dongle2'), false);
+    assert.equal(service.isRunning('not-a-dongle'), false);
+
+    release();
+    await waitDone(service, started.body.job);
+    assert.equal(service.isRunning('dongle1'), false);
+});
+
 test('a failing command still escalates, and ends as failed when the flow throws', async () => {
     const { service } = harness({
         state: { dongle1: { state: 'Not connected' } },
@@ -481,12 +514,13 @@ test('Diag requires a recent outbound call through the dongle', async () => {
 
 test('a fourth started run within 30 minutes is rate limited', async () => {
     const state = {};
-    for (const id of ['dongle1', 'dongle2', 'dongle3', 'dongle4']) state[id] = { state: 'Free' };
-    const { service } = harness({ state });
+    for (const id of ['dongle1', 'dongle2', 'dongle3', 'dongle4']) state[id] = { state: 'GSM Not Registered' };
+    const { service } = harness({ state, isCallActiveOn: async () => true });
 
     for (const id of ['dongle1', 'dongle2', 'dongle3']) {
         const result = await service.run({ dongleId: id, extension: '151' });
-        assert.equal(result.status, 200, id);
+        assert.equal(result.status, 202, id);
+        await waitDone(service, result.body.job);
     }
     const fourth = await service.run({ dongleId: 'dongle4', extension: '151' });
     assert.equal(fourth.status, 429);
@@ -494,7 +528,28 @@ test('a fourth started run within 30 minutes is rate limited', async () => {
     assert.ok(fourth.body.retry_after_s > 0 && fourth.body.retry_after_s <= 1800, String(fourth.body.retry_after_s));
 
     // Another extension has its own window.
-    assert.equal((await service.run({ dongleId: 'dongle4', extension: '152' })).status, 200);
+    assert.equal((await service.run({ dongleId: 'dongle4', extension: '152' })).status, 202);
+});
+
+test('already-free diagnoses do not consume the rate limit', async () => {
+    const state = {};
+    for (const id of ['dongle1', 'dongle2', 'dongle3', 'dongle4']) state[id] = { state: 'Free' };
+    const { service } = harness({
+        state,
+        rebootModem: async (id) => { state[id].state = 'Free'; return { ok: true }; }
+    });
+
+    for (const id of ['dongle1', 'dongle2', 'dongle3', 'dongle4']) {
+        const result = await service.run({ dongleId: id, extension: '151' });
+        assert.equal(result.status, 200, id);
+        assert.equal(result.body.job.result, 'already_free');
+    }
+
+    state.dongle1.state = 'GSM Not Registered';
+    const real = await service.run({ dongleId: 'dongle1', extension: '151' });
+    assert.equal(real.status, 202);
+    assert.notEqual(real.body.code, 'diag_rate_limited');
+    await waitDone(service, real.body.job);
 });
 
 test('recovery starting before the restart hands the job over', async () => {

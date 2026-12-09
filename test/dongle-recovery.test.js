@@ -37,6 +37,7 @@ function fixture(t, content = CONFIG) {
         states: new Map([['dongle0', 'Not connected'], ['dongle1', 'Free']]),
         details: new Map(), channels: '0 active channels\n0 active calls\n',
         beforeCommand: null, commandResult: null, inventoryError: false,
+        isDiagRunning: () => false,
         bytes: () => fs.readFileSync(configPath, 'utf8'),
         setConfig: value => fs.writeFileSync(configPath, value),
         mutations: () => f.commands.filter(command => !/^(core show|dongle show)/.test(command)),
@@ -76,7 +77,8 @@ function fixture(t, content = CONFIG) {
         audit: entry => f.audit.push(entry),
         usbTarget: slot => ({ device: `/fake/usb/${slot}` }),
         usbRebind: async device => { f.usb.push(device); return 'fake-rebind'; },
-        lifecyclePolicy: () => f.policy
+        lifecyclePolicy: () => f.policy,
+        isDiagRunning: slot => f.isDiagRunning(slot)
     });
     return f;
 }
@@ -128,6 +130,58 @@ test('watchdog recovers a configured unhealthy slot and a lost runtime row', asy
     await f.tick(120001);
     assert.deepEqual(f.usb, ['/fake/usb/dongle0']);
     assert.equal(f.audit.filter(entry => entry.phase === 'restart').length, 1);
+});
+
+test('isRecovering waits until recovery has actually acted on the slot', async t => {
+    const f = fixture(t);
+    await f.tick();
+    assert.equal(f.runtime.isRecovering('dongle0'), false, 'a fresh record is only observing');
+    assert.equal(f.runtime.isRecovering('dongle1'), false);
+
+    await f.tick(90001);
+    assert.deepEqual(f.mutations(), ['dongle restart gracefully dongle0']);
+    assert.equal(f.runtime.isRecovering('dongle0'), true, 'recovery has restarted the slot');
+
+    f.states.set('dongle0', 'Free');
+    await f.tick(1);
+    assert.equal(f.runtime.isRecovering('dongle0'), false, 'a healthy slot has no recovery record');
+});
+
+test('watchdog defers a slot while Diag repairs it and never mutates it', async t => {
+    const f = fixture(t);
+    let diag = false;
+    f.isDiagRunning = slot => diag && slot === 'dongle0';
+
+    await f.tick();
+    diag = true;
+    await f.tick(90001);
+    await f.tick(30000);
+
+    assert.deepEqual(f.mutations(), []);
+    assert.deepEqual(f.usb, []);
+    assert.deepEqual(f.commands, [], 'no safety query runs while Diag owns the slot');
+    assert.ok(f.audit.some(entry => entry.phase === 'deferred' && entry.reason === 'diag_running'));
+
+    diag = false;
+    await f.tick(30000);
+    assert.deepEqual(f.mutations(), ['dongle restart gracefully dongle0']);
+});
+
+test('watchdog rechecks Diag ownership after the safety queries, before mutating', async t => {
+    const f = fixture(t);
+    let diag = false;
+    f.isDiagRunning = slot => diag && slot === 'dongle0';
+
+    await f.tick();
+    f.beforeCommand = command => {
+        if (command === 'core show channels') diag = true;
+    };
+    await f.tick(90001);
+
+    assert.ok(f.commands.includes('core show channels'), 'the safety query ran before Diag was seen');
+    assert.deepEqual(f.mutations(), []);
+    assert.deepEqual(f.usb, []);
+    assert.ok(f.audit.some(entry => entry.phase === 'deferred' && entry.reason === 'diag_running'));
 });
 
 for (const busy of ['pbx', 'radio', 'sms', 'queue', 'unknown', 'inventory']) {

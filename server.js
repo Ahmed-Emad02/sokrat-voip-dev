@@ -5634,7 +5634,17 @@ const dongleRuntime = createDongleRuntime({
     usbTarget: usbSysfsDeviceForDongle,
     usbRebind: usbPowerCycleDevice,
     notifyFailure: event => io.emit('dongleRestartFailed', buildRestartFailedEvent(event)),
-    lifecyclePolicy: () => readLifecyclePolicy()
+    lifecyclePolicy: () => readLifecyclePolicy(),
+    // `dongleDiag` is a `const` declared much later at module scope: the
+    // closure only runs on a watchdog tick, long after initialization. The
+    // try/catch covers the TDZ if a tick ever ran before that declaration.
+    isDiagRunning: (slot) => {
+        try {
+            return typeof dongleDiag !== 'undefined' && dongleDiag ? dongleDiag.isRunning(slot) : false;
+        } catch (_) {
+            return false;
+        }
+    }
 });
 let dongleRecoveryQueued = false;
 
@@ -15268,15 +15278,35 @@ app.post('/api/gsm-dongles/reboot-modem/:dongleId', requireAuth, requireActionPe
  * Power-cycle one modem's USB port, then let chan_dongle pick it up again.
  *
  * The power cycle itself only touches this device's sysfs node, but the
- * `.so` reload right after it re-creates every pvt, so a replug still drops
- * calls on the other dongles. The active-call guard is therefore global for
- * every caller, Diag included; `countDongleChannels(dongleId)` is only used
- * for the pre-repair "is this dongle busy" check.
+ * reattach after it decides the blast radius: the generic route reloads
+ * `chan_dongle.so` and drops every line, so its active-call guard is global.
+ * Diag (`options.allowOtherCalls === true`) instead always reattaches just
+ * this dongle with `dongle restart now <id>`, so a call that starts on another
+ * dongle during the power-cycle window survives; Diag replugs are also
+ * serialized so at most one runs at a time, and only a call on this dongle
+ * blocks it.
  *
  * `options.healthCheck === false` skips the post-replug dashboard health check
  * so a Diag job does not arm the dashboard's restart cooldown.
  */
+let diagReplugChain = Promise.resolve();
+
 async function virtualReplugDongle(dongleId, options = {}) {
+    if (options.allowOtherCalls !== true) return replugDongleUnlocked(dongleId, options);
+    // Waiters run their normal active-call and device checks only after the
+    // previous Diag replug releases the chain.
+    const previous = diagReplugChain;
+    let release;
+    diagReplugChain = new Promise((resolve) => { release = resolve; });
+    await previous;
+    try {
+        return await replugDongleUnlocked(dongleId, options);
+    } finally {
+        release();
+    }
+}
+
+async function replugDongleUnlocked(dongleId, options = {}) {
     const id = String(dongleId || '').toLowerCase();
     const source = options.source || 'api:/api/gsm-dongles/virtual-replug';
 
@@ -15335,10 +15365,10 @@ async function virtualReplugDongle(dongleId, options = {}) {
                     : 'A dongle call started while preparing the power cycle; it was not performed.'
             };
         }
-        // Decide the reattach scope right before cutting power: a full driver
-        // reload only when no dongle call is active anywhere.
-        const othersBusy = perDeviceOnly ? await countDongleChannels() : 0;
-        const reloadScope = perDeviceOnly && othersBusy !== 0 ? 'device' : 'module';
+        // Reattach scope follows the caller, not the current call load: the
+        // generic route reloads the module, Diag always restarts only its
+        // dongle so a call started elsewhere during the power cycle survives.
+        const reloadScope = perDeviceOnly ? 'device' : 'module';
         const method = await usbPowerCycleDevice(target.device);
         await new Promise(resolve => setTimeout(resolve, 6000));
         if (reloadScope === 'device') {
