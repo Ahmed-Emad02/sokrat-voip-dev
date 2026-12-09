@@ -41,6 +41,27 @@ try {
 NODE
 }
 
+# The safe upgrader restarts Asterisk immediately before adoption. The module
+# is not necessarily loaded by the first CLI poll, so wait for it instead of
+# treating that transient state as "no dongles". SOKRAT_DONGLE_ADOPT_READY_TIMEOUT
+# and _POLL exist for installers/tests; defaults are 60 seconds and 2 seconds.
+dongle_config_wait_for_chan_dongle() {
+    local timeout="${1:-${SOKRAT_DONGLE_ADOPT_READY_TIMEOUT:-60}}"
+    local poll="${SOKRAT_DONGLE_ADOPT_READY_POLL:-2}"
+    case "$timeout" in ''|*[!0-9]*) timeout=60 ;; esac
+    case "$poll" in ''|*[!0-9.]*|*.*.*) poll=2 ;; esac
+    [ "$timeout" -ge 0 ] 2>/dev/null || timeout=60
+    local deadline=$((SECONDS + timeout))
+    while :; do
+        if asterisk -rx 'module show like chan_dongle' 2>/dev/null \
+            | grep -qE 'chan_dongle\.so[[:space:]].*[[:space:]]Running([[:space:]]|$)'; then
+            return 0
+        fi
+        [ "$SECONDS" -ge "$deadline" ] && return 1
+        sleep "$poll"
+    done
+}
+
 # Operator-run install/upgrade step: write modems that are already plugged in
 # into reserved empty slots. Never creates slots, never edits a configured
 # section, and is skipped while any call is up. The running service keeps the
@@ -53,8 +74,8 @@ dongle_config_adopt_present() {
         return 0
     fi
     [ -f "$target" ] || return 0
-    if ! asterisk -rx 'module show like chan_dongle' 2>/dev/null | grep -q 'chan_dongle.so'; then
-        echo "  Dongle adoption skipped: Asterisk/chan_dongle not running; add modems from the dashboard"
+    if ! dongle_config_wait_for_chan_dongle; then
+        echo "  Dongle adoption skipped: chan_dongle did not become ready within ${SOKRAT_DONGLE_ADOPT_READY_TIMEOUT:-60}s; add modems from the dashboard"
         return 0
     fi
     calls=$(asterisk -rx 'core show channels count' 2>/dev/null | sed -n 's/^\([0-9][0-9]*\) active call.*/\1/p')

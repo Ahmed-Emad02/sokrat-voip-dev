@@ -9,6 +9,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'dongle-adopt-present.js');
+const CONFIG_HELPER = path.join(ROOT, 'scripts', 'dongle-config.sh');
 const { run } = require(SCRIPT);
 
 // Real character devices stand in for by-path tty links: the provisioning
@@ -108,6 +109,45 @@ test('CLI prints ADOPTED/SUMMARY lines', () => {
         '--runtime-slots', '', '--roles-file', path.join(ws.dir, 'none.json')], { encoding: 'utf8' });
     assert.match(out, /^ADOPTED dongle0 868402004059530 \/dev\/urandom \/dev\/tty$/m);
     assert.match(out, /^SUMMARY \{/m);
+});
+
+test('adoption waits through the post-restart chan_dongle load and fails closed on timeout', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dongle-wait-'));
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    const fakeAsterisk = path.join(bin, 'asterisk');
+    fs.writeFileSync(fakeAsterisk, [
+        '#!/bin/bash',
+        'count_file="$FAKE_AST_COUNT"',
+        'n=0; [ -f "$count_file" ] && n=$(cat "$count_file")',
+        'n=$((n+1)); printf "%s\\n" "$n" > "$count_file"',
+        'if [ "$n" -ge 3 ]; then',
+        '  echo "chan_dongle.so Huawei 3G Dongle Channel Driver 1 Running extended"',
+        '  exit 0',
+        'fi',
+        'echo "No such command" >&2',
+        'exit 1'
+    ].join('\n') + '\n');
+    fs.chmodSync(fakeAsterisk, 0o755);
+    const count = path.join(dir, 'calls');
+    const env = {
+        ...process.env,
+        PATH: bin + path.delimiter + process.env.PATH,
+        FAKE_AST_COUNT: count,
+        SOKRAT_DONGLE_ADOPT_READY_TIMEOUT: '5',
+        SOKRAT_DONGLE_ADOPT_READY_POLL: '0.1'
+    };
+    const command = `. "${CONFIG_HELPER}"; dongle_config_wait_for_chan_dongle`;
+    execFileSync('bash', ['-c', command], { env, stdio: 'pipe' });
+    assert.ok(Number(fs.readFileSync(count, 'utf8')) >= 3, 'retried until Running');
+
+    // A module that never becomes ready must not spin forever or report ready.
+    fs.writeFileSync(fakeAsterisk, '#!/bin/bash\nexit 1\n');
+    fs.chmodSync(fakeAsterisk, 0o755);
+    assert.throws(() => execFileSync('bash', ['-c', command], {
+        env: { ...env, SOKRAT_DONGLE_ADOPT_READY_TIMEOUT: '1' },
+        stdio: 'pipe'
+    }));
 });
 
 test('all three deployment scripts run the adoption step through the shared helper', () => {

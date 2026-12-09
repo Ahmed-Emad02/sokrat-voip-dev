@@ -78,7 +78,11 @@ function probe(options) {
     const raw = options.probeJson
         ? fs.readFileSync(options.probeJson, 'utf8')
         : execFileSync('python3', [path.join(__dirname, 'probe-dongle-serial.py')], {
-            encoding: 'utf8', timeout: 60000, maxBuffer: 1024 * 1024
+            encoding: 'utf8',
+            // Many modems expose three serial ports each; 60s is too short on
+            // an 8-20 modem PBX and made adoption silently skip.
+            timeout: Number(process.env.SOKRAT_DONGLE_PROBE_TIMEOUT_MS) || 180000,
+            maxBuffer: 1024 * 1024
         });
     const parsed = JSON.parse(String(raw || '[]'));
     return Array.isArray(parsed) ? parsed : [];
