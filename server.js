@@ -58,7 +58,7 @@ const createExtensionContactsRouter = require('./routes/extension-contacts');
 const { ContactFieldService } = require('./lib/contact-fields');
 const { requireExtensionSignature } = require('./lib/extension-auth');
 const { parseCallStateLines, getEndpointExtensionFromChannel, readEndpointCallSnapshot } = require('./lib/call-state');
-const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle, buildVoicemailRedirect } = require('./lib/call-deflect');
+const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle, buildVoicemailRedirect, normalizeSimNumber } = require('./lib/call-deflect');
 const { APP_FEATURES, hasVoicemail } = require('./lib/app-features');
 const { AppPresenceService } = require('./lib/app-presence');
 const {
@@ -3517,8 +3517,8 @@ async function syncDonglePhoneNumbers() {
         const devices = parseDevicesOutput(String(output || ''));
         for (const device of devices) {
             const name = String(device.ID || '').trim().toLowerCase();
-            const number = String(device.Number || '').trim();
-            if (!name || !number || number === '-' || number === 'Unknown') continue;
+            const number = normalizeSimNumber(device.Number);
+            if (!name || !number) continue;
             const [result] = await asteriskPool.query(
                 'UPDATE `asterisk`.`gsm_dongles` SET phone_number = ? WHERE LOWER(dongle_name) = ? AND (phone_number IS NULL OR phone_number = \'\')',
                 [number, name]
@@ -3661,7 +3661,18 @@ app.get('/api/extension/v1/call-state', requireExtensionSignature(pool), async (
             );
             if (policyRows && policyRows.length > 0 && Number(policyRows[0].show_dongle_number) === 1) {
                 const rows = await readAmiChannelRows(1200);
-                if (rows) viaDongle = buildViaDongle(rows, extension, await readDongleNumbersCached());
+                if (rows) {
+                    // gsm_dongles.phone_number can be empty (the mapping
+                    // reconcile clears it while a SIM is unreadable), so fall
+                    // back to the number the modem itself reports.
+                    const numbers = { ...(await readDongleNumbersCached()) };
+                    try {
+                        for (const [id, device] of await readDongleDiagInventory()) {
+                            if (!normalizeSimNumber(numbers[id]) && device && device.sim_number) numbers[id] = device.sim_number;
+                        }
+                    } catch (_) {}
+                    viaDongle = buildViaDongle(rows, extension, numbers);
+                }
             }
         } catch (policyErr) {
             viaDongle = null;
@@ -13632,9 +13643,14 @@ app.post('/api/gsm-dongles/save-number', async (req, res) => {
                 INSERT INTO \`asterisk\`.\`gsm_dongles\` (dongle_name, imsi, imei, phone_number, mapping_override)
                 VALUES (?, ?, ?, ?, 'auto')
                 ON DUPLICATE KEY UPDATE
+                    phone_number = CASE
+                        WHEN VALUES(phone_number) IS NULL OR VALUES(phone_number) = '' THEN
+                            CASE WHEN VALUES(imsi) IS NULL OR VALUES(imsi) = '' OR VALUES(imsi) = imsi
+                                 THEN phone_number ELSE NULL END
+                        ELSE VALUES(phone_number)
+                    END,
                     imsi = COALESCE(NULLIF(VALUES(imsi), ''), imsi),
                     imei = COALESCE(NULLIF(VALUES(imei), ''), imei),
-                    phone_number = VALUES(phone_number),
                     mapping_override = 'auto'
             `, [dId, foundImsi || null, imei || null, safeNum]);
         }
@@ -15491,14 +15507,14 @@ async function readDongleDiagInventory({ fresh = false } = {}) {
         for (const row of (await dongleDeviceRows()).values()) {
             const id = String(row.ID || '').toLowerCase();
             if (!/^dongle[0-9]+$/.test(id)) continue;
-            const number = String(numbers[id] || row.Number || '').trim();
+            const number = normalizeSimNumber(numbers[id] || row.Number);
             rows.set(id, {
                 id,
                 state: String(row.State || ''),
                 group: String(row.Group || '').trim(),
                 imei: String(row.IMEI || '').trim(),
                 imsi: String(row.IMSI || '').trim(),
-                sim_number: number && !/^(unknown|-|none)$/i.test(number) ? number : null
+                sim_number: number || null
             });
         }
         dongleDiagInventory = { at: Date.now(), rows };

@@ -157,13 +157,23 @@ test('lookup resolves a single dongle and a missing one, never a group guess', a
     );
 });
 
-test('lookup hides a dongle outside the extension scope and calls it null', async () => {
+test('lookup keeps an out-of-scope dongle but marks it in_scope false', async () => {
     const { service } = harness({
         state: { dongle1: { state: 'Faulty' } },
         findCall: async () => ({ dstchannel: 'Dongle/dongle1-1', lastdata: '' })
     });
     const result = await service.lookup({ extension: '151', time: Date.now(), variants: [], allowedDongles: ['dongle7'] });
-    assert.deepEqual(result, { success: true, dongle: null });
+    assert.deepEqual(result, {
+        success: true,
+        dongle: { id: 'dongle1', sim_number: null, state: 'faulty', state_text: 'Faulty', in_scope: false }
+    });
+
+    // History labelling must keep working when the caller scope allows none.
+    const unscoped = await service.lookup({ extension: '151', time: Date.now(), variants: [], allowedDongles: [] });
+    assert.equal(unscoped.dongle.in_scope, false);
+
+    const inScope = await service.lookup({ extension: '151', time: Date.now(), variants: [], allowedDongles: ['dongle1'] });
+    assert.equal(inScope.dongle.in_scope, true);
 });
 
 test('lookup returns null when the call never touched a dongle', async () => {

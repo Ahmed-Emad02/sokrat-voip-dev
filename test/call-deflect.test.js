@@ -7,6 +7,7 @@ const {
     selectDeflectChannels,
     findDongleChannel,
     buildViaDongle,
+    normalizeSimNumber,
     buildVoicemailRedirect
 } = require('../lib/call-deflect');
 
@@ -119,6 +120,27 @@ test('via_dongle finds the dongle through the shared bridge when the linkedid di
         row('Dongle/dongle4-0100000011', { linkedid: '1700000014.9', uniqueid: '1700000014.9', state: 'Up', application: 'AppDial', data: '(Outgoing Line)', bridgeId: 'bridge-7' })
     ];
     assert.deepEqual(findDongleChannel(rows, '103'), { id: 'dongle4', channel: 'Dongle/dongle4-0100000011' });
+});
+
+test('via_dongle labels the SIM number the modem reports, without the bogus +0', () => {
+    const rows = [
+        row('PJSIP/103-00000001', { linkedid: '1700000015.1', state: 'Up', application: 'Dial', data: 'dongle/i:352215044511010/01229769056' }),
+        row('Dongle/dongle1-0100000012', { linkedid: '1700000015.1', uniqueid: '1700000015.2', state: 'Up', application: 'AppDial', data: '(Outgoing Line)' })
+    ];
+    assert.deepEqual(buildViaDongle(rows, '103', { dongle1: ' +01229769056 ' }), {
+        id: 'dongle1',
+        number: '01229769056'
+    });
+});
+
+test('normalizeSimNumber drops placeholder numbers and trims real ones', () => {
+    for (const empty of ['', '   ', '-', 'Unknown', 'unknown', 'None', 'NONE', null, undefined]) {
+        assert.equal(normalizeSimNumber(empty), '', String(empty));
+    }
+    assert.equal(normalizeSimNumber(' +201275888396\n'), '+201275888396');
+    assert.equal(normalizeSimNumber('+01229769056'), '01229769056');
+    assert.equal(normalizeSimNumber('+0020100112233'), '0020100112233');
+    assert.equal(normalizeSimNumber('01012345678'), '01012345678');
 });
 
 test('AMI CoreShowChannel rows normalize to the shared channel shape', () => {
