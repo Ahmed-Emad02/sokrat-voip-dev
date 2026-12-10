@@ -118,6 +118,38 @@ dongle_module_install_bundle() {
     dongle_module_install_file "$source" "$modules_dir" "release-bundled binary"
 }
 
+# Keep usb-storage off Huawei modems' mass-storage interfaces (see
+# rules/99-huawei-modem-no-storage.rules): installs the rule and applies it to
+# modems already plugged in. Only class-08 interfaces other than 00 of vendor
+# 12d1 are deauthorized; serial interfaces and the device itself are never
+# touched, so nothing is reset. No `udevadm trigger`: that re-runs every rule.
+dongle_module_install_storage_guard() {
+    local source="${1:-}"
+    local rules_dir="${2:-/etc/udev/rules.d}"
+    local sys_root="${3:-/sys}"
+    local iface count=0
+
+    if [ -z "$source" ] || [ ! -f "$source" ]; then
+        echo "  WARNING: Huawei storage-interface rule not found: ${source:-<empty>}" >&2
+        return 1
+    fi
+    mkdir -p "$rules_dir" || return 1
+    install -m 0644 "$source" "$rules_dir/99-huawei-modem-no-storage.rules" || return 1
+    command -v udevadm >/dev/null 2>&1 && udevadm control --reload-rules 2>/dev/null || true
+    for iface in "$sys_root"/bus/usb/devices/*:*; do
+        [ -f "$iface/bInterfaceClass" ] || continue
+        [ "$(cat "$iface/bInterfaceClass" 2>/dev/null)" = "08" ] || continue
+        [ "$(cat "$iface/bInterfaceNumber" 2>/dev/null)" != "00" ] || continue
+        [ "$(cat "$iface/../idVendor" 2>/dev/null)" = "12d1" ] || continue
+        [ "$(cat "$iface/authorized" 2>/dev/null)" = "1" ] || continue
+        if echo 0 > "$iface/authorized" 2>/dev/null; then
+            count=$((count + 1))
+        fi
+    done
+    echo "  Huawei modem storage interfaces disabled (rule installed; $count present interface(s) updated)"
+    return 0
+}
+
 # Clone origin into an empty destination and detach at the exact commit. The
 # caller's source tree is only read by git; no checkout/reset/clean is performed
 # in it. Used by the tests against a local git repository and by installers

@@ -69,3 +69,15 @@ test('a complete device with no siblings resolves without pending work', (t) => 
     addDevice(ctx, 3, [0, 2, 3], [0, 2, 3]);
     assert.equal(usbEnumerationPending(fs.readdirSync(ctx.devRoot), ctx), false);
 });
+
+test('a deliberately deauthorized storage interface does not hold enumeration open', (t) => {
+    const ctx = fixture(t);
+    addDevice(ctx, 5, [0, 1, 2], [0, 1, 2]);
+    const storage = path.join(ctx.sysRoot, 'bus', 'usb', 'devices', '1-5', '1-5:1.3');
+    fs.mkdirSync(storage);
+    fs.writeFileSync(path.join(storage, 'authorized'), '1\n');
+    const links = fs.readdirSync(ctx.devRoot);
+    assert.equal(usbEnumerationPending(links, ctx), true, 'an authorized interface without a driver is still binding');
+    fs.writeFileSync(path.join(storage, 'authorized'), '0\n');
+    assert.equal(usbEnumerationPending(links, ctx), false, 'a deauthorized interface never binds and is skipped');
+});

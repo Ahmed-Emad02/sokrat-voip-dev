@@ -881,6 +881,7 @@ elif [ ! -f "$MODULES_DIR/chan_dongle.so" ]; then
 else
     echo "  WARNING: No bundled or buildable chan_dongle.so; existing module left untouched"
 fi
+dongle_module_install_storage_guard "$INSTALL_DIR/rules/99-huawei-modem-no-storage.rules" || true
 
 if [ -f "$INSTALL_DIR/installer-bundle/binaries/func_rnnoise.so" ]; then
     mkdir -p "$MODULES_DIR"

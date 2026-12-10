@@ -2992,6 +2992,7 @@ else
     DONGLE_ORIGIN=$(dongle_module_source_origin /usr/src/asterisk-chan-dongle)
     dongle_module_build_source "$DONGLE_ORIGIN" "$SOKRAT_CHAN_DONGLE_COMMIT" "$INSTALL_DIR/asterisk/chan_dongle.patch" "$INSTALL_DIR/asterisk/dongle_rx_condition.h" /usr/lib64/asterisk/modules 18.19.0
 fi
+dongle_module_install_storage_guard "$INSTALL_DIR/rules/99-huawei-modem-no-storage.rules" || true
 
 # 10d — Configure and apply dongle.conf
 echo "  [10d] Configuring and applying dongle.conf..."

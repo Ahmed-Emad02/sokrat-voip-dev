@@ -1,0 +1,12 @@
+# Huawei modems in modem mode also expose USB mass-storage interfaces (virtual
+# CD-ROM / microSD). On some firmware (E173 11.126) the SCSI scan of that
+# interface never answers, and ~20 s after plug-in the kernel's usb-storage
+# error handling resets the whole USB device: the modem's serial ports drop in
+# the middle of adoption or a call. Nothing uses the storage interface.
+#
+# Deauthorize only that interface; the serial interfaces and the device are not
+# touched, so no reset follows. Interface 00 is excluded: a stick that has not
+# switched to modem mode yet exposes a single storage interface 00, which
+# usb_modeswitch needs. In modem mode the storage interfaces always follow the
+# serial ports, so no per-model ID list is required.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTRS{idVendor}=="12d1", ATTR{bInterfaceClass}=="08", ATTR{bInterfaceNumber}!="00", ATTR{authorized}="0"

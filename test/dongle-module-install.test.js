@@ -372,3 +372,58 @@ test('reload verification waits for the CLI socket and fails closed if it never 
     const unavailable = runHelper(script, [helper], { ...env, NEVER_READY: '1' });
     assert.notEqual(unavailable.status, 0);
 });
+
+// Fake sysfs: interfaces are symlinks under bus/usb/devices into the device
+// directory, exactly like the kernel, so `$iface/../idVendor` resolves.
+function usbFixture(directory, devices) {
+    const sys = path.join(directory, 'sys');
+    const bus = path.join(sys, 'bus', 'usb', 'devices');
+    fs.mkdirSync(bus, { recursive: true });
+    for (const { name, vendor, interfaces } of devices) {
+        const device = path.join(sys, 'devices', 'usb1', name);
+        fs.mkdirSync(device, { recursive: true });
+        fs.writeFileSync(path.join(device, 'idVendor'), `${vendor}\n`);
+        fs.symlinkSync(device, path.join(bus, name));
+        for (const [number, cls] of interfaces) {
+            const iface = path.join(device, `${name}:1.${Number.parseInt(number, 16)}`);
+            fs.mkdirSync(iface);
+            fs.writeFileSync(path.join(iface, 'bInterfaceNumber'), `${number}\n`);
+            fs.writeFileSync(path.join(iface, 'bInterfaceClass'), `${cls}\n`);
+            fs.writeFileSync(path.join(iface, 'authorized'), '1\n');
+            fs.symlinkSync(iface, path.join(bus, path.basename(iface)));
+        }
+    }
+    return sys;
+}
+
+test('storage guard installs the rule and disables only Huawei modem-mode storage interfaces', t => {
+    const directory = sandbox(t);
+    const sys = usbFixture(directory, [
+        // E173 in modem mode: three serial ports, storage on interface 03.
+        { name: '1-3', vendor: '12d1', interfaces: [['00', 'ff'], ['01', 'ff'], ['02', 'ff'], ['03', '08']] },
+        // Stick that has not switched yet: its only storage interface is 00.
+        { name: '1-4', vendor: '12d1', interfaces: [['00', '08']] },
+        // A flash drive from another vendor.
+        { name: '1-5', vendor: '0781', interfaces: [['00', '08'], ['01', '08']] },
+    ]);
+    const rules = path.join(directory, 'rules.d');
+    const result = runHelper('source "$1"; dongle_module_install_storage_guard "$2" "$3" "$4"',
+        [helper, path.join(root, 'rules', '99-huawei-modem-no-storage.rules'), rules, sys]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /1 present interface\(s\) updated/);
+    const authorized = name => fs.readFileSync(path.join(sys, 'bus', 'usb', 'devices', name, 'authorized'), 'utf8').trim();
+    assert.equal(authorized('1-3:1.3'), '0', 'modem-mode storage interface is disabled');
+    for (const name of ['1-3:1.0', '1-3:1.1', '1-3:1.2']) assert.equal(authorized(name), '1', `${name} serial port untouched`);
+    assert.equal(authorized('1-4:1.0'), '1', 'usb_modeswitch still needs interface 00 of an unswitched stick');
+    assert.equal(authorized('1-5:1.0'), '1', 'other vendors are untouched');
+    assert.equal(authorized('1-5:1.1'), '1', 'other vendors are untouched');
+    const installed = fs.readFileSync(path.join(rules, '99-huawei-modem-no-storage.rules'), 'utf8');
+    assert.match(installed, /ATTRS\{idVendor\}=="12d1", ATTR\{bInterfaceClass\}=="08", ATTR\{bInterfaceNumber\}!="00", ATTR\{authorized\}="0"/);
+});
+
+test('every installer and the upgrader apply the Huawei storage guard', () => {
+    for (const file of ['install.sh', 'installer-bundle/install-sokrat.sh', 'scripts/safe-upgrade.sh']) {
+        const source = fs.readFileSync(path.join(root, file), 'utf8');
+        assert.match(source, /dongle_module_install_storage_guard "\$INSTALL_DIR\/rules\/99-huawei-modem-no-storage\.rules"/, file);
+    }
+});
