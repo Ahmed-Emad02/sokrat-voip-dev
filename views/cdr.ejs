@@ -78,6 +78,7 @@ function fmtDur(s) {
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
     <link rel="stylesheet" href="/css/flatpickr.min.css">
     <script src="/js/flatpickr.min.js"></script>
+    <script src="/js/recording-answer-window.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
     <link rel="stylesheet" href="/css/views/cdr.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="flex flex-col md:flex-row min-h-screen m-0 p-0">
@@ -91,6 +92,12 @@ function fmtDur(s) {
                 <h2 class="text-2xl font-vibrant-display text-white tracking-tight <%= isRtl ? 'text-right' : '' %>"><%= t.title %> <span class="accent-orange"><%= t.subtitle %></span></h2>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
+                <!-- Recording start: from answer (skip ringing/early media) or full file -->
+                <div id="cdrRecModeToggle" class="rec-mode-toggle" role="group" aria-label="<%= isRtl ? 'بداية التسجيل' : 'Recording start' %>">
+                    <button type="button" data-rec-mode="answer" aria-pressed="true" title="<%= isRtl ? 'تشغيل التسجيل من لحظة الرد' : 'Play recordings from the moment the call was answered' %>"><%= isRtl ? 'من الرد' : 'From answer' %></button>
+                    <button type="button" data-rec-mode="full" aria-pressed="false" title="<%= isRtl ? 'تشغيل التسجيل كاملاً بما فيه الرنين' : 'Play the full recording, including ringing and early media' %>"><%= isRtl ? 'كامل' : 'Full' %></button>
+                </div>
+
                 <!-- Columns Customize Button (Icon Only) -->
                 <button type="button" onclick="openCdrColumnsModal()" class="icon-tool-btn group" title="<%= isRtl ? 'تخصيص الأعمدة' : 'Customize Columns' %>" aria-label="<%= isRtl ? 'تخصيص الأعمدة' : 'Customize Columns' %>">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -555,35 +562,33 @@ function fmtDur(s) {
                                     </td>
                                     <td data-col="rec" class="p-4 text-end min-w-[340px]">
                                         <% if (call.recordingUrl) { %>
-                                            <div class="audio-player flex items-center gap-2 min-w-[320px] max-w-[380px] <%= isRtl ? 'flex-row-reverse ml-auto' : 'ml-auto' %>">
+                                            <div class="audio-player cdr-player <%= isRtl ? 'mr-auto' : 'ml-auto' %>" dir="ltr" data-billsec="<%= Number(call.billsec) || 0 %>">
                                                 <audio preload="none" data-player-audio>
                                                     <source src="<%= call.recordingUrl %>">
                                                 </audio>
-                                                <button data-player-playpause class="shrink-0 flex items-center justify-center bg-transparent hover:bg-transparent border-0 border-none transition cursor-pointer text-[var(--accent-color)] hover:text-[var(--accent-hover)] p-0" title="Play / Pause">
-                                                    <svg data-icon-play class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653Z" clip-rule="evenodd"/></svg>
-                                                    <svg data-icon-pause class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 0 1 .75.75v12a.75.75 0 0 1-1.5 0v-12a.75.75 0 0 1 .75-.75Zm10.5 0a.75.75 0 0 1 .75.75v12a.75.75 0 0 1-1.5 0v-12a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd"/></svg>
+                                                <button type="button" data-player-playpause class="cdr-player-play" title="<%= isRtl ? 'تشغيل / إيقاف مؤقت' : 'Play / Pause' %>" aria-label="<%= isRtl ? 'تشغيل / إيقاف مؤقت' : 'Play / Pause' %>">
+                                                    <svg data-icon-play viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z"/></svg>
+                                                    <svg data-icon-pause class="hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
                                                 </button>
-                                                <span data-player-current class="text-[10px] font-mono font-bold text-[var(--text-muted)] min-w-[28px] w-auto max-w-fit text-right shrink-0 select-none whitespace-nowrap">0:00</span>
-                                                <div class="relative flex-1 min-w-[80px] flex items-center group py-1">
-                                                    <div class="w-[85%] flex items-center">
-                                                        <input type="range" id="cdr_seek_<%= call.uniqueid %>" name="cdr_seek" aria-label="Seek Media Slider" data-player-slider min="0" max="100" value="0" step="0.1" class="media-slider w-full cursor-pointer focus:outline-none" title="Seek Media Slider" style="--seek-before-width: 0%;">
-                                                    </div>
+                                                <span data-player-current class="cdr-player-time cdr-player-time--current">0:00</span>
+                                                <div class="cdr-player-seek">
+                                                    <span data-player-ring class="rec-ring-shade hidden" title="<%= isRtl ? 'رنين قبل الرد' : 'Ringing before answer' %>"></span>
+                                                    <input type="range" id="cdr_seek_<%= call.uniqueid %>" name="cdr_seek" aria-label="<%= isRtl ? 'موضع التشغيل' : 'Seek' %>" data-player-slider min="0" max="100" value="0" step="0.1" class="media-slider" style="--seek-before-width: 0%;">
                                                 </div>
-                                                <span data-player-duration class="text-[10px] font-mono font-bold text-[var(--text-muted)] min-w-[32px] w-auto max-w-fit shrink-0 select-none whitespace-nowrap text-center px-1"><%= fmtDur(call.billsec) %></span>
-                                                <div class="flex items-center gap-1 shrink-0">
-                                                    <div class="relative flex items-center group/vol shrink-0" data-volume-group>
-                                                        <button type="button" data-player-mute class="shrink-0 w-8 h-8 rounded-lg bg-transparent hover:bg-transparent border-0 border-none flex items-center justify-center text-[var(--text-secondary)] hover:text-white transition cursor-pointer" aria-label="Mute / Unmute">
-                                                            <svg data-icon-vol-high class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
-                                                            <svg data-icon-vol-mute class="w-5 h-5 text-rose-400 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+                                                <span data-player-duration class="cdr-player-time"><%= fmtDur(call.billsec) %></span>
+                                                <div class="cdr-player-tools">
+                                                    <div class="relative flex items-center" data-volume-group>
+                                                        <button type="button" data-player-mute class="cdr-player-icon" title="<%= isRtl ? 'كتم / إلغاء الكتم' : 'Mute / Unmute' %>" aria-label="<%= isRtl ? 'كتم / إلغاء الكتم' : 'Mute / Unmute' %>">
+                                                            <svg data-icon-vol-high fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+                                                            <svg data-icon-vol-mute class="hidden is-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
                                                         </button>
-                                                        <div class="vol-popover absolute bottom-full left-1/2 -translate-x-1/2 pb-2 hidden group-hover/vol:flex group-focus-within/vol:flex hover:flex z-50 transition-all duration-150" data-volume-popover>
-                                                            <div class="flex items-center px-3 py-2 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-xl shadow-2xl relative">
-                                                                <input type="range" id="cdr_vol_<%= call.uniqueid %>" name="cdr_volume" aria-label="Audio Volume" data-player-volume min="0" max="1" step="0.05" value="1" class="vol-slider w-20 h-1.5 cursor-pointer focus:outline-none" title="Volume" style="--vol-before-width: 100%;">
-                                                                <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-[var(--bg-card)] border-b border-r border-[var(--border-primary)] rotate-45 pointer-events-none"></div>
+                                                        <div class="vol-popover cdr-player-vol hidden" data-volume-popover>
+                                                            <div class="cdr-player-vol-card">
+                                                                <input type="range" id="cdr_vol_<%= call.uniqueid %>" name="cdr_volume" aria-label="<%= isRtl ? 'مستوى الصوت' : 'Volume' %>" data-player-volume min="0" max="1" step="0.05" value="1" class="vol-slider" style="--vol-before-width: 100%;">
                                                             </div>
                                                         </div>
                                                     </div>
-                                                    <select id="cdr_speed_<%= call.uniqueid %>" name="cdr_speed" aria-label="Playback speed" data-player-speed class="no-enhance shrink-0 appearance-none bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded text-[10px] font-bold cursor-pointer border-0 shadow-none focus:outline-none w-auto min-w-0 max-w-fit text-center" style="border: 0 !important; border-width: 0 !important; border-style: none !important; border-color: transparent !important; background-image: none !important; background: transparent !important; background-color: transparent !important; -webkit-appearance: none !important; -moz-appearance: none !important; appearance: none !important; outline: none !important; box-shadow: none !important; width: auto !important; width: fit-content !important; max-width: fit-content !important; min-width: 0 !important; padding: 1px 2px !important; margin: 0 !important; text-align: center !important; text-align-last: center !important;" title="Playback Speed">
+                                                    <select id="cdr_speed_<%= call.uniqueid %>" name="cdr_speed" aria-label="<%= isRtl ? 'سرعة التشغيل' : 'Playback speed' %>" data-player-speed class="no-enhance cdr-player-speed" title="<%= isRtl ? 'سرعة التشغيل' : 'Playback speed' %>">
                                                         <option value="0.5">0.5x</option>
                                                         <option value="1" selected>1x</option>
                                                         <option value="1.25">1.25x</option>
@@ -591,16 +596,15 @@ function fmtDur(s) {
                                                         <option value="2">2x</option>
                                                     </select>
                                                     <% if (canDownloadAudio) { %>
-                                                    <button type="button" data-download-url="<%= call.recordingUrl %>&amp;download=1" onclick="triggerAudioDownload(event, this.dataset.downloadUrl)" class="shrink-0 w-8 h-8 rounded-full bg-transparent hover:bg-transparent border-0 border-none flex items-center justify-center transition cursor-pointer group/dl" title="<%= t.download %>">
-                                                        <svg class="w-5 h-5 text-[var(--text-muted)] group-hover/dl:text-white transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
+                                                    <button type="button" data-download-url="<%= call.recordingUrl %>&amp;download=1" onclick="triggerAudioDownload(event, this.dataset.downloadUrl)" class="cdr-player-icon" title="<%= t.download %>" aria-label="<%= t.download %>">
+                                                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
                                                     </button>
                                                     <% } %>
                                                     <% if (call.recordingIsLocal && call.is_local !== 0 && call.is_local !== '0') { %>
-                                                    <button type="button" onclick="openCdrTranscript(event, '<%= call.uniqueid %>')" id="cdr_stt_<%= call.uniqueid %>" class="shrink-0 w-8 h-8 rounded-full bg-transparent hover:bg-transparent border-0 border-none text-blue-400 hover:text-white flex items-center justify-center transition cursor-pointer group/stt" title="<%= call.has_transcript ? (isRtl ? 'عرض تفريغ المكالمة' : 'View Transcript') : (isRtl ? 'تفريغ المكالمة الآن' : 'Transcribe Call') %>">
-                                                        <svg class="w-5 h-5 <%= call.has_transcript ? 'text-emerald-400' : 'text-blue-400' %> group-hover/stt:text-white transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
+                                                    <button type="button" onclick="openCdrTranscript(event, '<%= call.uniqueid %>')" id="cdr_stt_<%= call.uniqueid %>" class="cdr-player-icon <%= call.has_transcript ? 'has-transcript' : 'is-transcribe' %>" title="<%= call.has_transcript ? (isRtl ? 'عرض تفريغ المكالمة' : 'View Transcript') : (isRtl ? 'تفريغ المكالمة الآن' : 'Transcribe Call') %>" aria-label="<%= call.has_transcript ? (isRtl ? 'عرض تفريغ المكالمة' : 'View Transcript') : (isRtl ? 'تفريغ المكالمة الآن' : 'Transcribe Call') %>">
+                                                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0-4a3 3 0 003-3V7a3 3 0 10-6 0v8a3 3 0 003 3z"/></svg>
                                                     </button>
                                                     <% } %>
-
                                                 </div>
                                             </div>
                                         <% } else { %>
@@ -758,8 +762,30 @@ function fmtDur(s) {
                     ? h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0')
                     : m + ':' + String(sec).padStart(2, '0');
             }
+            // Recording start mode: 'answer' skips ringing/early media, 'full' plays the whole file.
+            const RAW = window.RecordingAnswerWindow || { answerOffset: () => 0, normalizeMode: m => m === 'full' ? 'full' : 'answer', STORAGE_KEY: 'cdrRecordingMode' };
+            let recMode = 'answer';
+            try { recMode = RAW.normalizeMode(localStorage.getItem(RAW.STORAGE_KEY)); } catch (e) {}
+            const recModeToggle = document.getElementById('cdrRecModeToggle');
+            function paintRecModeToggle() {
+                recModeToggle?.querySelectorAll('[data-rec-mode]').forEach(btn => {
+                    btn.setAttribute('aria-pressed', String(btn.dataset.recMode === recMode));
+                });
+            }
+            paintRecModeToggle();
+            recModeToggle?.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-rec-mode]');
+                if (!btn) return;
+                recMode = RAW.normalizeMode(btn.dataset.recMode);
+                try { localStorage.setItem(RAW.STORAGE_KEY, recMode); } catch (err) {}
+                paintRecModeToggle();
+                document.dispatchEvent(new CustomEvent('cdr:recording-mode'));
+            });
+
             document.querySelectorAll('.audio-player').forEach(player => {
                 const audio       = player.querySelector('[data-player-audio]');
+                const ringShade   = player.querySelector('[data-player-ring]');
+                const billsec     = Number(player.dataset.billsec) || 0;
                 const playBtn     = player.querySelector('[data-player-playpause]');
                 const iconPlay    = player.querySelector('[data-icon-play]');
                 const iconPause   = player.querySelector('[data-icon-pause]');
@@ -774,6 +800,45 @@ function fmtDur(s) {
 
                 let isScrubbing = false;
                 let lastVolume = 1;
+
+                // Playable window inside the file for the current mode.
+                function ringOffset() {
+                    return audio.duration ? RAW.answerOffset(audio.duration, billsec) : 0;
+                }
+                function windowStart() {
+                    return recMode === 'answer' ? ringOffset() : 0;
+                }
+                function windowLength() {
+                    return audio.duration ? Math.max(0.01, audio.duration - windowStart()) : 0;
+                }
+                function clampToWindow() {
+                    const start = windowStart();
+                    if (start > 0 && audio.currentTime < start - 0.05) audio.currentTime = start;
+                }
+                function renderPosition() {
+                    if (!audio.duration) return;
+                    const start = windowStart();
+                    const rel = Math.max(0, audio.currentTime - start);
+                    const pct = Math.min(100, (rel / windowLength()) * 100);
+                    if (slider && !isScrubbing) {
+                        slider.value = pct;
+                        updateSliderBackground(pct);
+                    }
+                    if (!isScrubbing) curEl.textContent = fmtTime(rel);
+                }
+                function applyRecMode() {
+                    if (!audio.duration) return;
+                    const offset = ringOffset();
+                    if (ringShade) {
+                        const show = recMode === 'full' && offset > 0;
+                        ringShade.classList.toggle('hidden', !show);
+                        ringShade.style.width = show ? ((offset / audio.duration) * 100) + '%' : '0%';
+                    }
+                    durEl.textContent = fmtTime(windowLength());
+                    clampToWindow();
+                    renderPosition();
+                }
+                document.addEventListener('cdr:recording-mode', applyRecMode);
 
                 function updateSliderBackground(val) {
                     if (slider) {
@@ -805,6 +870,7 @@ function fmtDur(s) {
                                 if (otherCur) otherCur.textContent = '0:00';
                             }
                         }
+                        clampToWindow();
                         const p = audio.play();
                         if (p && typeof p.catch === 'function') {
                             p.catch(err => {
@@ -821,18 +887,13 @@ function fmtDur(s) {
                     }
                 });
 
-                audio.addEventListener('loadedmetadata', () => {
-                    durEl.textContent = fmtTime(audio.duration);
-                });
+                audio.addEventListener('loadedmetadata', applyRecMode);
+                audio.addEventListener('play', () => player.classList.add('is-playing'));
+                ['pause', 'ended'].forEach(evt => audio.addEventListener(evt, () => player.classList.remove('is-playing')));
 
                 audio.addEventListener('timeupdate', () => {
                     if (!audio.duration || isScrubbing) return;
-                    const pct = (audio.currentTime / audio.duration) * 100;
-                    if (slider) {
-                        slider.value = pct;
-                        updateSliderBackground(pct);
-                    }
-                    curEl.textContent = fmtTime(audio.currentTime);
+                    renderPosition();
                 });
 
                 audio.addEventListener('ended', () => {
@@ -858,13 +919,13 @@ function fmtDur(s) {
                         const pct = parseFloat(slider.value);
                         updateSliderBackground(pct);
                         if (audio.duration) {
-                            curEl.textContent = fmtTime((pct / 100) * audio.duration);
+                            curEl.textContent = fmtTime((pct / 100) * windowLength());
                         }
                     });
 
                     slider.addEventListener('change', () => {
                         if (audio.duration) {
-                            audio.currentTime = (parseFloat(slider.value) / 100) * audio.duration;
+                            audio.currentTime = windowStart() + (parseFloat(slider.value) / 100) * windowLength();
                         }
                         isScrubbing = false;
                     });
@@ -872,7 +933,7 @@ function fmtDur(s) {
                     ['mouseup', 'touchend'].forEach(evt => {
                         slider.addEventListener(evt, () => {
                             if (isScrubbing && audio.duration) {
-                                audio.currentTime = (parseFloat(slider.value) / 100) * audio.duration;
+                                audio.currentTime = windowStart() + (parseFloat(slider.value) / 100) * windowLength();
                             }
                             isScrubbing = false;
                         });
@@ -1304,11 +1365,8 @@ function syncStatusChecklistUI() {
                     if (textEl) textEl.textContent = tr.transcript;
                     const btn = document.getElementById("cdr_stt_" + uniqueid);
                     if (btn) {
-                        const icon = btn.querySelector("svg");
-                        if (icon) {
-                            icon.classList.remove("text-blue-400");
-                            icon.classList.add("text-emerald-400");
-                        }
+                        btn.classList.remove("is-transcribe");
+                        btn.classList.add("has-transcript");
                     }
                 } else if (tr && tr.status === "failed") {
                     if (textEl) textEl.textContent = tr.error_message || "Transcription failed.";
