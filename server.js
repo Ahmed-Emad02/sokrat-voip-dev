@@ -32,7 +32,6 @@ const {
     annotateCandidates,
     validateAddRequest,
     buildReclaimFields,
-    buildSectionBlock,
     appendSection,
     upsertSection,
     planAdoption,
@@ -14406,9 +14405,6 @@ async function applyProvisionedSlots(slots, source, authority = {}, options = {}
 const DONGLE_AUTO_ADOPT_FILE = '/etc/sokrat/dongle-auto-adopt.json';
 const AUTO_ADOPT_SETTLE_MS = 45000;
 const DONGLE_APPLY_SETTLE_MS = 90000;
-// Upper bound for slots that automatic adoption may create on its own; a new
-// modem beyond it is reported blocked for the operator.
-const DONGLE_MAX_AUTO_SLOTS = Math.max(1, Math.min(256, Number(process.env.SOKRAT_DONGLE_MAX_AUTO_SLOTS) || 64));
 
 // Slots whose automatic change was rolled back. An autonomous pass leaves
 // them alone until the backoff expires, so a modem that is slow or faulty is
@@ -14932,7 +14928,7 @@ async function runAdoptionPass(trigger) {
         }
         const planStates = await dongleStates();
         const vacantSlots = findVacantSlots(sections, probed, planStates);
-        const ops = planAdoption(candidates, sections, { vacantSlots, allowCreate: authorized(), maxSlots: DONGLE_MAX_AUTO_SLOTS });
+        const ops = planAdoption(candidates, sections, { vacantSlots });
         for (const op of ops) {
             sections = readDongleSections(DONGLE_CONF_PATH);
             if (op.slot && backingOff(op.slot)) {
@@ -14979,32 +14975,7 @@ async function runAdoptionPass(trigger) {
                 adopted.push({ slot: op.slot, imei: op.imei, reclaimed: true, previousImei: previous.imei, previous, backup: result.backup, candidate });
                 continue;
             }
-            if (op.kind === 'create') {
-                const pinned = await pinningFieldsFor(candidate);
-                if (!pinned.audioPort || !pinned.dataPort) {
-                    skipped.push({ imei: op.imei, reason: 'ports unresolved' });
-                    continue;
-                }
-                await dongleRuntime.requireIdle([], { scope: 'targets' });
-                const latest = readDongleSections(DONGLE_CONF_PATH);
-                if (latest.has(op.slot) || [...latest.values()].some(section => section.imei === op.imei)) {
-                    skipped.push({ imei: op.imei, slot: op.slot, reason: 'slot or modem configured meanwhile' });
-                    continue;
-                }
-                assertAuthorized();
-                const backup = appendSection(DONGLE_CONF_PATH, buildSectionBlock({
-                    slot: op.slot, imei: op.imei, imsi: op.imsi, baud: candidate.baud,
-                    audioPort: pinned.audioPort, dataPort: pinned.dataPort
-                }));
-                appendDongleRestartAudit({
-                    type: 'provision', phase: 'auto_created', dongleId: op.slot, imei: op.imei,
-                    audioPort: pinned.audioPort, dataPort: pinned.dataPort, backup, source
-                });
-                // previous=null: a rollback removes the section it created.
-                adopted.push({ slot: op.slot, imei: op.imei, created: true, previous: null, backup, candidate });
-                continue;
-            }
-            if (op.kind === 'blocked') skipped.push({ imei: op.imei, reason: `no empty slot and the ${DONGLE_MAX_AUTO_SLOTS}-slot limit is reached (add one manually)` });
+            if (op.kind === 'blocked') skipped.push({ imei: op.imei, reason: 'no empty slot (add one manually)' });
         }
         let states = await dongleStates();
         normalized = await normalizeConfiguredSlots(readDongleSections(DONGLE_CONF_PATH), states, authorized, backingOff);

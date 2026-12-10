@@ -13,11 +13,10 @@ Use the model/interface inventory and `/dev/serial/by-path/...` bindings.
 The physical USB port is stable while `/dev/ttyUSB*` enumeration numbers and
 the fleet's colliding Huawei `by-id` names are not.
 
-Modems are plug-and-play. Automatic adoption fills an empty or vacant slot
-first and otherwise creates the lowest unused `dongleN` for the new modem,
-so any number of sticks plugged together all come up. Creation stops at 64
-automatic slots (`SOKRAT_DONGLE_MAX_AUTO_SLOTS`, 1-256); a modem beyond the
-limit is reported blocked. The manual lifecycle policy still blocks automatic
+Automatic adoption only fills an empty slot or one vacated by a removed modem;
+it never creates a slot. A new modem with no such slot is reported blocked
+until an operator adds one. Every modem plugged together that has a slot is
+applied by one reload. The manual lifecycle policy still blocks automatic
 writes. Serial probing must not open any interface of a modem already owned by
 another process. Unknown models and unknown ownership fail closed.
 

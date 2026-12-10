@@ -134,33 +134,33 @@ ${source.slice(start, end)}
     assert.equal(scheduled[0].options.settleMs, 1200, 'it runs on the quiet-window tick, not the 15 s cap');
 });
 
-// ── plug-and-play: any number of sticks, busy PBX, staggered batches ─────
+// ── empty slots only, busy PBX, staggered batches ─────
 
 const BASE_CONFIG = '[general]\ninterval=15\n\n[defaults]\ncontext=from-dongle-custom\ninitstate=start\n';
 const allFree = (sim, count) => () => sim.adopted().length === count && sim.adopted().every(item => item.state === 'Free');
 
-test('with no empty slots, every plugged modem gets a new slot of its own', async t => {
-    const modems = hardware(4);
+test('with no empty slot a new modem is reported blocked and the config is not grown', async t => {
+    const modems = hardware(3);
     const sim = createAdoptionSim({ modems, config: BASE_CONFIG, perModemScanMs: 8000 });
     t.after(() => sim.cleanup());
-    await sim.advance(180000, allFree(sim, 4));
+    const before = fs.readFileSync(sim.configPath, 'utf8');
+    await sim.advance(150000);
 
-    assertAllAdopted(sim, modems);
-    assert.deepEqual(sim.adopted().map(item => item.slot).sort(), ['dongle0', 'dongle1', 'dongle2', 'dongle3']);
-    assert.equal(sim.reloads, 1, 'the created sections are applied by one reload');
-    assert.equal(sim.audit.filter(entry => entry.phase === 'auto_created').length, 4);
-    assert.ok(sim.now <= 90000, `adoption took ${sim.now.toFixed(1)} s (target 90 s)`);
+    assert.equal(sim.adopted().length, 0, 'no slot may be created automatically');
+    assert.equal(fs.readFileSync(sim.configPath, 'utf8'), before, 'dongle.conf is untouched');
+    assert.equal(sim.reloads, 0, 'nothing to reload');
 });
 
-test('automatic slot creation stops at the configured limit', async t => {
+test('with fewer empty slots than modems only the empty slots are filled', async t => {
     const modems = hardware(3);
-    const sim = createAdoptionSim({ modems, config: BASE_CONFIG, perModemScanMs: 8000, maxAutoSlots: 2 });
+    const sim = createAdoptionSim({ modems, config: emptyReservedConfig(2), perModemScanMs: 8000 });
     t.after(() => sim.cleanup());
     await sim.advance(150000, allFree(sim, 2));
     await sim.advance(sim.now + 20000);
 
-    assert.equal(sim.adopted().length, 2, 'only two slots may be created');
-    assert.equal(sim.audit.filter(entry => entry.phase === 'auto_created').length, 2);
+    assert.equal(sim.adopted().length, 2, 'only the two empty slots are used');
+    assert.deepEqual(sim.adopted().map(item => item.slot).sort(), ['dongle0', 'dongle1']);
+    assert.doesNotMatch(fs.readFileSync(sim.configPath, 'utf8'), /\[dongle2\]/);
 });
 
 test('a call on another dongle does not hold back new modems and is never restarted', async t => {
@@ -170,7 +170,8 @@ test('a call on another dongle does not hold back new modems and is never restar
         byInterface: { 0: '/dev/ttyUSB30', 1: '/dev/ttyUSB31', 2: '/dev/ttyUSB32' }
     };
     const modems = hardware(3);
-    const config = `${BASE_CONFIG}\n[dongle0]\ntxgain=3\nrxgain=3\nimei=${busy.imei}\naudio=${busy.audioPort}\ndata=${busy.dataPort}\n`;
+    const config = `${BASE_CONFIG}\n[dongle0]\ntxgain=3\nrxgain=3\nimei=${busy.imei}\naudio=${busy.audioPort}\ndata=${busy.dataPort}\n`
+        + [1, 2, 3].map(index => `\n[dongle${index}]\ntxgain=3\nrxgain=3\nimei=\n`).join('');
     const sim = createAdoptionSim({ modems: [busy, ...modems], config, perModemScanMs: 8000 });
     t.after(() => sim.cleanup());
     sim.activeCall = { slot: 'dongle0', startAt: 0, endAt: 10 * 60 * 1000 };
@@ -188,7 +189,7 @@ test('a second batch plugged while the first is still booting does not wait for 
         // two sticks first, two more ~20 s later while the first two boot
         appearAt: index < 2 ? 500 + index * 400 : 20000 + (index - 2) * 400
     }));
-    const sim = createAdoptionSim({ modems, config: BASE_CONFIG, perModemScanMs: 8000 });
+    const sim = createAdoptionSim({ modems, config: emptyReservedConfig(4), perModemScanMs: 8000 });
     t.after(() => sim.cleanup());
     await sim.advance(200000, allFree(sim, 4));
 
