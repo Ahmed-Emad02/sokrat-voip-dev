@@ -1553,7 +1553,8 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         <div class="flex items-center justify-center gap-1.5 w-full pt-2 border-t border-[var(--border-primary)]/50 mt-1 flex-wrap">
                             <button type="button" onclick="executeAtDiag('AT^SYSCFG=14,2,3FFFFFFF,2,4')" class="at-shortcut-chip px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-zinc-300 hover:text-white border border-[var(--border-primary)] hover:border-zinc-500 transition cursor-pointer" title="Lock modem to 3G Only (WCDMA / UMTS)">Lock 3G Only</button>
                             <button type="button" onclick="executeAtDiag('AT^SYSCFG=13,1,3FFFFFFF,2,4')" class="at-shortcut-chip px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-zinc-300 hover:text-white border border-[var(--border-primary)] hover:border-zinc-500 transition cursor-pointer" title="Lock modem to 2G Only (GSM / GPRS)">Lock 2G Only</button>
-                            <button type="button" onclick="executeAtDiag('AT^SYSCFG=2,2,3FFFFFFF,2,4')" class="at-shortcut-chip px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-zinc-300 hover:text-white border border-[var(--border-primary)] hover:border-zinc-500 transition cursor-pointer" title="Auto mode: 3G Preferred with automatic fallback to 2G (Recommended default)">Auto 3G/2G (Default)</button>
+                            <button type="button" onclick="executeAtDiag('AT^SYSCFG=2,1,3FFFFFFF,2,4')" class="at-shortcut-chip px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-zinc-300 hover:text-white border border-[var(--border-primary)] hover:border-zinc-500 transition cursor-pointer" title="Auto mode: 2G Preferred, 3G only when 2G is unavailable (Recommended default: weak 3G makes the modem flap)">Auto 2G/3G (Default)</button>
+                            <button type="button" onclick="executeAtDiag('AT^SYSCFG=2,2,3FFFFFFF,2,4')" class="at-shortcut-chip px-3 py-1 rounded-lg text-xs font-mono font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] text-zinc-300 hover:text-white border border-[var(--border-primary)] hover:border-zinc-500 transition cursor-pointer" title="Auto mode: 3G Preferred with fallback to 2G (can flap on weak 3G)">Auto 3G/2G</button>
                         </div>
                     </div>
                 </div>
@@ -2926,6 +2927,33 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 };
             }
 
+            // chan_dongle link mode/submode (^MODE): numeric codes, names from the driver tables.
+            const DONGLE_SYS_MODES = ['No Service', 'AMPS', 'CDMA', 'GSM/GPRS', 'HDR', 'WCDMA', 'GPS'];
+            const DONGLE_SYS_SUBMODES = ['No service', 'GSM', 'GPRS', 'EDGE', 'WCDMA', 'HSDPA', 'HSUPA', 'HSDPA and HSUPA'];
+            const DONGLE_LOW_SIGNAL_MODE_ABOVE = 3;
+            function getDongleModeView(dev) {
+                const parse = value => {
+                    const text = String(value == null ? '' : value).trim();
+                    return /^\d+$/.test(text) ? Number(text) : null;
+                };
+                const describe = (num, names, raw) => {
+                    if (num === null) {
+                        const text = String(raw == null ? '' : raw).trim();
+                        return text && text !== '-' ? text : '-';
+                    }
+                    return `${num} · ${names[num] || 'Unknown'}`;
+                };
+                const mode = parse(dev && dev.Mode);
+                const submode = parse(dev && dev.Submode);
+                return {
+                    mode,
+                    submode,
+                    modeText: describe(mode, DONGLE_SYS_MODES, dev && dev.Mode),
+                    submodeText: describe(submode, DONGLE_SYS_SUBMODES, dev && dev.Submode),
+                    tooLow: mode !== null && mode > DONGLE_LOW_SIGNAL_MODE_ABOVE
+                };
+            }
+
             function getDongleSignalView(dev) {
                 const rawRssi = Number.parseInt(dev && dev.RSSI, 10);
                 const rssi = Number.isFinite(rawRssi) ? Math.max(0, Math.min(31, rawRssi)) : 0;
@@ -3056,9 +3084,19 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
             function renderDongleWarnings(dev, dongleKey) {
                 if (!isRootUser) return '';
                 // Only a bound modem can have a live voice/AT condition to report.
-                if (!dev || /not\s*connec|not\s*init|stopp|disconnected|unknown|absent/i.test(String(dev.State || ''))) return '';
+                if (!dev || dev.slotOnly || /not\s*connec|not\s*init|stopp|disconnected|unknown|absent/i.test(String(dev.State || ''))) return '';
                 const items = [];
-                if (dev && dev.voiceEnableWarning) {
+                const modeView = getDongleModeView(dev);
+                if (modeView.tooLow) {
+                    items.push({
+                        label: isRtl ? 'الإشارة' : 'Signal',
+                        message: isRtl
+                            ? `الوضع ${modeView.modeText}: الإشارة ضعيفة جداً`
+                            : `Mode ${modeView.modeText}: signal is way too low`,
+                        action: `<button type="button" onclick="event.stopPropagation(); runAtDiag('${escapeHtml(dongleKey)}', 'AT^SYSCFG=13,1,3FFFFFFF,2,4')" class="shrink-0 px-2 py-1 rounded-lg border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-[var(--text-primary)] font-mono font-bold cursor-pointer" title="${isRtl ? 'قفل المودم على 2G (AT^SYSCFG=13,1,3FFFFFFF,2,4)' : 'Lock the modem to 2G (AT^SYSCFG=13,1,3FFFFFFF,2,4)'}">${isRtl ? 'قفل 2G' : 'Lock 2G'}</button>`
+                    });
+                }
+                if (dev.voiceEnableWarning) {
                     const vw = dev.voiceEnableWarning;
                     items.push({
                         label: isRtl ? 'الصوت' : 'Voice',
@@ -3068,7 +3106,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             : ''
                     });
                 }
-                if (dev && dev.usbLinkWarning) {
+                if (dev.usbLinkWarning) {
                     const uw = dev.usbLinkWarning;
                     items.push({
                         label: 'USB',
@@ -3076,7 +3114,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         action: ''
                     });
                 }
-                if (dev && dev.nonFatalWarning) {
+                if (dev.nonFatalWarning) {
                     const nw = dev.nonFatalWarning;
                     items.push({
                         label: isRtl ? 'غير قاتل' : 'Non-fatal',
@@ -3291,7 +3329,8 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     const provider = String(dev['Provider Name'] || 'NONE');
                     const model = String(dev.Model || '-');
                     const firmware = String(dev.Firmware || '-');
-                    const mode = [dev.Mode, dev.Submode].filter(Boolean).join(' / ') || '-';
+                    const modeView = getDongleModeView(dev);
+                    const mode = `${modeView.modeText} / ${modeView.submodeText}`;
                     const signal = getDongleSignalView(dev);
                     const hasValidHardware = imei && imei !== '-' && imei !== 'Unknown' && imsi && imsi !== '—' && imsi !== 'Unknown';
                     const card = document.createElement('article');
@@ -3447,7 +3486,15 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                         </div>
                                         <div class="dongle-metric">
                                             <span class="dongle-metric-label">${isRtl ? 'الجهاز' : 'Hardware'}</span>
-                                            <span dir="ltr" class="bidi-value font-mono text-xs text-[var(--text-primary)] truncate block" title="${escapeHtml(`${model} · ${mode} · ${firmware}`)}">${escapeHtml(model)} · ${escapeHtml(firmware)}</span>
+                                            <span dir="ltr" class="bidi-value font-mono text-xs text-[var(--text-primary)] truncate block" title="${escapeHtml(`${model} · ${firmware}`)}">${escapeHtml(model)} · ${escapeHtml(firmware)}</span>
+                                        </div>
+                                        <div class="dongle-metric" data-dongle-field="mode">
+                                            <span class="dongle-metric-label">${isRtl ? 'الوضع' : 'Mode'}</span>
+                                            <span dir="ltr" class="bidi-value font-mono text-xs truncate block ${modeView.tooLow ? 'text-amber-400 font-bold' : 'text-[var(--text-primary)]'}" title="${escapeHtml(modeView.modeText)}">${escapeHtml(modeView.modeText)}</span>
+                                        </div>
+                                        <div class="dongle-metric" data-dongle-field="submode">
+                                            <span class="dongle-metric-label">${isRtl ? 'الوضع الفرعي' : 'Submode'}</span>
+                                            <span dir="ltr" class="bidi-value font-mono text-xs text-[var(--text-primary)] truncate block" title="${escapeHtml(modeView.submodeText)}">${escapeHtml(modeView.submodeText)}</span>
                                         </div>
                                     </div>
 
@@ -3512,7 +3559,11 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                                     </div>
                                     <div class="dongle-hardware-summary col-span-5 sm:col-span-2 flex items-center justify-between gap-2 min-w-0">
                                         <span class="font-black uppercase tracking-wider shrink-0">${isRtl ? 'الجهاز' : 'Hardware'}</span>
-                                        <span dir="ltr" class="bidi-value font-mono truncate text-end" title="${escapeHtml(`${model} · ${mode} · ${firmware}`)}">${escapeHtml(model)} · ${escapeHtml(mode)} · ${escapeHtml(firmware)}</span>
+                                        <span dir="ltr" class="bidi-value font-mono truncate text-end" title="${escapeHtml(`${model} · ${firmware}`)}">${escapeHtml(model)} · ${escapeHtml(firmware)}</span>
+                                    </div>
+                                    <div class="dongle-hardware-summary col-span-5 sm:col-span-2 flex items-center justify-between gap-2 min-w-0" data-dongle-field="mode">
+                                        <span class="font-black uppercase tracking-wider shrink-0">${isRtl ? 'الوضع · الفرعي' : 'Mode · Submode'}</span>
+                                        <span dir="ltr" class="bidi-value font-mono truncate text-end" title="${escapeHtml(mode)}"><span class="${modeView.tooLow ? 'text-amber-400 font-bold' : ''}">${escapeHtml(modeView.modeText)}</span> / ${escapeHtml(modeView.submodeText)}</span>
                                     </div>
                                 </div>
 

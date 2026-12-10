@@ -82,9 +82,21 @@ test('explainAtCommandOutput parses signal (CSQ), operator (COPS), config (SYSCF
     assert.strictEqual(lock2gRes.severity, 'warning');
     assert.match(lock2gRes.badge, /2G Only/i);
 
-    const autoRes = explainAtCommandOutput('AT^SYSCFG=2,2,3FFFFFFF,2,4', 'OK', 'en');
+    const autoRes = explainAtCommandOutput('AT^SYSCFG=2,1,3FFFFFFF,2,4', 'OK', 'en');
     assert.strictEqual(autoRes.severity, 'success');
-    assert.match(autoRes.badge, /Auto/i);
+    assert.match(autoRes.badge, /Auto \(2G Preferred/i);
+
+    const auto3gRes = explainAtCommandOutput('AT^SYSCFG=2,2,3FFFFFFF,2,4', 'OK', 'en');
+    assert.strictEqual(auto3gRes.severity, 'info');
+    assert.match(auto3gRes.badge, /Auto \(3G Preferred/i);
+    assert.match(auto3gRes.recommendation, /AT\^SYSCFG=2,1,3FFFFFFF,2,4/);
+
+    const query3g = explainAtCommandOutput('AT^SYSCFG?', '^SYSCFG:2,2,3FFFFFFF,1,2\r\nOK', 'en');
+    assert.match(query3g.badge, /3G preferred/);
+    assert.strictEqual(query3g.severity, 'info');
+    const query2g = explainAtCommandOutput('AT^SYSCFG?', '^SYSCFG:2,1,3FFFFFFF,1,2\r\nOK', 'en');
+    assert.match(query2g.badge, /2G preferred/);
+    assert.strictEqual(query2g.severity, 'success');
 
     // 5. CPIN
     const cpinReady = explainAtCommandOutput('AT+CPIN?', '+CPIN: READY\r\nOK', 'en');
