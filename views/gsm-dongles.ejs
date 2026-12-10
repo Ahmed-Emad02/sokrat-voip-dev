@@ -3093,7 +3093,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         message: isRtl
                             ? `الوضع ${modeView.modeText}: الإشارة ضعيفة جداً`
                             : `Mode ${modeView.modeText}: signal is way too low`,
-                        action: `<button type="button" onclick="event.stopPropagation(); runAtDiag('${escapeHtml(dongleKey)}', 'AT^SYSCFG=13,1,3FFFFFFF,2,4')" class="shrink-0 px-2 py-1 rounded-lg border border-amber-500/60 bg-amber-500/15 hover:bg-amber-500/25 text-[var(--text-primary)] font-mono font-bold cursor-pointer" title="${isRtl ? 'قفل المودم على 2G (AT^SYSCFG=13,1,3FFFFFFF,2,4)' : 'Lock the modem to 2G (AT^SYSCFG=13,1,3FFFFFFF,2,4)'}">${isRtl ? 'قفل 2G' : 'Lock 2G'}</button>`
+                        action: ''
                     });
                 }
                 if (dev.voiceEnableWarning) {

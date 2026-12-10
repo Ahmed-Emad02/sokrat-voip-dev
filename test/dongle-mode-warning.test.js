@@ -45,7 +45,7 @@ test('a mode above 3 warns that the signal is way too low', () => {
         const html = renderDongleWarnings({ State: 'Free', Mode: mode, Submode: '4' }, 'dongle0');
         assert.match(html, /signal is way too low/, `mode ${mode} must warn`);
         assert.match(html, new RegExp(`Mode ${mode} · `));
-        assert.match(html, /runAtDiag\('dongle0', 'AT\^SYSCFG=13,1,3FFFFFFF,2,4'\)/, 'the warning offers a Lock 2G action');
+        assert.doesNotMatch(html, /<button/, 'the warning has no action button');
     }
 });
 
