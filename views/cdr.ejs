@@ -562,12 +562,12 @@ function fmtDur(s) {
                                     </td>
                                     <td data-col="rec" class="p-4 text-end min-w-[340px]">
                                         <% if (call.recordingUrl) { %>
-                                            <div class="audio-player cdr-player <%= isRtl ? 'mr-auto' : 'ml-auto' %>" dir="ltr" data-billsec="<%= Number(call.billsec) || 0 %>">
+                                            <div class="audio-player cdr-player <%= isRtl ? 'mr-auto' : 'ml-auto' %>" dir="ltr" data-billsec="<%= Number(call.billsec) || 0 %>" data-duration="<%= Number(call.duration) || 0 %>">
                                                 <audio preload="none" data-player-audio>
                                                     <source src="<%= call.recordingUrl %>">
                                                 </audio>
                                                 <button type="button" data-player-playpause class="cdr-player-play" title="<%= isRtl ? 'تشغيل / إيقاف مؤقت' : 'Play / Pause' %>" aria-label="<%= isRtl ? 'تشغيل / إيقاف مؤقت' : 'Play / Pause' %>">
-                                                    <svg data-icon-play viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z"/></svg>
+                                                    <svg data-icon-play viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L8.02 4.29A1 1 0 0 0 6.5 5.14Z"/></svg>
                                                     <svg data-icon-pause class="hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
                                                 </button>
                                                 <span data-player-current class="cdr-player-time cdr-player-time--current">0:00</span>
@@ -786,6 +786,7 @@ function fmtDur(s) {
                 const audio       = player.querySelector('[data-player-audio]');
                 const ringShade   = player.querySelector('[data-player-ring]');
                 const billsec     = Number(player.dataset.billsec) || 0;
+                const cdrDuration = Number(player.dataset.duration) || 0;
                 const playBtn     = player.querySelector('[data-player-playpause]');
                 const iconPlay    = player.querySelector('[data-icon-play]');
                 const iconPause   = player.querySelector('[data-icon-pause]');
@@ -826,19 +827,29 @@ function fmtDur(s) {
                     }
                     if (!isScrubbing) curEl.textContent = fmtTime(rel);
                 }
+                // Before the audio loads (preload="none") the file length is
+                // unknown; the CDR duration is a close stand-in, so the marker
+                // shows straight away and snaps to the exact point on load.
+                function paintRingShade(length, offset) {
+                    if (!ringShade) return;
+                    const show = recMode === 'full' && length > 0 && offset > 0;
+                    ringShade.classList.toggle('hidden', !show);
+                    ringShade.style.width = show ? Math.min(100, (offset / length) * 100) + '%' : '0%';
+                }
                 function applyRecMode() {
-                    if (!audio.duration) return;
-                    const offset = ringOffset();
-                    if (ringShade) {
-                        const show = recMode === 'full' && offset > 0;
-                        ringShade.classList.toggle('hidden', !show);
-                        ringShade.style.width = show ? ((offset / audio.duration) * 100) + '%' : '0%';
+                    if (!audio.duration) {
+                        const estOffset = RAW.answerOffset(cdrDuration, billsec);
+                        paintRingShade(cdrDuration, estOffset);
+                        if (cdrDuration > 0) durEl.textContent = fmtTime(recMode === 'full' ? cdrDuration : billsec);
+                        return;
                     }
+                    paintRingShade(audio.duration, ringOffset());
                     durEl.textContent = fmtTime(windowLength());
                     clampToWindow();
                     renderPosition();
                 }
                 document.addEventListener('cdr:recording-mode', applyRecMode);
+                applyRecMode();
 
                 function updateSliderBackground(val) {
                     if (slider) {

@@ -63,3 +63,9 @@ test('call history player runs left-to-right in both languages', () => {
     assert.match(cdrView, /class="cdr-player-icon <%= call\.has_transcript \? 'has-transcript' : 'is-transcribe' %>"/);
     assert.match(cdrView, /btn\.classList\.add\("has-transcript"\)/);
 });
+
+test('answer marker is drawn from CDR duration before the audio loads', () => {
+    assert.match(cdrView, /data-duration="<%= Number\(call\.duration\) \|\| 0 %>"/);
+    assert.match(cdrView, /RAW\.answerOffset\(cdrDuration, billsec\)/);
+    assert.match(cdrView, /addEventListener\('cdr:recording-mode', applyRecMode\);\n\s*applyRecMode\(\);/);
+});

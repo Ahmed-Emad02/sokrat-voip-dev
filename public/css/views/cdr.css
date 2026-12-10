@@ -326,8 +326,9 @@
         }
         .audio-player.cdr-player button.cdr-player-play:hover { filter: brightness(1.12); transform: scale(1.06); }
         .audio-player.cdr-player button.cdr-player-play:focus-visible { outline: 2px solid var(--accent-color, #ff3b30) !important; outline-offset: 2px; }
-        .cdr-player-play svg { width: 14px; height: 14px; }
-        .cdr-player-play svg[data-icon-play] { margin-left: 2px; }
+        .cdr-player-play svg { width: 14px; height: 14px; flex-shrink: 0; margin: 0; }
+        .cdr-player-play svg:not(.hidden) { display: block; }
+        .audio-player.cdr-player button.cdr-player-play { line-height: 0; }
 
         .cdr-player-time {
             flex-shrink: 0;
