@@ -32,6 +32,7 @@ const {
     annotateCandidates,
     validateAddRequest,
     buildReclaimFields,
+    buildSectionBlock,
     appendSection,
     upsertSection,
     planAdoption,
@@ -5758,9 +5759,10 @@ function autoHealDongles() {
             }
         } catch (_) {}
 
-        // A SIM swap does not touch USB, so no hotplug fires: compare the live
-        // IMSI with the section and schedule one pass when they diverge. The
-        // latch keeps that pass from being postponed by every 3s tick.
+        // A SIM swap needs no reconfiguration: the slot follows the modem and
+        // its ports, and chan_dongle reads the new SIM itself. Syncing the IMSI
+        // into dongle.conf restarted a modem that was already Free on the new
+        // SIM, so a swap is only logged (once per new IMSI).
         try {
             const sections = parseProvisioningState(DONGLE_CONF_PATH);
             for (const dev of devices) {
@@ -5782,10 +5784,9 @@ function autoHealDongles() {
                     continue;
                 }
                 const latched = dongleImsiDrift.get(id);
-                if (latched && latched.imsi === liveImsi && Date.now() - latched.at < 5 * 60 * 1000) continue;
+                if (latched && latched.imsi === liveImsi) continue;
                 dongleImsiDrift.set(id, { imsi: liveImsi, at: Date.now() });
-                console.log(`DONGLE-IMSI: ${id} reports IMSI ${liveImsi}, config has ${configuredImsi || '(none)'}; scheduling sync`);
-                scheduleAutoAdopt('sim-change');
+                console.log(`DONGLE-IMSI: ${id} now runs SIM ${liveImsi} (adopted with ${configuredImsi || 'no recorded SIM'}); no reconfiguration needed`);
             }
         } catch (_) {}
 
@@ -14351,7 +14352,7 @@ app.get('/api/gsm-dongles/provision/candidates', requireAuth, requireDongleRoot,
 
 
 /** Apply freshly written dongle sections and settle device state. */
-async function applyProvisionedSlots(slots, source, authority = {}) {
+async function applyProvisionedSlots(slots, source, authority = {}, options = {}) {
     if (!slots.length) return { reloaded: false, failed: [], states: new Map() };
 
     const reload = await dongleRuntime.reloadConfiguration(slots, source, authority);
@@ -14370,10 +14371,20 @@ async function applyProvisionedSlots(slots, source, authority = {}) {
     let states = new Map();
     // Huawei K3765/E1xx firmwares routinely need 45-70 s after a reload before
     // they report Free; a shorter window rolled back working assignments.
+    // `shouldYield` lets an adoption pass stop waiting when more modems were
+    // plugged meanwhile: the slots keep their deadline (`settleDeadline`) and
+    // a later pass verifies them, so a new batch does not queue behind this
+    // batch's boot.
+    const shouldYield = typeof options.shouldYield === 'function' ? options.shouldYield : () => false;
     const deadline = Date.now() + DONGLE_APPLY_SETTLE_MS;
+    let yielded = false;
     while (Date.now() < deadline) {
         states = await dongleStates().catch(() => new Map());
         if (slots.every(slot => isHealthyDongleState(states.get(slot)))) break;
+        if (shouldYield()) {
+            yielded = true;
+            break;
+        }
         await new Promise(resolve => setTimeout(resolve, 1200));
     }
 
@@ -14385,7 +14396,7 @@ async function applyProvisionedSlots(slots, source, authority = {}) {
     lastDevicesOutputFetch = 0;
     cachedEnrichedDevices = null;
     try { io.emit('usbDevicesUpdated'); } catch (_) {}
-    return { reloaded: true, failed, states };
+    return { reloaded: true, failed, states, yielded: yielded && failed.length > 0, settleDeadline: deadline };
 }
 
 // ── Automatic adoption ───────────────────────────────────────────────────
@@ -14395,6 +14406,9 @@ async function applyProvisionedSlots(slots, source, authority = {}) {
 const DONGLE_AUTO_ADOPT_FILE = '/etc/sokrat/dongle-auto-adopt.json';
 const AUTO_ADOPT_SETTLE_MS = 45000;
 const DONGLE_APPLY_SETTLE_MS = 90000;
+// Upper bound for slots that automatic adoption may create on its own; a new
+// modem beyond it is reported blocked for the operator.
+const DONGLE_MAX_AUTO_SLOTS = Math.max(1, Math.min(256, Number(process.env.SOKRAT_DONGLE_MAX_AUTO_SLOTS) || 64));
 
 // Slots whose automatic change was rolled back. An autonomous pass leaves
 // them alone until the backoff expires, so a modem that is slow or faulty is
@@ -14423,6 +14437,14 @@ function clearAdoptionBackoff(slot) {
 // driver on the next successful reload, so later passes carry these slots into
 // their activation set instead of treating the modem as unconfigured.
 const adoptionPendingActivation = new Set();
+// Slots activated by a pass that stopped waiting for Free because more modems
+// arrived. Each keeps its rollback data and settle deadline; later passes clear
+// it once the slot is usable, or roll it back once the deadline has passed.
+const adoptionVerifying = new Map();
+/** True when another adoption pass was requested while this one runs. */
+function adoptionRequestedDuringPass() {
+    return adoptQueued;
+}
 let autoAdoptTimer = null;
 let adoptInFlight = false;
 let adoptQueued = false;
@@ -14656,18 +14678,6 @@ async function liveSlotPorts(slot) {
     }
 }
 
-/** IMEI/IMSI chan_dongle is currently using for a slot. */
-async function liveSlotIdentity(slot) {
-    try {
-        const out = String(await execFileAsync(ASTERISK_BIN, ['-rx', `dongle show device state ${slot}`], { timeout: 6000 }) || '');
-        const imei = (out.match(/^\s*IMEI\s*:\s*(\d{15})\s*$/m) || [])[1] || null;
-        const imsi = (out.match(/^\s*IMSI\s*:\s*(\d{5,})\s*$/m) || [])[1] || null;
-        return { imei, imsi };
-    } catch (_) {
-        return { imei: null, imsi: null };
-    }
-}
-
 /**
  * Give every live slot the same config shape: audio/data pinned to the
  * /dev/serial/by-path links of the ports it is really using. Slots that are
@@ -14683,7 +14693,6 @@ async function normalizeConfiguredSlots(sections, states, authorized = () => tru
         if (!isHealthyDongleState(states.get(slot))) continue;
 
         const livePorts = await liveSlotPorts(slot);
-        const liveId = await liveSlotIdentity(slot);
         const next = {};
         const previous = {};
 
@@ -14712,19 +14721,12 @@ async function normalizeConfiguredSlots(sections, states, authorized = () => tru
         // The section IMEI is identity: it is only ever changed by a reclaim of
         // a vacant slot or by an explicit edit. Rewriting it from live state is
         // what cross-wired two sections onto one modem after a socket shuffle.
-        // IMSI is safe to sync only when the same modem answers on the ports.
-        const sameModem = !liveId.imei || !section.imei || liveId.imei === section.imei;
-        const liveImsi = String(liveId.imsi || '').trim();
-        const liveImei = String(liveId.imei || '').trim();
-        const configuredImei = String(section.imei || '').trim();
-        const isImeiTransposition = liveImsi && (liveImsi === liveImei || liveImsi === configuredImei);
-        if (sameModem && liveImsi && !isImeiTransposition && liveImsi !== section.imsi) {
-            next.imsi = liveImsi;
-            previous.imsi = section.imsi || null;
-        }
+        // IMSI is never synced: with pinned ports chan_dongle does not use it to
+        // find the modem, and changing the line restarts the pvt, which took a
+        // modem that was already Free on a swapped SIM offline for another boot.
 
         if (!Object.keys(next).length) continue;
-        if (!(await dongleRuntime.safety([slot])).safe) break;
+        if (!(await dongleRuntime.safety([slot], { scope: 'targets' })).safe) continue;
         if (!recoveryEligible(readDongleSections(DONGLE_CONF_PATH).get(slot))) continue;
         if (!authorized()) return normalized;
         upsertSection(DONGLE_CONF_PATH, slot, next);
@@ -14846,7 +14848,7 @@ async function runAdoptionPass(trigger) {
     const pending = slot => pendingRollback.some(item => item.slot === slot);
     async function apply(slots, suffix = '') {
         assertAuthorized();
-        const result = await applyProvisionedSlots(slots, `${source}${suffix}`, { autonomous });
+        const result = await applyProvisionedSlots(slots, `${source}${suffix}`, { autonomous }, { shouldYield: adoptionRequestedDuringPass });
         if (result.deferred) {
             for (const slot of slots) adoptionPendingActivation.add(slot);
         } else if (result.reloaded) {
@@ -14857,6 +14859,19 @@ async function runAdoptionPass(trigger) {
         }
         if (result.error) applicationFailures.push(result.error);
         return result;
+    }
+    /** Instead of rolling back a slot the apply step stopped waiting for (more
+     *  modems arrived), keep it under verification until its settle deadline. */
+    function holdForVerification(result, item, previous, details = {}) {
+        if (!result || !result.yielded || !(Date.now() < result.settleDeadline)) return false;
+        if (!result.failed.some(entry => entry.slot === item.slot)) return false;
+        const section = readDongleSections(DONGLE_CONF_PATH).get(item.slot);
+        adoptionVerifying.set(item.slot, {
+            deadline: result.settleDeadline, imei: String(section?.imei || '').trim(),
+            item: { slot: item.slot }, previous, details
+        });
+        skipped.push({ slot: item.slot, reason: 'still booting; verified by a later pass' });
+        return true;
     }
     /** A timed-out serial scan is transient (USB bus busy, firmware slow to
      *  answer); keep written sections and ask the scheduler for a retry. */
@@ -14877,7 +14892,30 @@ async function runAdoptionPass(trigger) {
         if (pendingRollback.length) {
             return { success: false, deferred: true, adopted, refreshed, normalized, repaired, skipped, rolledBack, pendingRollback, rollbackFailures };
         }
-        await dongleRuntime.requireIdle();
+        // Slots an earlier pass left booting: clear the ones that came up, roll
+        // back the ones whose settle deadline passed, keep the rest waiting.
+        if (adoptionVerifying.size) {
+            const verifyStates = await dongleStates().catch(() => null);
+            for (const [slot, entry] of verifyStates ? [...adoptionVerifying] : []) {
+                const section = readDongleSections(DONGLE_CONF_PATH).get(slot);
+                if (!section || slotIntentionallyDisabled(section) || String(section.imei || '').trim() !== entry.imei) {
+                    adoptionVerifying.delete(slot);
+                    continue;
+                }
+                if (usable(verifyStates.get(slot))) {
+                    adoptionVerifying.delete(slot);
+                    clearAdoptionBackoff(slot);
+                    continue;
+                }
+                if (Date.now() < entry.deadline) continue;
+                adoptionVerifying.delete(slot);
+                await rollback(entry.item, entry.previous, entry.details);
+            }
+        }
+        // Only the Asterisk channel table and inventory must be readable here.
+        // Calls or booting modems on other slots do not stop new modems: each
+        // write below re-checks just the slot it touches.
+        await dongleRuntime.requireIdle([], { scope: 'targets' });
         let sections = readDongleSections(DONGLE_CONF_PATH);
         assertAuthorized();
         const probed = await probeForAdoption();
@@ -14894,7 +14932,7 @@ async function runAdoptionPass(trigger) {
         }
         const planStates = await dongleStates();
         const vacantSlots = findVacantSlots(sections, probed, planStates);
-        const ops = planAdoption(candidates, sections, { vacantSlots });
+        const ops = planAdoption(candidates, sections, { vacantSlots, allowCreate: authorized(), maxSlots: DONGLE_MAX_AUTO_SLOTS });
         for (const op of ops) {
             sections = readDongleSections(DONGLE_CONF_PATH);
             if (op.slot && backingOff(op.slot)) {
@@ -14907,22 +14945,12 @@ async function runAdoptionPass(trigger) {
             }
             const candidate = candidates.find(item => item.imei === op.imei) || {};
             if (op.kind === 'refresh') {
-                const validation = validateRefreshRequest({ slot: op.slot, imei: op.imei, imsi: op.imsi }, sections);
-                if (!validation.ok) { skipped.push({ imei: op.imei, reason: validation.error }); continue; }
-                if (!Object.keys(validation.fields).length) { skipped.push({ imei: op.imei, reason: 'already current' }); continue; }
-                await dongleRuntime.requireIdle([op.slot]);
-                assertAuthorized();
-                const result = upsertSection(DONGLE_CONF_PATH, validation.slot, validation.fields);
-                appendDongleRestartAudit({
-                    type: 'provision', phase: 'auto_refreshed', dongleId: validation.slot,
-                    imei: op.imei, fields: Object.keys(validation.fields), backup: result.backup, source
-                });
-                refreshed.push({
-                    slot: validation.slot, imei: op.imei, fields: Object.keys(validation.fields), backup: result.backup,
-                    previous: Object.fromEntries(Object.keys(validation.fields).map(key => [
-                        key, String(sections.get(validation.slot)[key] || '').trim() || null
-                    ]))
-                });
+                // The slot follows the modem (IMEI) and its pinned ports, never
+                // the SIM. chan_dongle restarts a pvt whose imsi= line changes,
+                // so syncing a swapped SIM into dongle.conf only knocked a
+                // modem that was already Free on the new SIM offline again.
+                const validation = validateRefreshRequest({ slot: op.slot, imei: op.imei, imsi: '' }, sections);
+                skipped.push({ imei: op.imei, slot: op.slot, reason: validation.ok ? 'already configured' : validation.error });
                 continue;
             }
             if (op.kind === 'reclaim') {
@@ -14931,7 +14959,7 @@ async function runAdoptionPass(trigger) {
                     skipped.push({ imei: op.imei, reason: 'ports unresolved' });
                     continue;
                 }
-                await dongleRuntime.requireIdle([op.slot]);
+                await dongleRuntime.requireIdle([op.slot], { scope: 'targets' });
                 const current = readDongleSections(DONGLE_CONF_PATH).get(op.slot);
                 if (!current || slotIntentionallyDisabled(current)) {
                     skipped.push({ imei: op.imei, reason: 'slot removed or intentionally disabled' });
@@ -14951,7 +14979,32 @@ async function runAdoptionPass(trigger) {
                 adopted.push({ slot: op.slot, imei: op.imei, reclaimed: true, previousImei: previous.imei, previous, backup: result.backup, candidate });
                 continue;
             }
-            if (op.kind === 'blocked') skipped.push({ imei: op.imei, reason: 'no empty slot (add one manually)' });
+            if (op.kind === 'create') {
+                const pinned = await pinningFieldsFor(candidate);
+                if (!pinned.audioPort || !pinned.dataPort) {
+                    skipped.push({ imei: op.imei, reason: 'ports unresolved' });
+                    continue;
+                }
+                await dongleRuntime.requireIdle([], { scope: 'targets' });
+                const latest = readDongleSections(DONGLE_CONF_PATH);
+                if (latest.has(op.slot) || [...latest.values()].some(section => section.imei === op.imei)) {
+                    skipped.push({ imei: op.imei, slot: op.slot, reason: 'slot or modem configured meanwhile' });
+                    continue;
+                }
+                assertAuthorized();
+                const backup = appendSection(DONGLE_CONF_PATH, buildSectionBlock({
+                    slot: op.slot, imei: op.imei, imsi: op.imsi, baud: candidate.baud,
+                    audioPort: pinned.audioPort, dataPort: pinned.dataPort
+                }));
+                appendDongleRestartAudit({
+                    type: 'provision', phase: 'auto_created', dongleId: op.slot, imei: op.imei,
+                    audioPort: pinned.audioPort, dataPort: pinned.dataPort, backup, source
+                });
+                // previous=null: a rollback removes the section it created.
+                adopted.push({ slot: op.slot, imei: op.imei, created: true, previous: null, backup, candidate });
+                continue;
+            }
+            if (op.kind === 'blocked') skipped.push({ imei: op.imei, reason: `no empty slot and the ${DONGLE_MAX_AUTO_SLOTS}-slot limit is reached (add one manually)` });
         }
         let states = await dongleStates();
         normalized = await normalizeConfiguredSlots(readDongleSections(DONGLE_CONF_PATH), states, authorized, backingOff);
@@ -14999,6 +15052,7 @@ async function runAdoptionPass(trigger) {
                 continue;
             }
             if (usable(states.get(item.slot))) continue;
+            if (holdForVerification(applied, item, item.previous, { restored: Object.keys(item.previous) })) continue;
             // Reverting a pure respelling cannot make the modem healthier (same
             // device either way) and guarantees the next pass rewrites it and
             // reloads chan_dongle again: a reload/rollback loop that kept a
@@ -15024,7 +15078,7 @@ async function runAdoptionPass(trigger) {
         // Resolve ports first, then repeat live safety immediately before writing.
         for (const candidate of candidates) {
             if (applyDeferred) break;
-            if (!candidate.configured || !candidate.slot || pending(candidate.slot) || usable(states.get(candidate.slot))) continue;
+            if (!candidate.configured || !candidate.slot || pending(candidate.slot) || adoptionVerifying.has(candidate.slot) || usable(states.get(candidate.slot))) continue;
             if (backingOff(candidate.slot)) {
                 skipped.push({ imei: candidate.imei, slot: candidate.slot, reason: 'backing off after a rolled-back change' });
                 continue;
@@ -15038,7 +15092,7 @@ async function runAdoptionPass(trigger) {
             const pinned = await repairPinningFields(candidate, section);
             if (!pinned.audioPort || !pinned.dataPort) { skipped.push({ imei: candidate.imei, reason: 'ports unresolved' }); continue; }
             if (section.audio === pinned.audioPort && section.data === pinned.dataPort) continue;
-            await dongleRuntime.requireIdle([candidate.slot]);
+            await dongleRuntime.requireIdle([candidate.slot], { scope: 'targets' });
             if (!recoveryEligible(readDongleSections(DONGLE_CONF_PATH).get(candidate.slot))) continue;
             assertAuthorized();
             upsertSection(DONGLE_CONF_PATH, candidate.slot, { audio: pinned.audioPort, data: pinned.dataPort });
@@ -15056,7 +15110,9 @@ async function runAdoptionPass(trigger) {
             repairDeferred = Boolean(repairApplied.deferred);
             if (!repairDeferred) {
                 for (const item of pinTargets) {
-                    if (!usable(states.get(item.slot))) await rollback(item, item.previous, { restoredPorts: true });
+                    if (usable(states.get(item.slot))) continue;
+                    if (holdForVerification(repairApplied, item, item.previous, { restoredPorts: true })) continue;
+                    await rollback(item, item.previous, { restoredPorts: true });
                 }
             }
         }
@@ -15065,7 +15121,9 @@ async function runAdoptionPass(trigger) {
         // activate it. Only a completed reload can prove a slot unusable.
         for (const item of adopted) {
             if (applyDeferred || pending(item.slot) || usable(states.get(item.slot))) continue;
-            await rollback(item, item.reclaimed ? item.previous : null, { restoredImei: item.previous?.imei });
+            const restore = item.reclaimed ? item.previous : null;
+            if (holdForVerification(applied, item, restore, { restoredImei: item.previous?.imei })) continue;
+            await rollback(item, restore, { restoredImei: item.previous?.imei });
         }
         for (const item of refreshed) {
             if (applyDeferred || pending(item.slot) || usable(states.get(item.slot)) || !item.previous || !Object.keys(item.previous).length) continue;
@@ -15074,9 +15132,18 @@ async function runAdoptionPass(trigger) {
         for (const slot of new Set([...adopted, ...refreshed, ...normalized, ...pinTargets].map(item => item.slot))) {
             if (usable(states.get(slot))) clearAdoptionBackoff(slot);
         }
+        let verifyDueMs = null;
+        for (const entry of adoptionVerifying.values()) {
+            const due = Math.max(0, entry.deadline - Date.now());
+            verifyDueMs = verifyDueMs === null ? due : Math.min(verifyDueMs, due);
+        }
         return {
             success: !applyDeferred && !repairDeferred && !pendingRollback.length && !rollbackFailures.length && !applicationFailures.length,
             deferred: applyDeferred || repairDeferred,
+            verifying: [...adoptionVerifying.keys()],
+            // A deferred pass keeps the scheduler's short retry; it re-checks
+            // verification too.
+            ...(verifyDueMs !== null && !applyDeferred && !repairDeferred ? { retryInMs: verifyDueMs } : {}),
             adopted, refreshed, normalized, repaired, skipped, applied, rolledBack, pendingRollback, rollbackFailures,
             ...(applicationFailures.length ? { error: applicationFailures.join('; ') } : {})
         };
@@ -15204,9 +15271,11 @@ function scheduleAutoAdopt(trigger, options = {}) {
         }
         try {
             const result = await adoptDiscoveredDongles(trigger);
-            // One retained retry covers all events blocked by a running pass
-            // or an unresolved rollback. Do not replace a newer USB timer.
-            if (!autoAdoptTimer && (result.deferred || result.pendingRollback?.length)) {
+            // One retained retry covers all events blocked by a running pass,
+            // an unresolved rollback, or slots still booting under verification
+            // (re-checked at their settle deadline). Do not replace a newer USB
+            // timer.
+            if (!autoAdoptTimer && (result.deferred || result.pendingRollback?.length || result.verifying?.length)) {
                 let retryAt = Infinity;
                 for (const pending of result.pendingRollback || []) {
                     if (Number.isFinite(pending.retryAt)) retryAt = Math.min(retryAt, pending.retryAt);

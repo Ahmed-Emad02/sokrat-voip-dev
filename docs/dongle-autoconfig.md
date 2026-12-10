@@ -13,10 +13,20 @@ Use the model/interface inventory and `/dev/serial/by-path/...` bindings.
 The physical USB port is stable while `/dev/ttyUSB*` enumeration numbers and
 the fleet's colliding Huawei `by-id` names are not.
 
-Discovery may fill or repair existing slots; it does not create additional
-capacity slots. A modem needs an available slot before it can be adopted.
-Serial probing must not open any interface of a modem already owned by
+Modems are plug-and-play. Automatic adoption fills an empty or vacant slot
+first and otherwise creates the lowest unused `dongleN` for the new modem,
+so any number of sticks plugged together all come up. Creation stops at 64
+automatic slots (`SOKRAT_DONGLE_MAX_AUTO_SLOTS`, 1-256); a modem beyond the
+limit is reported blocked. The manual lifecycle policy still blocks automatic
+writes. Serial probing must not open any interface of a modem already owned by
 another process. Unknown models and unknown ownership fail closed.
+
+A slot follows its modem (IMEI) and pinned USB ports, never the SIM. A SIM
+swap needs no reconfiguration: chan_dongle reads the new SIM itself, while
+rewriting `imsi=` would restart a modem that is already Free on the new SIM.
+The live IMSI is logged; `imsi=` in a section records the SIM present when the
+modem was adopted. A modem moved to another port is re-pinned by the repair
+step, and a modem reseated into its own port is started by the hotplug kick.
 
 **Add** offers empty reservations first and fills them without replacing the
 slot's other settings. Discovered modems use an exact USB topology and a
@@ -29,8 +39,8 @@ are retired. Do not install or invoke them.
 
 ## Automatic reconciliation
 
-The Node application schedules reconciliation after startup, USB-link changes,
-and live/configured IMSI drift. Settings are in
+The Node application schedules reconciliation after startup and USB-link
+changes. Settings are in
 `/etc/sokrat/dongle-auto-adopt.json`. USB events use trailing debounce and an
 enumeration-readiness check rather than a periodic port-probing loop. A pass
 requested while another one is running reruns on the next quiet-window tick
@@ -45,8 +55,21 @@ one or two sticks; `SOKRAT_DONGLE_PROBE_TIMEOUT_MS` overrides it. A scan that
 still times out defers the pass and is retried instead of silently ending
 adoption.
 
-Configuration writes preserve unrelated sections and metadata. Active or
-unknown call/SMS state postpones disruptive operations. Deferred work retries
+Configuration writes preserve unrelated sections and metadata. An adoption
+reload only requires the slots it changes to be idle: the patched driver's
+`module reload` restarts only a pvt whose own section changed (gracefully,
+once that pvt is idle), starts new pvts at once and leaves unchanged pvts
+running, so calls or booting modems on other dongles no longer hold back new
+modems. Other slots must still report their intent, and a slot stopped at
+runtime is never restarted by the reload. Restart, USB rebind and rollback keep
+the fleet-wide rule: active or unknown call/SMS state on any slot postpones
+them.
+
+A pass that is waiting up to 90 s for freshly activated modems to report Free
+stops waiting when more modems are plugged meanwhile. Its slots keep their
+settle deadline and later passes verify them: a slot that comes up is kept, one
+still down after the deadline is rolled back. The new batch is therefore not
+queued behind the boot of the previous one. Deferred work retries
 without requiring another USB event. A reload that is merely deferred (active
 call, queued AT task, pending rollback) keeps the sections that were already
 written; the next pass activates them, so a modem that is still booting is not

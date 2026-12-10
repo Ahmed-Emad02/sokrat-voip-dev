@@ -80,6 +80,7 @@ class AdoptionSim {
         this.configPath = path.join(this.directory, 'dongle.conf');
         fs.writeFileSync(this.configPath, config);
         this.loaded = new Map();
+        this.starts = new Map();
         this.scheduler = null;
         this._loadInitial();
         for (const modem of this.modems) {
@@ -112,6 +113,7 @@ class AdoptionSim {
             this.loaded.set(slot, null);
             return;
         }
+        this.starts.set(slot, (this.starts.get(slot) || 0) + 1);
         this.loaded.set(slot, {
             imei: modem.imei,
             audio: String(section.audio || '').trim(),
@@ -170,6 +172,7 @@ class AdoptionSim {
         const state = this.stateOf(slot);
         const live = this.loaded.get(slot);
         const initializing = state === 'Not initialized';
+        const inCall = this.callActive(slot);
         const fields = {
             Device: slot,
             State: state,
@@ -179,7 +182,7 @@ class AdoptionSim {
             IMSI: '-',
             'Current device state': live && live.stopped ? 'stop' : 'start',
             'Desired device state': live && live.stopped ? 'stop' : 'start',
-            'Calls/Channels': 0, Active: 0, Held: 0, Dialing: 0, Alerting: 0, Incoming: 0,
+            'Calls/Channels': inCall ? 1 : 0, Active: inCall ? 1 : 0, Held: 0, Dialing: 0, Alerting: 0, Incoming: 0,
             Waiting: 0, Releasing: 0, Initializing: 0,
             // chan_dongle enqueues the whole initialization as AT tasks.
             'Tasks in queue': initializing ? 1 : 0,
@@ -207,10 +210,16 @@ class AdoptionSim {
         return this.modems.filter(modem => modem.present && !owned.has(modem.imei));
     }
 
+    callActive(slot) {
+        const call = this.activeCall;
+        return Boolean(call && this.now >= call.startAt && this.now < call.endAt && (!slot || slot === (call.slot || 'dongle0')));
+    }
+
     run = async command => {
         if (command === 'core show channels') {
-            const call = this.activeCall && this.now >= this.activeCall.startAt && this.now < this.activeCall.endAt;
-            return call ? 'Dongle/dongle0-0001 Up AppDial\n1 active channel\n' : '0 active channels\n0 active calls\n';
+            return this.callActive()
+                ? `Dongle/${this.activeCall.slot || 'dongle0'}-0001 Up AppDial\n1 active channel\n`
+                : '0 active channels\n0 active calls\n';
         }
         if (command === 'dongle show devices') return this.devicesTable();
         const detail = /^dongle show device state (dongle\d+)$/.exec(command);
@@ -366,7 +375,14 @@ function createAdoptionSim(options) {
     // ── adoption pass ───────────────────────────────────────────────────
     const passSource = sliceBetween(source, 'async function runAdoptionPass(trigger) {', '\n/**');
     const backoff = new Map();
+    let adoptContext = null;
     const passContext = {
+        adoptionVerifying: new Map(),
+        Date: { now: () => sim.now },
+        adoptionRequestedDuringPass: () => Boolean(adoptContext && adoptContext.adoptQueued),
+        DONGLE_MAX_AUTO_SLOTS: options.maxAutoSlots || 64,
+        appendSection: provisioning.appendSection,
+        buildSectionBlock: provisioning.buildSectionBlock,
         DONGLE_CONF_PATH: sim.configPath,
         fs,
         samePhysicalPort: (left, right) => Boolean(left) && left === right,
@@ -422,17 +438,19 @@ function createAdoptionSim(options) {
         "\napp.get('/api/gsm-dongles/provision/auto'"
     );
     const adoptSource = sliceBetween(source, 'async function adoptDiscoveredDongles(', '\nlet autoAdoptFireAt = 0;');
-    const adoptDiscoveredDongles = vm.runInNewContext(`
-let adoptInFlight=false, adoptQueued=false, autoAdoptTimer=null, autoAdoptFireAt=0, autoAdoptDeadline=0;
-const AUTO_ADOPT_CAP_MS=15000, AUTO_ADOPT_QUIET_MS=1200;
-${adoptSource}
-adoptDiscoveredDongles;`, {
+    adoptContext = {
         autoProvisionAllowed,
         readLifecyclePolicy: () => POLICY,
         withProvisionLock: task => task(),
         runAdoptionPass,
         scheduleAutoAdopt: (trigger, scheduleOptions) => sim.scheduler.schedule(trigger, scheduleOptions)
-    });
+    };
+    // `var` so the pass can read the queued flag through the context object.
+    const adoptDiscoveredDongles = vm.runInNewContext(`
+var adoptInFlight=false, adoptQueued=false, autoAdoptTimer=null, autoAdoptFireAt=0, autoAdoptDeadline=0;
+const AUTO_ADOPT_CAP_MS=15000, AUTO_ADOPT_QUIET_MS=1200;
+${adoptSource}
+adoptDiscoveredDongles;`, adoptContext);
     const scheduler = vm.runInNewContext(`
 let autoAdoptTimer=null, autoAdoptFireAt=0, autoAdoptDeadline=0;
 const AUTO_ADOPT_CAP_MS=15000, AUTO_ADOPT_QUIET_MS=1200;

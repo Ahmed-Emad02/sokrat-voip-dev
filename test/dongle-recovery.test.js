@@ -444,6 +444,11 @@ function adoptionPass(f, { normalize = false, normalizedItem = null, reclaim = f
         samePhysicalPort: (a, b) => Boolean(a) && a === b,
         liveSlotPorts: async slot => f.livePorts(slot),
         adoptionPendingActivation: f.pendingActivation,
+        adoptionVerifying: f.verifying || (f.verifying = new Map()),
+        adoptionRequestedDuringPass: () => false,
+        DONGLE_MAX_AUTO_SLOTS: 64,
+        appendSection: provisioning.appendSection,
+        buildSectionBlock: provisioning.buildSectionBlock,
         readLifecyclePolicy: () => f.policy,
         autoProvisionAllowed,
         readDongleSections, slotIntentionallyDisabled, recoveryEligible,
@@ -481,7 +486,21 @@ function adoptionPass(f, { normalize = false, normalizedItem = null, reclaim = f
     });
 }
 
-for (const normalize of [false, true]) {
+// A SIM swap on a configured modem is not written to dongle.conf: chan_dongle
+// restarts a pvt whose imsi= changes, which took a modem that was already Free
+// on the new SIM offline again.
+test('production adoption leaves a swapped SIM out of dongle.conf and does not reload', async t => {
+    const f = fixture(t);
+    const result = await adoptionPass(f)('test');
+    assert.equal(result.success, true);
+    assert.equal(result.rolledBack.length, 0);
+    assert.equal(result.refreshed.length, 0);
+    assert.ok(result.skipped.some(entry => entry.slot === 'dongle0' && entry.reason === 'already configured'));
+    assert.equal(f.bytes(), CONFIG);
+    assert.deepEqual(f.mutations(), []);
+});
+
+for (const normalize of [true]) {
     test(`production adoption ${normalize ? 'normalization' : 'refresh'} rollback keeps unrelated slot intact`, async t => {
         const f = fixture(t);
         const result = await adoptionPass(f, { normalize })('test');
@@ -496,15 +515,15 @@ for (const normalize of [false, true]) {
     });
 }
 test('production adoption reports pending rollback when another slot becomes busy after apply', async t => {
-    const f = fixture(t);
+    const f = fixture(t, CONFIG.replace(/imei=123456789012345\nimsi=111111111111111\naudio=\/dev\/ttyUSB1\ndata=\/dev\/ttyUSB2/, 'imei='));
     f.beforeCommand = command => {
         if (command === 'module reload chan_dongle.so') f.details.set('dongle1', stateOutput('dongle1', 'Outgoing SMS'));
     };
-    const result = await adoptionPass(f)('test');
+    const result = await adoptionPass(f, { reclaim: true })('test');
     assert.equal(result.success, false);
     assert.equal(result.pendingRollback.length, 1);
     assert.equal(result.rolledBack.length, 0);
-    assert.equal(readDongleSections(f.configPath).get('dongle0').imsi, '444444444444444');
+    assert.equal(readDongleSections(f.configPath).get('dongle0').imei, '555555555555555');
     assert.deepEqual(f.mutations(), ['module reload chan_dongle.so']);
 });
 
@@ -568,8 +587,8 @@ test('an idle check that defers mid-pass keeps the sections already written', as
         pinningFieldsFor: async () => {
             pins += 1;
             // The second modem's idle check runs after the first section was
-            // written, and a call has landed in the meantime.
-            if (pins === 2) f.channels = 'Dongle/dongle9-0001 Up AppDial\n1 active channel\n';
+            // written, and its own slot has become busy in the meantime.
+            if (pins === 2) f.channels = 'Dongle/dongle1-0001 Up AppDial\n1 active channel\n';
             return { audioPort: '/dev/null', dataPort: '/dev/zero' };
         }
     } })('test');
@@ -773,9 +792,9 @@ test('watchdog checks config again after the last safety query before a restart'
 });
 
 test('production adoption surfaces a rejected targeted stop instead of reporting rollback success', async t => {
-    const f = fixture(t);
+    const f = fixture(t, CONFIG.replace(/imei=123456789012345\nimsi=111111111111111\naudio=\/dev\/ttyUSB1\ndata=\/dev\/ttyUSB2/, 'imei='));
     f.commandResult = command => command.startsWith('dongle stop') ? '[dongle0] Device not found\n' : undefined;
-    const result = await adoptionPass(f)('test');
+    const result = await adoptionPass(f, { reclaim: true })('test');
     assert.equal(result.success, false);
     assert.equal(result.rolledBack.length, 0);
     assert.equal(result.rollbackFailures.length, 1);
@@ -1095,18 +1114,19 @@ test('an explicit reload cannot implicitly apply a restored automatic rollback a
 
 test('automatic adoption rechecks authority after modem probe and idle awaits', async t => {
     for (const revokeAt of ['probe', 'idle']) {
-        const f = fixture(t);
+        const f = fixture(t, CONFIG.replace(/imei=123456789012345\nimsi=111111111111111\naudio=\/dev\/ttyUSB1\ndata=\/dev\/ttyUSB2/, 'imei='));
+        const initial = f.bytes();
         let idleQueries = 0;
         if (revokeAt === 'idle') f.beforeCommand = command => {
             if (command === 'core show channels' && ++idleQueries === 2) f.policy = MANUAL_POLICY;
         };
         const overrides = revokeAt === 'probe' ? { probeUnconfiguredModems: async () => {
             f.policy = MANUAL_POLICY;
-            return [{ imei: '123456789012345', imsi: '444444444444444' }];
+            return [{ imei: '555555555555555', imsi: '444444444444444' }];
         } } : {};
-        const result = await adoptionPass(f, { overrides })('hotplug');
+        const result = await adoptionPass(f, { reclaim: true, overrides })('hotplug');
         assert.equal(result.policyRevoked, true);
-        assert.equal(f.bytes(), CONFIG);
+        assert.equal(f.bytes(), initial);
         assert.deepEqual(f.mutations(), []);
         assert.equal(result.retryInMs, null);
     }

@@ -133,3 +133,68 @@ ${source.slice(start, end)}
     assert.equal(scheduled[0].trigger, 'deferred');
     assert.equal(scheduled[0].options.settleMs, 1200, 'it runs on the quiet-window tick, not the 15 s cap');
 });
+
+// ── plug-and-play: any number of sticks, busy PBX, staggered batches ─────
+
+const BASE_CONFIG = '[general]\ninterval=15\n\n[defaults]\ncontext=from-dongle-custom\ninitstate=start\n';
+const allFree = (sim, count) => () => sim.adopted().length === count && sim.adopted().every(item => item.state === 'Free');
+
+test('with no empty slots, every plugged modem gets a new slot of its own', async t => {
+    const modems = hardware(4);
+    const sim = createAdoptionSim({ modems, config: BASE_CONFIG, perModemScanMs: 8000 });
+    t.after(() => sim.cleanup());
+    await sim.advance(180000, allFree(sim, 4));
+
+    assertAllAdopted(sim, modems);
+    assert.deepEqual(sim.adopted().map(item => item.slot).sort(), ['dongle0', 'dongle1', 'dongle2', 'dongle3']);
+    assert.equal(sim.reloads, 1, 'the created sections are applied by one reload');
+    assert.equal(sim.audit.filter(entry => entry.phase === 'auto_created').length, 4);
+    assert.ok(sim.now <= 90000, `adoption took ${sim.now.toFixed(1)} s (target 90 s)`);
+});
+
+test('automatic slot creation stops at the configured limit', async t => {
+    const modems = hardware(3);
+    const sim = createAdoptionSim({ modems, config: BASE_CONFIG, perModemScanMs: 8000, maxAutoSlots: 2 });
+    t.after(() => sim.cleanup());
+    await sim.advance(150000, allFree(sim, 2));
+    await sim.advance(sim.now + 20000);
+
+    assert.equal(sim.adopted().length, 2, 'only two slots may be created');
+    assert.equal(sim.audit.filter(entry => entry.phase === 'auto_created').length, 2);
+});
+
+test('a call on another dongle does not hold back new modems and is never restarted', async t => {
+    const busy = {
+        imei: '352215044519999', imsi: '602000000009999', appearAt: 0, bootMs: 0,
+        audioPort: '/dev/ttyUSB31', dataPort: '/dev/ttyUSB32',
+        byInterface: { 0: '/dev/ttyUSB30', 1: '/dev/ttyUSB31', 2: '/dev/ttyUSB32' }
+    };
+    const modems = hardware(3);
+    const config = `${BASE_CONFIG}\n[dongle0]\ntxgain=3\nrxgain=3\nimei=${busy.imei}\naudio=${busy.audioPort}\ndata=${busy.dataPort}\n`;
+    const sim = createAdoptionSim({ modems: [busy, ...modems], config, perModemScanMs: 8000 });
+    t.after(() => sim.cleanup());
+    sim.activeCall = { slot: 'dongle0', startAt: 0, endAt: 10 * 60 * 1000 };
+    await sim.advance(180000, allFree(sim, 4));
+
+    assertAllAdopted(sim, [busy, ...modems]);
+    assert.ok(sim.callActive('dongle0'), 'the call is still up when the new modems are Free');
+    assert.equal(sim.starts.get('dongle0'), 1, 'the dongle carrying the call was never restarted');
+    assert.ok(sim.now <= 90000, `adoption took ${sim.now.toFixed(1)} s with a call up (target 90 s)`);
+});
+
+test('a second batch plugged while the first is still booting does not wait for it to settle', async t => {
+    const modems = hardware(4).map((modem, index) => ({
+        ...modem,
+        // two sticks first, two more ~20 s later while the first two boot
+        appearAt: index < 2 ? 500 + index * 400 : 20000 + (index - 2) * 400
+    }));
+    const sim = createAdoptionSim({ modems, config: BASE_CONFIG, perModemScanMs: 8000 });
+    t.after(() => sim.cleanup());
+    await sim.advance(200000, allFree(sim, 4));
+
+    assertAllAdopted(sim, modems);
+    // Waiting for the first batch to settle first would take ~100 s.
+    assert.ok(sim.now <= 85000, `all four were Free only after ${sim.now.toFixed(1)} s`);
+    await sim.advance(sim.now + 120000);
+    assertAllAdopted(sim, modems);
+});
