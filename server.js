@@ -5513,9 +5513,28 @@ io.on('connection', async (socket) => {
 // Adding a modem is an explicit root action, never a background scan: it
 // rewrites dongle.conf and reloads chan_dongle for every dongle, so it must
 // never happen while calls are up or on a timer.
+/** Serial interfaces the probe has to visit; each silent tty costs ~2.5 s at
+ *  two bauds, so a fixed budget is wrong as soon as several modems are on the
+ *  bus (one stick alone always fits). */
+function dongleProbePortCount() {
+    try {
+        return fs.readdirSync('/dev/serial/by-path').length;
+    } catch (_) {
+        return 0;
+    }
+}
+
+/** Budget for one serial probe. Same scan as the install-time adopter, which
+ *  already uses 180 s because 60 s was too short on an 8-20 modem PBX. */
+function dongleProbeTimeoutMs() {
+    const override = Number(process.env.SOKRAT_DONGLE_PROBE_TIMEOUT_MS);
+    if (Number.isFinite(override) && override >= 10000) return Math.trunc(override);
+    return Math.min(180000, Math.max(30000, 15000 + dongleProbePortCount() * 5000));
+}
+
 async function probeUnconfiguredModems() {
     const stdout = await execFileAsync('python3', [path.join(__dirname, 'scripts', 'probe-dongle-serial.py')], {
-        timeout: 30000,
+        timeout: dongleProbeTimeoutMs(),
         maxBuffer: 1024 * 1024
     });
     const parsed = JSON.parse(String(stdout || '[]'));
@@ -14337,9 +14356,14 @@ async function applyProvisionedSlots(slots, source, authority = {}) {
 
     const reload = await dongleRuntime.reloadConfiguration(slots, source, authority);
     if (!reload.success) {
+        // A deferred reload (busy radio, active call, pending rollback) did not
+        // apply the file. Report live states and keep `deferred` separate from
+        // the per-slot failures: adoption keeps the written assignment for a
+        // retry, while the manual Add flow still rolls its own write back.
         return {
             reloaded: false, deferred: Boolean(reload.pending), error: reload.error || reload.reason,
-            failed: slots.map(slot => ({ slot, state: 'unknown' })), states: new Map()
+            failed: slots.map(slot => ({ slot, state: 'unknown' })),
+            states: await dongleStates().catch(() => new Map())
         };
     }
 
@@ -14393,8 +14417,15 @@ function noteAdoptionRollback(slot, now = Date.now()) {
 function clearAdoptionBackoff(slot) {
     adoptionBackoff.delete(slot);
 }
+
+// Slots whose section a pass wrote while the reload was deferred (busy radio,
+// active call, pending rollback). The assignment is kept; it only reaches the
+// driver on the next successful reload, so later passes carry these slots into
+// their activation set instead of treating the modem as unconfigured.
+const adoptionPendingActivation = new Set();
 let autoAdoptTimer = null;
 let adoptInFlight = false;
+let adoptQueued = false;
 
 // dongle.conf has one writer at a time: a manual add must not interleave with
 // an adoption pass (both append sections and then reload).
@@ -14785,6 +14816,7 @@ async function runAdoptionPass(trigger) {
     const applicationFailures = [];
     const skipped = [];
     const activatedSlots = new Set();
+    let applyDeferred = false;
     const source = `auto:${trigger}`;
     const autonomous = trigger !== 'manual';
     const authorized = () => !autonomous || autoProvisionAllowed(readLifecyclePolicy());
@@ -14815,9 +14847,27 @@ async function runAdoptionPass(trigger) {
     async function apply(slots, suffix = '') {
         assertAuthorized();
         const result = await applyProvisionedSlots(slots, `${source}${suffix}`, { autonomous });
-        if (result.reloaded) for (const slot of slots) activatedSlots.add(slot);
+        if (result.deferred) {
+            for (const slot of slots) adoptionPendingActivation.add(slot);
+        } else if (result.reloaded) {
+            for (const slot of slots) {
+                activatedSlots.add(slot);
+                adoptionPendingActivation.delete(slot);
+            }
+        }
         if (result.error) applicationFailures.push(result.error);
         return result;
+    }
+    /** A timed-out serial scan is transient (USB bus busy, firmware slow to
+     *  answer); keep written sections and ask the scheduler for a retry. */
+    async function probeForAdoption() {
+        try {
+            return await probeUnconfiguredModems();
+        } catch (error) {
+            error.deferred = true;
+            if (!Number.isFinite(error.retryInMs)) error.retryInMs = 60000;
+            throw error;
+        }
     }
     try {
         assertAuthorized();
@@ -14830,7 +14880,7 @@ async function runAdoptionPass(trigger) {
         await dongleRuntime.requireIdle();
         let sections = readDongleSections(DONGLE_CONF_PATH);
         assertAuthorized();
-        const probed = await probeUnconfiguredModems();
+        const probed = await probeForAdoption();
         assertAuthorized();
         const candidates = annotateCandidates(probed, sections);
         const seenSlots = new Set(candidates.filter(item => item.slot).map(item => item.slot));
@@ -14905,13 +14955,49 @@ async function runAdoptionPass(trigger) {
         }
         let states = await dongleStates();
         normalized = await normalizeConfiguredSlots(readDongleSections(DONGLE_CONF_PATH), states, authorized, backingOff);
-        const touched = [...new Set([...adopted, ...refreshed, ...normalized].map(item => item.slot))];
+        // Sections kept from an earlier deferred reload are already in the file
+        // but not in the driver. Reload them with this pass; drop the intent if
+        // the slot was removed/disabled or its hardware is no longer present.
+        const pendingActivation = [];
+        for (const slot of [...adoptionPendingActivation]) {
+            const section = readDongleSections(DONGLE_CONF_PATH).get(slot);
+            if (!recoveryEligible(section) || slotIntentionallyDisabled(section)) {
+                adoptionPendingActivation.delete(slot);
+                continue;
+            }
+            if (backingOff(slot)) continue;
+            const ports = [section.audio, section.data].map(port => String(port || '').trim());
+            // Unplugged hardware is not a reason to drop the assignment: the
+            // link-arrival pass will reload it when the modem is back.
+            if (ports.some(port => !port || !fs.existsSync(port))) continue;
+            if (usable(states.get(slot))) {
+                // Already live: only a port/identity write that the running
+                // driver has not read yet still needs this reload.
+                const live = await liveSlotPorts(slot);
+                if (samePhysicalPort(section.audio, live.audio) && samePhysicalPort(section.data, live.data)) {
+                    adoptionPendingActivation.delete(slot);
+                    continue;
+                }
+            }
+            pendingActivation.push(slot);
+        }
+        const touched = [...new Set([
+            ...adopted.map(item => item.slot),
+            ...refreshed.map(item => item.slot),
+            ...normalized.map(item => item.slot),
+            ...pendingActivation
+        ])];
         let applied = null;
         if (touched.length) {
             applied = await apply(touched);
             states = applied.states;
+            applyDeferred = Boolean(applied.deferred);
         }
         for (const item of normalized) {
+            if (applyDeferred) {
+                skipped.push({ slot: item.slot, reason: 'activation deferred; assignment kept' });
+                continue;
+            }
             if (usable(states.get(item.slot))) continue;
             // Reverting a pure respelling cannot make the modem healthier (same
             // device either way) and guarantees the next pass rewrites it and
@@ -14928,8 +15014,16 @@ async function runAdoptionPass(trigger) {
             }
             await rollback(item, item.previous, { restored: Object.keys(item.previous) });
         }
+        // A deferred main reload will not apply port repairs either; leaving
+        // them for the retry avoids writing more config that cannot activate.
+        if (applyDeferred) {
+            for (const candidate of candidates) {
+                if (candidate.configured && candidate.slot) skipped.push({ imei: candidate.imei, slot: candidate.slot, reason: 'activation deferred; repair left for the retry' });
+            }
+        }
         // Resolve ports first, then repeat live safety immediately before writing.
         for (const candidate of candidates) {
+            if (applyDeferred) break;
             if (!candidate.configured || !candidate.slot || pending(candidate.slot) || usable(states.get(candidate.slot))) continue;
             if (backingOff(candidate.slot)) {
                 skipped.push({ imei: candidate.imei, slot: candidate.slot, reason: 'backing off after a rolled-back change' });
@@ -14955,51 +15049,68 @@ async function runAdoptionPass(trigger) {
             pinTargets.push({ slot: candidate.slot, previous: { audio: section.audio || null, data: section.data || null } });
             repaired.push({ slot: candidate.slot, audioPort: pinned.audioPort, dataPort: pinned.dataPort });
         }
+        let repairDeferred = false;
         if (pinTargets.length) {
             const repairApplied = await apply(pinTargets.map(item => item.slot), ':repair');
             states = repairApplied.states;
-            for (const item of pinTargets) {
-                if (!usable(states.get(item.slot))) await rollback(item, item.previous, { restoredPorts: true });
+            repairDeferred = Boolean(repairApplied.deferred);
+            if (!repairDeferred) {
+                for (const item of pinTargets) {
+                    if (!usable(states.get(item.slot))) await rollback(item, item.previous, { restoredPorts: true });
+                }
             }
         }
+        // A deferred reload did not fail the assignment: keep every written
+        // section, skip the rollback/backoff cycle, and let the next pass
+        // activate it. Only a completed reload can prove a slot unusable.
         for (const item of adopted) {
-            if (pending(item.slot) || usable(states.get(item.slot))) continue;
+            if (applyDeferred || pending(item.slot) || usable(states.get(item.slot))) continue;
             await rollback(item, item.reclaimed ? item.previous : null, { restoredImei: item.previous?.imei });
         }
         for (const item of refreshed) {
-            if (pending(item.slot) || usable(states.get(item.slot)) || !item.previous || !Object.keys(item.previous).length) continue;
+            if (applyDeferred || pending(item.slot) || usable(states.get(item.slot)) || !item.previous || !Object.keys(item.previous).length) continue;
             await rollback(item, item.previous, { restored: Object.keys(item.previous) });
         }
         for (const slot of new Set([...adopted, ...refreshed, ...normalized, ...pinTargets].map(item => item.slot))) {
             if (usable(states.get(slot))) clearAdoptionBackoff(slot);
         }
         return {
-            success: !pendingRollback.length && !rollbackFailures.length && !applicationFailures.length,
+            success: !applyDeferred && !repairDeferred && !pendingRollback.length && !rollbackFailures.length && !applicationFailures.length,
+            deferred: applyDeferred || repairDeferred,
             adopted, refreshed, normalized, repaired, skipped, applied, rolledBack, pendingRollback, rollbackFailures,
             ...(applicationFailures.length ? { error: applicationFailures.join('; ') } : {})
         };
     } catch (error) {
         // A later operation can become busy after earlier sections were written.
-        // Retain the earliest field values, without restoring a whole-file backup
-        // or undoing slots that are already healthy/in a call.
-        const originals = new Map();
-        for (const item of [...refreshed, ...adopted, ...normalized, ...pinTargets]) {
-            if (!item.previous) continue;
-            let previous = item.previous;
-            if (item.respelledOnly) {
-                // Same device under a stable name: nothing to undo for the ports.
-                const { audio, data, ...rest } = previous;
-                previous = rest;
+        // A deferred pass did not apply or reject them: keep the written
+        // sections dormant and retry activation later. Any other failure
+        // restores the earliest field values, without a whole-file backup or
+        // undoing slots that are already healthy/in a call.
+        if (error.deferred) {
+            for (const item of [...adopted, ...refreshed, ...normalized, ...pinTargets]) {
+                if (item.slot) adoptionPendingActivation.add(item.slot);
             }
-            if (Object.keys(previous).length) originals.set(item.slot, { ...previous, ...originals.get(item.slot) });
-        }
-        const live = await dongleStates().catch(() => new Map());
-        for (const [slot, previous] of originals) {
-            if (!pending(slot) && !usable(live.get(slot))) await rollback({ slot }, previous, { restored: Object.keys(previous) });
+        } else {
+            const originals = new Map();
+            for (const item of [...refreshed, ...adopted, ...normalized, ...pinTargets]) {
+                if (!item.previous) continue;
+                let previous = item.previous;
+                if (item.respelledOnly) {
+                    // Same device under a stable name: nothing to undo for the ports.
+                    const { audio, data, ...rest } = previous;
+                    previous = rest;
+                }
+                if (Object.keys(previous).length) originals.set(item.slot, { ...previous, ...originals.get(item.slot) });
+            }
+            const live = await dongleStates().catch(() => new Map());
+            for (const [slot, previous] of originals) {
+                if (!pending(slot) && !usable(live.get(slot))) await rollback({ slot }, previous, { restored: Object.keys(previous) });
+            }
         }
         const retry = !autonomous && error.deferred ? scheduleAutoAdopt('deferred') : null;
         return {
-            success: false, policyRevoked: Boolean(error.policyRevoked), deferred: Boolean(error.deferred), retryInMs: retry ? retry.scheduledInMs : null,
+            success: false, policyRevoked: Boolean(error.policyRevoked), deferred: Boolean(error.deferred),
+            retryInMs: retry ? retry.scheduledInMs : (Number.isFinite(error.retryInMs) ? error.retryInMs : null),
             adopted, refreshed, normalized, repaired, skipped, rolledBack, pendingRollback, rollbackFailures, error: error.message
         };
     }
@@ -15014,6 +15125,10 @@ async function adoptDiscoveredDongles(trigger = 'manual') {
 		return { success: false, skipped: true, reason: 'manual lifecycle policy' };
 	}
     if (adoptInFlight) {
+        // Remember that a settled set of events still needs a pass; waiting for
+        // the deferred-event retry (up to the 15 s cap) serializes each modem's
+        // boot behind the previous pass. Run on the quiet-window tick instead.
+        if (trigger !== 'manual') adoptQueued = true;
         return { success: false, deferred: trigger !== 'manual', reason: 'adoption already running', adopted: [], skipped: [] };
     }
     adoptInFlight = true;
@@ -15021,6 +15136,10 @@ async function adoptDiscoveredDongles(trigger = 'manual') {
         return await withProvisionLock(() => runAdoptionPass(trigger));
     } finally {
         adoptInFlight = false;
+        if (adoptQueued) {
+            adoptQueued = false;
+            scheduleAutoAdopt('deferred', { settleMs: AUTO_ADOPT_QUIET_MS, capMs: AUTO_ADOPT_QUIET_MS });
+        }
     }
 }
 
@@ -15092,9 +15211,14 @@ function scheduleAutoAdopt(trigger, options = {}) {
                 for (const pending of result.pendingRollback || []) {
                     if (Number.isFinite(pending.retryAt)) retryAt = Math.min(retryAt, pending.retryAt);
                 }
+                const retryInMs = Number.isFinite(result.retryInMs) && result.retryInMs >= 0
+                    ? result.retryInMs
+                    : null;
                 const delay = Number.isFinite(retryAt)
                     ? Math.max(AUTO_ADOPT_QUIET_MS, retryAt - Date.now())
-                    : AUTO_ADOPT_CAP_MS;
+                    : retryInMs !== null
+                        ? Math.max(AUTO_ADOPT_QUIET_MS, retryInMs)
+                        : AUTO_ADOPT_CAP_MS;
                 scheduleAutoAdopt('deferred', { settleMs: delay, capMs: delay });
             }
         } catch (error) {

@@ -436,8 +436,14 @@ function adoptionPass(f, { normalize = false, normalizedItem = null, reclaim = f
     assert.ok(start >= 0, 'runAdoptionPass anchor must exist');
     const end = server.indexOf('\n/**', start);
     assert.ok(end > start, 'runAdoptionPass end anchor must exist');
+    if (!f.pendingActivation) f.pendingActivation = new Set();
+    if (!f.livePorts) f.livePorts = () => ({ audio: null, data: null });
     return vm.runInNewContext(`${server.slice(start, end)}\nrunAdoptionPass;`, {
         DONGLE_CONF_PATH: f.configPath,
+        fs,
+        samePhysicalPort: (a, b) => Boolean(a) && a === b,
+        liveSlotPorts: async slot => f.livePorts(slot),
+        adoptionPendingActivation: f.pendingActivation,
         readLifecyclePolicy: () => f.policy,
         autoProvisionAllowed,
         readDongleSections, slotIntentionallyDisabled, recoveryEligible,
@@ -500,6 +506,81 @@ test('production adoption reports pending rollback when another slot becomes bus
     assert.equal(result.rolledBack.length, 0);
     assert.equal(readDongleSections(f.configPath).get('dongle0').imsi, '444444444444444');
     assert.deepEqual(f.mutations(), ['module reload chan_dongle.so']);
+});
+
+// Regression: a reload deferred by an active call/queued AT task is not a
+// failed assignment. Rolling it back stopped the modem that was merely still
+// booting, then a 60 s adoption backoff blocked its slot, so a batch of modems
+// turned into a chain of rollbacks and retries.
+test('a deferred activation reload keeps the newly written slot and activates it next pass', async t => {
+    const f = fixture(t);
+    f.backoff = new Map();
+    const applied = [];
+    const reclaim = {
+        probeUnconfiguredModems: async () => [{ imei: '555555555555555', imsi: '666666666666666' }],
+        findVacantSlots: () => ['dongle0'],
+        pinningFieldsFor: async () => ({ audioPort: '/dev/null', dataPort: '/dev/zero' })
+    };
+    const first = await adoptionPass(f, { overrides: {
+        ...reclaim,
+        applyProvisionedSlots: async slots => {
+            applied.push([...slots]);
+            return { reloaded: false, deferred: true, states: new Map(f.states), failed: slots.map(slot => ({ slot, state: 'unknown' })) };
+        }
+    } })('test');
+    assert.equal(first.deferred, true);
+    assert.equal(first.rolledBack.length, 0);
+    assert.equal(first.pendingRollback.length, 0);
+    assert.equal(f.backoff.has('dongle0'), false, 'a deferral must not start the rollback backoff');
+    assert.equal(readDongleSections(f.configPath).get('dongle0').imei, '555555555555555');
+    assert.ok(f.pendingActivation.has('dongle0'), 'the kept section needs the next reload');
+    assert.deepEqual(f.mutations(), []);
+
+    f.states.set('dongle0', 'Free');
+    const second = await adoptionPass(f, { overrides: {
+        ...reclaim,
+        probeUnconfiguredModems: async () => [],
+        applyProvisionedSlots: async slots => {
+            applied.push([...slots]);
+            return { reloaded: true, deferred: false, states: new Map(f.states), failed: [] };
+        }
+    } })('deferred');
+    assert.deepEqual(applied.at(-1), ['dongle0'], 'the next pass reloads the kept section');
+    assert.equal(second.deferred, false);
+    assert.equal(f.pendingActivation.has('dongle0'), false);
+    assert.equal(readDongleSections(f.configPath).get('dongle0').imei, '555555555555555');
+});
+
+test('an idle check that defers mid-pass keeps the sections already written', async t => {
+    const empty = '[general]\ninterval=15\n[defaults]\ncontext=from-dongle-custom\n\n' +
+        '[dongle0]\ntxgain=3\nrxgain=3\nimei=\n\n[dongle1]\ntxgain=3\nrxgain=3\nimei=\n';
+    const f = fixture(t, empty);
+    f.backoff = new Map();
+    f.states.set('dongle0', 'Not connected');
+    f.states.set('dongle1', 'Not connected');
+    let pins = 0;
+    const result = await adoptionPass(f, { overrides: {
+        probeUnconfiguredModems: async () => [
+            { imei: '555555555555555', imsi: '666666666666666' },
+            { imei: '777777777777777', imsi: '888888888888888' }
+        ],
+        findVacantSlots: () => ['dongle0', 'dongle1'],
+        pinningFieldsFor: async () => {
+            pins += 1;
+            // The second modem's idle check runs after the first section was
+            // written, and a call has landed in the meantime.
+            if (pins === 2) f.channels = 'Dongle/dongle9-0001 Up AppDial\n1 active channel\n';
+            return { audioPort: '/dev/null', dataPort: '/dev/zero' };
+        }
+    } })('test');
+    assert.equal(result.deferred, true);
+    assert.equal(result.rolledBack.length, 0);
+    assert.equal(result.pendingRollback.length, 0);
+    assert.equal(f.backoff.has('dongle0'), false);
+    assert.equal(readDongleSections(f.configPath).get('dongle0').imei, '555555555555555');
+    assert.equal(f.pendingActivation.has('dongle0'), true);
+    assert.equal(f.pendingActivation.has('dongle1'), false, 'nothing was written for the modem after the deferral');
+    assert.deepEqual(f.mutations(), []);
 });
 
 test('production reclaim failure restores the original empty reserved section', async t => {

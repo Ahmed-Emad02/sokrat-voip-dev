@@ -32,11 +32,26 @@ are retired. Do not install or invoke them.
 The Node application schedules reconciliation after startup, USB-link changes,
 and live/configured IMSI drift. Settings are in
 `/etc/sokrat/dongle-auto-adopt.json`. USB events use trailing debounce and an
-enumeration-readiness check rather than a periodic port-probing loop.
+enumeration-readiness check rather than a periodic port-probing loop. A pass
+requested while another one is running reruns on the next quiet-window tick
+instead of waiting for the 15 s retry cap, so a modem that enumerates late is
+not serialized behind the boot of the earlier batch.
+
+One adoption pass probes every unconfigured modem on the bus, and the serial
+probe visits every tty of each modem at two bauds. Its timeout therefore grows
+with the number of `/dev/serial/by-path` links (30 s floor, 180 s cap, 15 s
+headroom plus 5 s per link) instead of staying at a fixed 30 s that only fits
+one or two sticks; `SOKRAT_DONGLE_PROBE_TIMEOUT_MS` overrides it. A scan that
+still times out defers the pass and is retried instead of silently ending
+adoption.
 
 Configuration writes preserve unrelated sections and metadata. Active or
 unknown call/SMS state postpones disruptive operations. Deferred work retries
-without requiring another USB event. Failed changes are rolled back per slot;
+without requiring another USB event. A reload that is merely deferred (active
+call, queued AT task, pending rollback) keeps the sections that were already
+written; the next pass activates them, so a modem that is still booting is not
+rolled back and its slot does not enter the rollback backoff. Only a completed
+reload can reject an assignment. Failed changes are rolled back per slot;
 if the expected modem comes up on the assigned ports before a deferred rollback
 starts, the working assignment is kept. Rollback never unloads the entire
 dongle module.
