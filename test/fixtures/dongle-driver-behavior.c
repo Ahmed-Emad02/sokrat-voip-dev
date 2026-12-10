@@ -102,8 +102,9 @@ static int ast_timer_fd(struct ast_timer *t) { (void)t; return -1; }
 static int ast_timer_set_rate(struct ast_timer *t, unsigned rate) { (void)t; (void)rate; return 0; }
 static void ast_timer_close(struct ast_timer *t) { (void)t; }
 static void ast_dsp_digitreset(struct ast_dsp *d) { (void)d; }
-static void ast_dsp_free(struct ast_dsp *d) { free(d); }
-static struct ast_dsp *ast_dsp_new(void) { abort(); }
+static int dsp_allocs, dsp_frees;
+static void ast_dsp_free(struct ast_dsp *d) { dsp_frees++; free(d); }
+static struct ast_dsp *ast_dsp_new(void) { dsp_allocs++; return calloc(1, 64); }
 static void ast_dsp_set_features(struct ast_dsp *d, int v) { (void)d; (void)v; }
 static void ast_dsp_set_digitmode(struct ast_dsp *d, int v) { (void)d; (void)v; }
 static int ast_queue_control(struct ast_channel *c, int control) { c->controls++; c->control=control; return 0; }
@@ -184,4 +185,18 @@ static void reload_preserves_restart(void) {
  struct pvt p; init(&p); part(&p); pvt_config_t settings=p.settings; strcpy(settings.unique.data_tty,"/dev/offline-fixture"); assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(p.desired_state==DEV_STATE_RESTARTED); assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(p.desired_state==DEV_STATE_RESTARTED && p.restart_time==RESTATE_TIME_CONVENIENT && wakeups==0); finish_part(&p,RES_OK); assert(p.restart_time==RESTATE_TIME_NOW && wakeups==1);
  init(&p); assert(pvt_enabled(&p)); p.terminate_monitor=1; assert(!pvt_enabled(&p));
 }
-int main(void) { barrier(CMD_AT_CMGR,RES_CMGR); barrier(CMD_AT_CMGS,RES_SMS_PROMPT); bounded_probe(); busy_context(RES_BUSY,AST_CONTROL_BUSY,0); busy_context(RES_NO_CARRIER,AST_CONTROL_CONGESTION,0); busy_context(RES_NO_DIALTONE,AST_CONTROL_CONGESTION,1); immediate_hangup(); sms_ownership(); reload_preserves_restart(); trace_records(); puts("dongle queue/response behavior: ok"); return 0; }
+/* A reload re-runs pvt_reconfigure for every device: an unchanged dtmf mode must
+ * keep the live detector (no reset mid-call, no leaked ast_dsp; ASan checks the
+ * leak), and only a real mode change replaces it. */
+static void reload_keeps_dsp(void) {
+ struct pvt p; init(&p); p.settings.shared.dtmf=DC_DTMF_SETTING_RELAX; dsp_allocs=dsp_frees=0;
+ pvt_dsp_setup(&p,"fixture",DC_DTMF_SETTING_RELAX); assert(p.dsp && dsp_allocs==1 && p.real_dtmf==DC_DTMF_SETTING_RELAX);
+ struct ast_dsp *live=p.dsp; pvt_config_t settings=p.settings;
+ for (int i=0;i<3;i++) { assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(p.dsp==live && dsp_allocs==1 && dsp_frees==0); }
+ assert(p.desired_state==DEV_STATE_STARTED);
+ pvt_dsp_setup(&p,"fixture",DC_DTMF_SETTING_INBAND); assert(p.dsp && dsp_allocs==2 && dsp_frees==1 && p.real_dtmf==DC_DTMF_SETTING_INBAND);
+ assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(p.dsp && dsp_allocs==3 && dsp_frees==2 && p.real_dtmf==DC_DTMF_SETTING_RELAX);
+ settings.shared.dtmf=DC_DTMF_SETTING_OFF; assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(!p.dsp && dsp_frees==3 && p.real_dtmf==DC_DTMF_SETTING_OFF);
+ assert(pvt_reconfigure(&p,&settings,RESTATE_TIME_CONVENIENT)==0); assert(!p.dsp && dsp_allocs==3);
+}
+int main(void) { barrier(CMD_AT_CMGR,RES_CMGR); barrier(CMD_AT_CMGS,RES_SMS_PROMPT); bounded_probe(); busy_context(RES_BUSY,AST_CONTROL_BUSY,0); busy_context(RES_NO_CARRIER,AST_CONTROL_CONGESTION,0); busy_context(RES_NO_DIALTONE,AST_CONTROL_CONGESTION,1); immediate_hangup(); sms_ownership(); reload_preserves_restart(); reload_keeps_dsp(); trace_records(); puts("dongle queue/response behavior: ok"); return 0; }

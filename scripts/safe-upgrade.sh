@@ -858,7 +858,7 @@ ensure_db_column "synq_agent_status_definitions" "target_group" "VARCHAR(100) DE
 echo "  Database schema migrations complete. All PBX and CDR data preserved."
 
 # 4. Rebuild & Patch chan_dongle Module
-echo "[4/7] Applying Asterisk / chan_dongle stability patches (Call Waiting rejection, CRING detection, 20ms audio framing, modem pacing, and SMS/PDU memory safety)..."
+echo "[4/7] Applying Asterisk / chan_dongle stability patches (Call Waiting rejection, CRING detection, 20ms audio framing, modem pacing, SMS/PDU memory safety, and reload-safe DTMF detectors)..."
 DONGLE_HELPER="$INSTALL_DIR/scripts/dongle-module.sh"
 if [ ! -f "$DONGLE_HELPER" ] && [ -f "$(dirname "$0")/dongle-module.sh" ]; then
     DONGLE_HELPER="$(dirname "$0")/dongle-module.sh"

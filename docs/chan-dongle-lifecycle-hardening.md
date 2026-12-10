@@ -118,6 +118,17 @@ boundary is unchanged.
   channel locks and cannot back off. Transfers/pickups of dongle channels are
   the remaining lock-order exposure.
 
+## Reload keeps DTMF detectors (`chan_dongle-reload-dsp-reuse.patch`)
+
+- `module reload chan_dongle.so` runs `pvt_reconfigure()` for every device.
+  Upstream `pvt_dsp_setup()` then allocated a fresh DSP for each one and freed
+  the old detector only when the dtmf mode changed, so every reload leaked one
+  `ast_dsp` per device and reset DTMF detection on live calls.
+- Adoption reloads now run while other dongles carry calls. An unchanged mode
+  keeps the live detector; a changed mode always frees the old one first. The
+  compiled regression (`reload_keeps_dsp`, ASan) covers reloads, a per-channel
+  override returning to the configured mode, and `dtmf=off`.
+
 ## Verification and activation
 
 Use the actual pinned source, complete `asterisk/chan_dongle-series`, shared build

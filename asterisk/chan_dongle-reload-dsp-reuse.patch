@@ -1,0 +1,44 @@
+chan_dongle reload keeps unchanged DTMF detectors
+
+`module reload chan_dongle.so` runs pvt_reconfigure() for every configured
+device, and pvt_reconfigure() always called pvt_dsp_setup(). Upstream freed the
+old detector only when the dtmf mode changed, then allocated a new one
+unconditionally. Every reload therefore leaked one ast_dsp per device and reset
+DTMF detection on every live call, although only the devices whose own config
+changed are restarted.
+
+Sokrat reloads chan_dongle whenever a modem is adopted, now also while calls
+are up on other dongles. pvt_dsp_setup() now keeps the live detector when the
+effective mode is unchanged, and always frees the old detector before building
+a replacement (this also covers a per-channel dtmf override switching back to
+the configured mode).
+
+diff --git a/chan_dongle.c b/chan_dongle.c
+index f5658fa..e27349d 100644
+--- a/chan_dongle.c
++++ b/chan_dongle.c
+@@ -1710,14 +1710,17 @@ EXPORT_DEF char* rssi2dBm(int rssi, char * buf, unsigned len)
+ #/* */
+ EXPORT_DEF void pvt_dsp_setup(struct pvt * pvt, const char * id, dc_dtmf_setting_t dtmf_new)
+ {
+-	/* first remove dsp if off or changed */
+-	if(dtmf_new != CONF_SHARED(pvt, dtmf))
++	/* A config reload calls this for every device. Keep the live detector when
++	 * the effective mode is unchanged: replacing it would reset DTMF detection
++	 * mid-call and, as upstream did, leak the detector it overwrote. */
++	if(dtmf_new == pvt->real_dtmf && (pvt->dsp || dtmf_new == DC_DTMF_SETTING_OFF))
++		return;
++
++	/* otherwise always release the old detector before building a new one */
++	if(pvt->dsp)
+ 	{
+-		if(pvt->dsp)
+-		{
+-			ast_dsp_free(pvt->dsp);
+-			pvt->dsp = NULL;
+-		}
++		ast_dsp_free(pvt->dsp);
++		pvt->dsp = NULL;
+ 	}
+ 
+ 	/* wake up and initialize dsp */

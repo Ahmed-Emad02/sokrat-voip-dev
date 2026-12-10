@@ -137,8 +137,21 @@ test('the unreachable CLCC dead-call pass stays unreachable', t => {
 test('event tolerance patch is mandatory and shipped in the bundle', () => {
   const series = fs.readFileSync(path.join(root, 'asterisk', 'chan_dongle-series'), 'utf8')
     .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
-  assert.equal(series[series.length - 1], 'chan_dongle-event-tolerance.patch');
+  assert.ok(series.indexOf('chan_dongle-event-tolerance.patch') > series.indexOf('chan_dongle-call-lock-order.patch'));
   const binary = fs.readFileSync(path.join(root, 'installer-bundle', 'binaries', 'chan_dongle.so'));
   assert.ok(binary.includes(Buffer.from('reconciling with CLCC')));
   assert.ok(binary.includes(Buffer.from('left in modem storage')));
+});
+
+test('reload DSP reuse patch is mandatory, last in the series and shipped in the bundle', t => {
+  const series = fs.readFileSync(path.join(root, 'asterisk', 'chan_dongle-series'), 'utf8')
+    .split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  assert.equal(series[series.length - 1], 'chan_dongle-reload-dsp-reuse.patch');
+  const read = patchedSource(t);
+  if (!read) return t.skip('set DONGLE_SOURCE_REPO to a local chan_dongle checkout');
+  const fn = body(read('chan_dongle.c'), 'pvt_dsp_setup');
+  const keep = fn.indexOf('return');
+  assert.ok(keep > 0 && keep < fn.indexOf('ast_dsp_new'), 'an unchanged mode must return before allocating');
+  assert.ok(fn.indexOf('ast_dsp_free') < fn.indexOf('ast_dsp_new'), 'the old detector is released before a replacement is built');
+  assert.doesNotMatch(fn, /CONF_SHARED\s*\(\s*pvt\s*,\s*dtmf\s*\)/, 'compare against the live mode, not the stored config');
 });

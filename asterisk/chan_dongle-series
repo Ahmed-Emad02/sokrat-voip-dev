@@ -19,3 +19,4 @@ chan_dongle-sim-quarantine.patch
 chan_dongle-forensic-logging.patch
 chan_dongle-call-lock-order.patch
 chan_dongle-event-tolerance.patch
+chan_dongle-reload-dsp-reuse.patch
