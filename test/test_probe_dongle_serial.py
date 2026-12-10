@@ -172,6 +172,40 @@ class OwnershipTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual([item["port"] for item in results[0]["ports"]], seen)
 
+    def test_modem_vanishing_mid_probe_does_not_hide_the_others(self):
+        # A USB reset during the scan makes tty restoration fail for that
+        # modem only; the other modem is still reported.
+        self.add_tty("ttyUSB2", usb="1-2")
+        self.add_tty("ttyUSB3", usb="1-2")
+        seen = []
+
+        def flaky_probe(port, ownership_check):
+            seen.append(port)
+            if port.endswith(("ttyUSB0", "ttyUSB1")):
+                for name in ("ttyUSB0", "ttyUSB1"):
+                    if (self.dev / name).exists():
+                        (self.dev / name).unlink()
+                raise OSError(5, "Input/output error")
+            return {"port": port, "baud": 115200, "imei": "123456789012345",
+                    "imsi": "", "model": "fixture", "simReady": False}
+
+        with self.forbid_serial_io(), mock.patch.object(probe, "probe", side_effect=flaky_probe):
+            results = self.scan()
+        self.assertEqual(seen, [str(self.dev / name) for name in ("ttyUSB0", "ttyUSB2", "ttyUSB3")],
+                         "the vanished modem's other ports are not touched again")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["imei"], "123456789012345")
+
+    def test_failure_on_a_present_modem_still_aborts_the_scan(self):
+        self.add_tty("ttyUSB2", usb="1-2")
+
+        def failing_probe(port, ownership_check):
+            raise OSError(5, "Input/output error")
+
+        with self.forbid_serial_io(), mock.patch.object(probe, "probe", side_effect=failing_probe) as called:
+            self.assertEqual(self.scan(), [])
+        self.assertEqual(called.call_count, 1, "no further device is touched after an unexplained failure")
+
     def test_probe_reports_interface_map_so_audio_is_not_an_at_port(self):
         # Real Huawei 12d1:1506 topology: the PCM port (interface 2) never
         # answers AT, so enumeration order alone cannot identify it.

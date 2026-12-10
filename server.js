@@ -5812,20 +5812,32 @@ function kickReturningDongles(appearedLinks) {
 }
 // USB enumeration is visible within a second; catch a new serial link here so
 // adoption starts after a ~4s debounce instead of waiting for the 3s health tick.
-let fastLinkSignature = null;
+// Links are compared by name and inode: udev recreates them when a modem
+// re-enumerates (a USB reset can drop and restore every port inside one tick),
+// so a returning modem with identical names still counts as new.
+function serialLinkIdentities() {
+    const identities = new Map();
+    for (const link of listSerialByPathLinks()) {
+        try {
+            const info = fs.lstatSync(path.join('/dev/serial/by-path', link));
+            identities.set(link, `${info.ino}:${info.ctimeMs}`);
+        } catch (_) {}
+    }
+    return identities;
+}
+let fastLinkIdentities = null;
 setInterval(() => {
-    const links = listSerialByPathLinks();
-    const signature = links.join('|');
-    if (fastLinkSignature !== null && signature !== fastLinkSignature) {
-        const before = new Set(fastLinkSignature.split('|').filter(Boolean));
-        const appeared = links.filter(link => !before.has(link));
+    const identities = serialLinkIdentities();
+    const previous = fastLinkIdentities;
+    fastLinkIdentities = identities;
+    if (previous !== null) {
+        const appeared = [...identities].filter(([link, id]) => previous.get(link) !== id).map(([link]) => link);
         if (appeared.length) {
             console.log(`DONGLE-HOTPLUG: fast watcher saw ${appeared.length} new link(s): ${appeared.join(', ')}`);
             scheduleAutoAdopt('hotplug', { settleMs: AUTO_ADOPT_QUIET_MS, waitForComplete: true });
             kickReturningDongles(appeared);
         }
     }
-    fastLinkSignature = signature;
 }, 1000);
 // The recovery watchdog reads the live device table itself, so it cannot be
 // starved by a stale cache or a modem that stops answering.
@@ -15056,8 +15068,10 @@ async function runAdoptionPass(trigger) {
             }
             sections = readDongleSections(DONGLE_CONF_PATH);
             const section = sections.get(candidate.slot);
+            // An empty slot is capacity waiting for a modem, not a repair target.
+            if (candidate.fromSection && !candidate.imei) continue;
             if (!recoveryEligible(section)) {
-                skipped.push({ imei: candidate.imei, reason: 'slot empty, removed or intentionally disabled' });
+                skipped.push({ imei: candidate.imei, slot: candidate.slot, reason: 'slot removed or intentionally disabled' });
                 continue;
             }
             const pinned = await repairPinningFields(candidate, section);
@@ -15242,6 +15256,7 @@ function scheduleAutoAdopt(trigger, options = {}) {
         }
         try {
             const result = await adoptDiscoveredDongles(trigger);
+            logAdoptionOutcome(trigger, result);
             // One retained retry covers all events blocked by a running pass,
             // an unresolved rollback, or slots still booting under verification
             // (re-checked at their settle deadline). Do not replace a newer USB
@@ -15267,6 +15282,27 @@ function scheduleAutoAdopt(trigger, options = {}) {
     }, wait);
     if (typeof autoAdoptTimer.unref === 'function') autoAdoptTimer.unref();
     return { scheduledInMs: wait };
+}
+
+/** One line per automatic pass that did or skipped anything, so a modem that
+ *  was not adopted always leaves a reason in the journal. */
+function logAdoptionOutcome(trigger, result) {
+    // A pass requested while another runs is queued, not skipped.
+    if (!result || typeof result !== 'object' || result.reason === 'adoption already running') return;
+    const slots = list => (Array.isArray(list) ? list : []).map(item => item && (item.slot || item.imei)).filter(Boolean);
+    const skipped = (Array.isArray(result.skipped) ? result.skipped : [])
+        .map(item => `${item.slot || item.imei || '?'}: ${item.reason || 'skipped'}`);
+    const parts = [];
+    if (slots(result.adopted).length) parts.push(`adopted ${slots(result.adopted).join(', ')}`);
+    if (slots(result.repaired).length) parts.push(`repaired ${slots(result.repaired).join(', ')}`);
+    if (slots(result.verifying).length) parts.push(`verifying ${slots(result.verifying).join(', ')}`);
+    if (slots(result.rolledBack).length) parts.push(`rolled back ${slots(result.rolledBack).join(', ')}`);
+    if (slots(result.pendingRollback).length) parts.push(`rollback pending ${slots(result.pendingRollback).join(', ')}`);
+    if (skipped.length) parts.push(`skipped [${skipped.join('; ')}]`);
+    if (result.deferred) parts.push(`deferred${result.reason || result.error ? ` (${result.reason || result.error})` : ''}`);
+    else if (result.success === false && (result.error || result.reason)) parts.push(`failed (${result.error || result.reason})`);
+    if (!parts.length) return;
+    console.log(`DONGLE-AUTO-ADOPT: ${trigger} pass: ${parts.join('; ')}`);
 }
 
 app.get('/api/gsm-dongles/provision/auto', requireAuth, requireDongleRoot, (req, res) => {

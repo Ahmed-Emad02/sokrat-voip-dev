@@ -295,12 +295,31 @@ def scan(dev_root="/dev", sys_root="/sys", proc_root="/proc",
         os.close(lock_fd)
 
 
+def device_gone(siblings):
+    """True when a tty of this modem no longer exists (unplugged or reset)."""
+    return any(not os.path.exists(port) for port in siblings)
+
+
 def scan_locked(dev_root, sys_root, proc_root, lock_dirs):
     grouped = {}
+    vanished = set()
     for port, siblings in inventory(dev_root, sys_root).items():
+        if siblings in vanished:
+            continue
         if device_owned(siblings, proc_root, lock_dirs):
             continue
-        result = probe(port, lambda: device_owned(siblings, proc_root, lock_dirs))
+        try:
+            result = probe(port, lambda: device_owned(siblings, proc_root, lock_dirs))
+        except (OSError, termios.error):
+            # A modem that disappears mid-probe (unplugged, or reset by the
+            # kernel's usb-storage error handling) fails its tty restoration.
+            # Drop only that modem and keep scanning the others; any failure on
+            # a modem that is still present aborts the whole scan as before.
+            if not device_gone(siblings):
+                raise
+            vanished.add(siblings)
+            grouped = {key: value for key, value in grouped.items() if key[0] != siblings}
+            continue
         if not result:
             continue
         key = (siblings, result["imei"])
