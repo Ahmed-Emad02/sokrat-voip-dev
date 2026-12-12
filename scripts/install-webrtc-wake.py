@@ -110,6 +110,16 @@ exten => s,1,GotoIf($["${ARG1}"=""]?done)
  same => n,GotoIf($[${SOKRAT_GROUP_ITER}<60]?waitloop)
  same => n(done),Return()
 
+[sub-sokrat-callid-header]
+; Ring-group/hunt Dial (macro-dial) has no func-apply-sipheaders pre-dial
+; handler, so SIPHEADERS never reach the INVITE. Without X-Sokrat-Call-ID the
+; app cannot match the INVITE to the push and Answer waits forever. Only
+; WebRTC (mobile) endpoints get the header; desktop phones are untouched.
+exten => s,1,GotoIf($["${SOKRAT_CALL_ID}"="" | "${CHANNEL(channeltype)}"!="PJSIP"]?done)
+ same => n,GotoIf($["${PJSIP_ENDPOINT(${CHANNEL(endpoint)},webrtc)}"!="yes"]?done)
+ same => n,Set(PJSIP_HEADER(add,X-Sokrat-Call-ID)=${SOKRAT_CALL_ID})
+ same => n(done),Return()
+
 [sub-sokrat-webrtc-wake-cancel]
 exten => s,1,GotoIf($["${SOKRAT_PUSH_SENT}"!="1"]?done)
  same => n,GotoIf($["${DIALSTATUS}"="ANSWER"]?done)
@@ -125,23 +135,29 @@ exten => s,1,GotoIf($["${SOKRAT_PUSH_SENT}"!="1"]?done)
 
 MACRO_MARKER = 'Sokrat occupancy wake before dialparties.agi'
 GROUP_GOSUB = 'exten => s,n,Gosub(sub-sokrat-group-wake,s,1(${ARG3})) ; ' + MACRO_MARKER
+CALLID_PREDIAL = ('exten => s,n,Set(ARG2=${ARG2}b(sub-sokrat-callid-header^s^1))'
+                  ' ; Sokrat mobile call id on ring-group INVITEs')
+MACRO_LINES = (
+    ('Gosub(sub-sokrat-group-wake,s,1(${ARG3}))', GROUP_GOSUB),
+    ('b(sub-sokrat-callid-header^s^1)', CALLID_PREDIAL),
+)
 
 
 def patch_macro_dial(text, enabled):
-    """Install or remove the managed ring-group/queue wake hook.
+    """Install or remove the managed ring-group/queue hooks in macro-dial.
 
-    The helper is invoked before dialparties.agi, so unavailable WebRTC
-    members are woken before FreePBX filters the dial string. dialparties
-    jumps to its own labels, so inserting before the AGI is priority-safe.
+    Both lines go before dialparties.agi: the wake runs first so unavailable
+    WebRTC members register before FreePBX filters the dial string, and the
+    ARG2 suffix becomes part of the dial options dialparties appends to ds
+    (ring and hunt modes alike). dialparties jumps to its own labels, so
+    inserting before the AGI is priority-safe.
     """
-    marker_line = GROUP_GOSUB
     lines = text.splitlines(keepends=True)
-    present = any('Gosub(sub-sokrat-group-wake,s,1(${ARG3}))' in line for line in lines)
     if not enabled:
-        if not present:
-            return text
-        return ''.join(line for line in lines if 'Gosub(sub-sokrat-group-wake,s,1(${ARG3}))' not in line)
-    if present:
+        kept = [line for line in lines if not any(key in line for key, _ in MACRO_LINES)]
+        return text if len(kept) == len(lines) else ''.join(kept)
+    missing = [managed for key, managed in MACRO_LINES if not any(key in line for line in lines)]
+    if not missing:
         return text
     in_macro = False
     for index, line in enumerate(lines):
@@ -153,7 +169,7 @@ def patch_macro_dial(text, enabled):
         if in_macro and re.match(r'\s*exten\s*=>\s*s\s*,\s*n\s*,\s*AGI\s*\(\s*dialparties\.agi\s*\)', line, re.I):
             newline = '\r\n' if line.endswith('\r\n') else '\n'
             indent = line[:len(line) - len(line.lstrip())]
-            lines.insert(index, indent + GROUP_GOSUB + newline)
+            lines[index:index] = [indent + managed + newline for managed in missing]
             return ''.join(lines)
     raise ValueError('Unsupported macro-dial layout; ring-group wake not installed')
 

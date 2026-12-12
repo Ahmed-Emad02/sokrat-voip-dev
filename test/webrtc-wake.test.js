@@ -63,8 +63,19 @@ test('dry-run is read-only; apply compiles only exact WebRTC entries and preserv
     assert.match(group, /Set\(__SOKRAT_WAKE_SENT_\$\{SOKRAT_RESET_CALLEE\}=\)/);
     assert.ok(group.indexOf('(renew),Set(__SOKRAT_WAKE_CALLEES=)') < group.indexOf('Set(__SOKRAT_CALL_ID='));
     assert.ok(group.indexOf('(stage)') < group.indexOf('(identified),Set(HASH(__SIPHEADERS,X-Sokrat-Call-ID)'));
-    assert.match(f.read('etc/asterisk/extensions.conf'),
-        /exten => s,n,Gosub\(sub-sokrat-group-wake,s,1\(\$\{ARG3\}\)\)/);
+    const core = f.read('etc/asterisk/extensions.conf');
+    assert.match(core, /exten => s,n,Gosub\(sub-sokrat-group-wake,s,1\(\$\{ARG3\}\)\)/);
+    // Ring-group INVITEs carry X-Sokrat-Call-ID (macro-dial has no
+    // func-apply-sipheaders): the call id handler joins the dial options.
+    const predial = 'exten => s,n,Set(ARG2=${ARG2}b(sub-sokrat-callid-header^s^1))';
+    assert.ok(core.includes(predial));
+    assert.ok(core.indexOf('Gosub(sub-sokrat-group-wake') < core.indexOf(predial));
+    assert.ok(core.indexOf(predial) < core.indexOf('AGI(dialparties.agi)'));
+    const header = text.slice(text.indexOf('[sub-sokrat-callid-header]'), text.indexOf('[sub-sokrat-webrtc-wake-cancel]'));
+    assert.match(header, /"\$\{CHANNEL\(channeltype\)\}"!="PJSIP"\]\?done/);
+    assert.match(header, /PJSIP_ENDPOINT\(\$\{CHANNEL\(endpoint\)\},webrtc\)\}"!="yes"\]\?done/);
+    assert.match(header, /Set\(PJSIP_HEADER\(add,X-Sokrat-Call-ID\)=\$\{SOKRAT_CALL_ID\}\)/);
+    assert.match(header, /\(done\),Return\(\)/);
     assert.equal(f.read('etc/asterisk/extensions_additional.conf'), generated);
     assert.equal(f.read('etc/asterisk/extensions_override_issabel.conf'), custom);
     assert.equal(fs.statSync(anchor).mode & 0o777, 0o664, 'existing anchor permissions preserved');
@@ -423,6 +434,24 @@ test('quoted local override includes are inspected instead of refused', t => {
     const result = f.run();
     assert.equal(result.status, 0, result.stderr);
     assert.match(fs.readFileSync(f.output, 'utf8'), /exten => 404,n,Gosub\(sub-sokrat-webrtc-wake/);
+});
+
+test('upgrades a PBX that already has the ring-group wake with the call id handler', t => {
+    const f = fixture(t);
+    const conf = path.join(f.dir, 'etc/asterisk/extensions.conf');
+    const old = fs.readFileSync(conf, 'utf8').replace('exten => s,n,AGI(dialparties.agi)\n',
+        'exten => s,n,Gosub(sub-sokrat-group-wake,s,1(${ARG3})) ; Sokrat occupancy wake before dialparties.agi\nexten => s,n,AGI(dialparties.agi)\n');
+    fs.writeFileSync(conf, old);
+    let result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+    const core = f.read('etc/asterisk/extensions.conf');
+    assert.equal(core.split('Gosub(sub-sokrat-group-wake').length, 2, 'wake hook not duplicated');
+    const lines = core.split('\n');
+    const gosub = lines.findIndex(line => line.includes('Gosub(sub-sokrat-group-wake'));
+    assert.match(lines[gosub + 1], /^exten => s,n,Set\(ARG2=\$\{ARG2\}b\(sub-sokrat-callid-header\^s\^1\)\)/);
+    assert.match(lines[gosub + 2], /AGI\(dialparties\.agi\)/);
+    result = f.run();
+    assert.equal(JSON.parse(result.stdout).changed, false);
 });
 
 test('patches the FreePBX extensions.conf symlink target without replacing the link', t => {
