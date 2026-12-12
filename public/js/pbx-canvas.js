@@ -1251,7 +1251,7 @@
         if (editorIcon) {
             const meta = Model.TYPE_META[cardType] || Model.TYPE_META.external;
             editorIcon.innerHTML = iconSvg(cardType);
-            editorIcon.style.setProperty('--editor-accent', meta.color || '#a78bfa');
+            editorIcon.style.setProperty('--editor-accent', meta.color || '#9d9d9d');
         }
         editorTitle.textContent = (node ? (isRtl ? 'تعديل ' : 'Edit ') : (isRtl ? 'إضافة ' : 'Add ')) + typeLabel(cardType) + (node ? ' · ' + node.title : '');
         editorLoading.classList.remove('hidden');

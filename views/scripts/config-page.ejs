@@ -1045,28 +1045,28 @@
 
             let bgStyle, borderStyle, textStyle, dotColor, iconSvg;
             if (type === 'error') {
-                bgStyle = isLight ? '#fee2e2' : 'rgba(239, 68, 68, 0.20)';
-                borderStyle = isLight ? '1px solid #f87171' : '1px solid rgba(239, 68, 68, 0.45)';
-                textStyle = isLight ? '#991b1b' : '#fca5a5';
-                dotColor = '#ef4444';
+                bgStyle = isLight ? '#e8e8e8' : 'rgba(132, 132, 132, 0.20)';
+                borderStyle = isLight ? '1px solid #9b9b9b' : '1px solid rgba(132, 132, 132, 0.45)';
+                textStyle = isLight ? '#4e4e4e' : '#bcbcbc';
+                dotColor = '#848484';
                 iconSvg = '<svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>';
             } else if (type === 'warning') {
-                bgStyle = isLight ? '#fef3c7' : 'rgba(245, 158, 11, 0.20)';
-                borderStyle = isLight ? '1px solid #fbbf24' : '1px solid rgba(245, 158, 11, 0.45)';
-                textStyle = isLight ? '#92400e' : '#fde047';
-                dotColor = '#f59e0b';
+                bgStyle = isLight ? '#f3f3f3' : 'rgba(177, 177, 177, 0.20)';
+                borderStyle = isLight ? '1px solid #c8c8c8' : '1px solid rgba(177, 177, 177, 0.45)';
+                textStyle = isLight ? '#585858' : '#e0e0e0';
+                dotColor = '#b1b1b1';
                 iconSvg = '<svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>';
             } else if (type === 'info') {
-                bgStyle = isLight ? '#e0f2fe' : 'rgba(14, 165, 233, 0.20)';
-                borderStyle = isLight ? '1px solid #38bdf8' : '1px solid rgba(14, 165, 233, 0.45)';
-                textStyle = isLight ? '#0369a1' : '#38bdf8';
-                dotColor = '#0ea5e9';
+                bgStyle = isLight ? '#efefef' : 'rgba(155, 155, 155, 0.20)';
+                borderStyle = isLight ? '1px solid #b1b1b1' : '1px solid rgba(155, 155, 155, 0.45)';
+                textStyle = isLight ? '#646464' : '#b1b1b1';
+                dotColor = '#9b9b9b';
                 iconSvg = '<svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
             } else {
-                bgStyle = isLight ? '#dcfce7' : 'rgba(16, 185, 129, 0.20)';
-                borderStyle = isLight ? '1px solid #34d399' : '1px solid rgba(16, 185, 129, 0.45)';
-                textStyle = isLight ? '#166534' : '#6ee7b7';
-                dotColor = '#10b981';
+                bgStyle = isLight ? '#f4f4f4' : 'rgba(163, 163, 163, 0.20)';
+                borderStyle = isLight ? '1px solid #bbbbbb' : '1px solid rgba(163, 163, 163, 0.45)';
+                textStyle = isLight ? '#585858' : '#d1d1d1';
+                dotColor = '#a3a3a3';
                 iconSvg = '<svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
             }
 
@@ -6463,12 +6463,12 @@
         const DIAGRAM_LAYOUT_KEY = 'config_diagram_layout_v1';
 
         const WIRE_COLORS = {
-            'inbound-dest': '#10b981', 'inbound-tc': '#eab308', 'inbound-ivr': '#3b82f6',
-            'tc-true': '#10b981', 'tc-false': '#ef4444', 'tc-ivr': '#3b82f6',
-            'ivr-entry': '#3b82f6', 'ivr-timeout': '#f59e0b', 'ivr-invalid': '#ef4444',
-            'rg-member': '#a855f7', 'queue-member': '#f59e0b', 'queue-failover': '#ef4444',
-            'queue-continue': '#38bdf8', 'ext-route-restricted': '#f97316', 'ext-route-global': '#64748b',
-            'route-trunk': '#06b6d4'
+            'inbound-dest': '#a3a3a3', 'inbound-tc': '#bbbbbb', 'inbound-ivr': '#858585',
+            'tc-true': '#a3a3a3', 'tc-false': '#848484', 'tc-ivr': '#858585',
+            'ivr-entry': '#858585', 'ivr-timeout': '#b1b1b1', 'ivr-invalid': '#848484',
+            'rg-member': '#808080', 'queue-member': '#b1b1b1', 'queue-failover': '#848484',
+            'queue-continue': '#b1b1b1', 'ext-route-restricted': '#9a9a9a', 'ext-route-global': '#737373',
+            'route-trunk': '#a6a6a6'
         };
         const FAILING_WIRES = new Set(['tc-false', 'ivr-invalid', 'queue-failover']);
 
@@ -7187,7 +7187,7 @@
                 const targetNode = diagramNodesList.find(n => n.id === link.target);
                 if (!sourceNode || !targetNode) return;
 
-                const strokeColor = WIRE_COLORS[link.type] || '#3f3f46';
+                const strokeColor = WIRE_COLORS[link.type] || '#404040';
                 const isGlobalMesh = link.type === 'ext-route-global';
 
                 const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -7210,14 +7210,14 @@
 
             // Full-Bleed Colored Card Themes (matching GSM dongle cards and radial topology)
             const CARD_THEMES = {
-                trunk: { bg: '#08252e', border: 'border-cyan-500/80 hover:border-cyan-400', innerBg: '#03171f', innerBorder: 'border-cyan-500/30', iconBg: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40', accentText: 'text-cyan-300' },
-                inbound: { bg: '#072b1e', border: 'border-emerald-500/80 hover:border-emerald-400', innerBg: '#021a12', innerBorder: 'border-emerald-500/30', iconBg: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', accentText: 'text-emerald-300' },
-                timecondition: { bg: '#2e2407', border: 'border-amber-500/80 hover:border-amber-400', innerBg: '#1c1603', innerBorder: 'border-amber-500/30', iconBg: 'bg-amber-500/20 text-amber-300 border border-amber-500/40', accentText: 'text-amber-300' },
-                ivr: { bg: '#20133d', border: 'border-purple-500/80 hover:border-purple-400', innerBg: '#110a24', innerBorder: 'border-purple-500/30', iconBg: 'bg-purple-500/20 text-purple-300 border border-purple-500/40', accentText: 'text-purple-300' },
-                queue: { bg: '#2e1807', border: 'border-orange-500/80 hover:border-orange-400', innerBg: '#1c0d02', innerBorder: 'border-orange-500/30', iconBg: 'bg-orange-500/20 text-orange-300 border border-orange-500/40', accentText: 'text-orange-300' },
-                ringgroup: { bg: '#2e0a29', border: 'border-fuchsia-500/80 hover:border-fuchsia-400', innerBg: '#1c061a', innerBorder: 'border-fuchsia-500/30', iconBg: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40', accentText: 'text-fuchsia-300' },
-                extension: { bg: '#0c1f3d', border: 'border-blue-500/80 hover:border-blue-400', innerBg: '#051226', innerBorder: 'border-blue-500/30', iconBg: 'bg-blue-500/20 text-blue-300 border border-blue-500/40', accentText: 'text-blue-300' },
-                outbound: { bg: '#331407', border: 'border-rose-500/80 hover:border-rose-400', innerBg: '#1f0a03', innerBorder: 'border-rose-500/30', iconBg: 'bg-rose-500/20 text-rose-300 border border-rose-500/40', accentText: 'text-rose-300' }
+                trunk: { bg: '#222222', border: 'border-cyan-500/80 hover:border-cyan-400', innerBg: '#151515', innerBorder: 'border-cyan-500/30', iconBg: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40', accentText: 'text-cyan-300' },
+                inbound: { bg: '#252525', border: 'border-emerald-500/80 hover:border-emerald-400', innerBg: '#161616', innerBorder: 'border-emerald-500/30', iconBg: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', accentText: 'text-emerald-300' },
+                timecondition: { bg: '#252525', border: 'border-amber-500/80 hover:border-amber-400', innerBg: '#161616', innerBorder: 'border-amber-500/30', iconBg: 'bg-amber-500/20 text-amber-300 border border-amber-500/40', accentText: 'text-amber-300' },
+                ivr: { bg: '#1b1b1b', border: 'border-purple-500/80 hover:border-purple-400', innerBg: '#0f0f0f', innerBorder: 'border-purple-500/30', iconBg: 'bg-purple-500/20 text-purple-300 border border-purple-500/40', accentText: 'text-purple-300' },
+                queue: { bg: '#1d1d1d', border: 'border-orange-500/80 hover:border-orange-400', innerBg: '#111111', innerBorder: 'border-orange-500/30', iconBg: 'bg-orange-500/20 text-orange-300 border border-orange-500/40', accentText: 'text-orange-300' },
+                ringgroup: { bg: '#191919', border: 'border-fuchsia-500/80 hover:border-fuchsia-400', innerBg: '#0e0e0e', innerBorder: 'border-fuchsia-500/30', iconBg: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40', accentText: 'text-fuchsia-300' },
+                extension: { bg: '#1f1f1f', border: 'border-blue-500/80 hover:border-blue-400', innerBg: '#121212', innerBorder: 'border-blue-500/30', iconBg: 'bg-blue-500/20 text-blue-300 border border-blue-500/40', accentText: 'text-blue-300' },
+                outbound: { bg: '#1d1d1d', border: 'border-rose-500/80 hover:border-rose-400', innerBg: '#101010', innerBorder: 'border-rose-500/30', iconBg: 'bg-rose-500/20 text-rose-300 border border-rose-500/40', accentText: 'text-rose-300' }
             };
 
             // Render Nodes
@@ -7378,8 +7378,8 @@
                          style="background-color: ${theme.bg} !important;"
                          class="diagram-card w-full h-full border ${theme.border} rounded-2xl p-3.5 flex flex-col transition duration-200 cursor-pointer relative select-none shadow-lg">
 
-                        <div class="absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1c1c24] bg-[#27272a]"></div>
-                        <div class="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1c1c24] bg-[#27272a]"></div>
+                        <div class="absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1d1d1d] bg-[#27272a]"></div>
+                        <div class="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1d1d1d] bg-[#27272a]"></div>
 
                         ${cardBodyHTML}
                     </div>
@@ -7749,17 +7749,17 @@
             const H = row2_y + bottomRowH + 110;
 
             const ZONES = {
-                trunks: { x: col1_x, y: row1_y, w: col1W, h: topRowH, color: '#06b6d4', bg: '#08252e', borderColor: '#0891b2', title: 'EXTERNAL GATEWAYS (SIP TRUNKS)', nodes: zTrunks, cols: dimTrunks.cols },
-                timeconditions: { x: col1_x, y: row2_y, w: col1W, h: bottomRowH, color: '#f59e0b', bg: '#2e2407', borderColor: '#d97706', title: 'TIME CONDITIONS & SCHEDULES', nodes: zTimecond, cols: dimTimecond.cols },
+                trunks: { x: col1_x, y: row1_y, w: col1W, h: topRowH, color: '#a6a6a6', bg: '#222222', borderColor: '#858585', title: 'EXTERNAL GATEWAYS (SIP TRUNKS)', nodes: zTrunks, cols: dimTrunks.cols },
+                timeconditions: { x: col1_x, y: row2_y, w: col1W, h: bottomRowH, color: '#b1b1b1', bg: '#252525', borderColor: '#909090', title: 'TIME CONDITIONS & SCHEDULES', nodes: zTimecond, cols: dimTimecond.cols },
 
-                inbound: { x: col2_x, y: row1_y, w: col2W, h: topRowH, color: '#10b981', bg: '#072b1e', borderColor: '#059669', title: 'INBOUND ROUTES (DIDs)', nodes: zInbound, cols: dimInbound.cols },
-                ivrs: { x: col2_x, y: row2_y, w: col2W, h: bottomRowH, color: '#8b5cf6', bg: '#20133d', borderColor: '#7c3aed', title: 'APPLICATION SERVERS (IVR & QUEUES)', nodes: zIvrs, cols: dimIvrs.cols },
+                inbound: { x: col2_x, y: row1_y, w: col2W, h: topRowH, color: '#a3a3a3', bg: '#252525', borderColor: '#838383', title: 'INBOUND ROUTES (DIDs)', nodes: zInbound, cols: dimInbound.cols },
+                ivrs: { x: col2_x, y: row2_y, w: col2W, h: bottomRowH, color: '#7b7b7b', bg: '#1b1b1b', borderColor: '#676767', title: 'APPLICATION SERVERS (IVR & QUEUES)', nodes: zIvrs, cols: dimIvrs.cols },
 
-                outbound: { x: col3_x, y: row1_y, w: col3W, h: topRowH, color: '#ea580c', bg: '#331407', borderColor: '#dc2626', title: 'ROUTING RULES (OUTBOUND)', nodes: zOutbound, cols: dimOutbound.cols },
-                queues: { x: col3_x, y: row2_y, w: col3W, h: bottomRowH, color: '#f97316', bg: '#2e1807', borderColor: '#ea580c', title: 'CALL QUEUES (ACD)', nodes: zQueues, cols: dimQueues.cols },
+                outbound: { x: col3_x, y: row1_y, w: col3W, h: topRowH, color: '#888888', bg: '#1d1d1d', borderColor: '#727272', title: 'ROUTING RULES (OUTBOUND)', nodes: zOutbound, cols: dimOutbound.cols },
+                queues: { x: col3_x, y: row2_y, w: col3W, h: bottomRowH, color: '#9a9a9a', bg: '#1d1d1d', borderColor: '#888888', title: 'CALL QUEUES (ACD)', nodes: zQueues, cols: dimQueues.cols },
 
-                extensions: { x: col4_x, y: row1_y, w: col4W, h: topRowH, color: '#3b82f6', bg: '#0c1f3d', borderColor: '#2563eb', title: 'INTERNAL USER EXTENSIONS', nodes: zExts, cols: dimExts.cols },
-                ringgroups: { x: col4_x, y: row2_y, w: col4W, h: bottomRowH, color: '#d946ef', bg: '#2e0a29', borderColor: '#c026d3', title: 'RING GROUPS (HUNT GROUPS)', nodes: zRinggroups, cols: dimRinggroups.cols }
+                extensions: { x: col4_x, y: row1_y, w: col4W, h: topRowH, color: '#858585', bg: '#1f1f1f', borderColor: '#6d6d6d', title: 'INTERNAL USER EXTENSIONS', nodes: zExts, cols: dimExts.cols },
+                ringgroups: { x: col4_x, y: row2_y, w: col4W, h: bottomRowH, color: '#8a8a8a', bg: '#191919', borderColor: '#737373', title: 'RING GROUPS (HUNT GROUPS)', nodes: zRinggroups, cols: dimRinggroups.cols }
             };
 
             // Layout each node within its strictly non-overlapping dedicated zone
@@ -7810,7 +7810,7 @@
             Object.values(ZONES).forEach(zone => {
                 bgGroup.innerHTML += `
                     <rect x="${zone.x}" y="${zone.y}" width="${zone.w}" height="${zone.h}" rx="16"
-                          fill="rgba(15, 23, 42, 0.45)" stroke="${zone.borderColor}" stroke-width="1.5" stroke-dasharray="6 6" stroke-opacity="0.5" />
+                          fill="rgba(23, 23, 23, 0.45)" stroke="${zone.borderColor}" stroke-width="1.5" stroke-dasharray="6 6" stroke-opacity="0.5" />
                     <g transform="translate(${zone.x + 16}, ${zone.y + 14})">
                         <rect x="0" y="0" width="${zone.w - 32}" height="32" rx="7" fill="${zone.bg}" fill-opacity="0.9" stroke="${zone.borderColor}" stroke-width="1" stroke-opacity="0.6" />
                         <circle cx="16" cy="16" r="5" fill="${zone.color}" />
@@ -7840,7 +7840,7 @@
                 const targetNode = diagramNodesList.find(n => n.id === link.target);
                 if (!sourceNode || !targetNode) return;
 
-                const strokeColor = WIRE_COLORS[link.type] || '#38bdf8';
+                const strokeColor = WIRE_COLORS[link.type] || '#b1b1b1';
                 const isGlobalMesh = link.type === 'ext-route-global';
 
                 const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -7865,14 +7865,14 @@
 
             // Full-Bleed Colored Card Themes (matching GSM dongles)
             const CARD_THEMES = {
-                trunk: { bg: '#08252e', border: 'border-cyan-500/80 hover:border-cyan-400', innerBg: '#03171f', innerBorder: 'border-cyan-500/30', iconBg: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40', accentText: 'text-cyan-300' },
-                inbound: { bg: '#072b1e', border: 'border-emerald-500/80 hover:border-emerald-400', innerBg: '#021a12', innerBorder: 'border-emerald-500/30', iconBg: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', accentText: 'text-emerald-300' },
-                timecondition: { bg: '#2e2407', border: 'border-amber-500/80 hover:border-amber-400', innerBg: '#1c1603', innerBorder: 'border-amber-500/30', iconBg: 'bg-amber-500/20 text-amber-300 border border-amber-500/40', accentText: 'text-amber-300' },
-                ivr: { bg: '#20133d', border: 'border-purple-500/80 hover:border-purple-400', innerBg: '#110a24', innerBorder: 'border-purple-500/30', iconBg: 'bg-purple-500/20 text-purple-300 border border-purple-500/40', accentText: 'text-purple-300' },
-                queue: { bg: '#2e1807', border: 'border-orange-500/80 hover:border-orange-400', innerBg: '#1c0d02', innerBorder: 'border-orange-500/30', iconBg: 'bg-orange-500/20 text-orange-300 border border-orange-500/40', accentText: 'text-orange-300' },
-                ringgroup: { bg: '#2e0a29', border: 'border-fuchsia-500/80 hover:border-fuchsia-400', innerBg: '#1c061a', innerBorder: 'border-fuchsia-500/30', iconBg: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40', accentText: 'text-fuchsia-300' },
-                extension: { bg: '#0c1f3d', border: 'border-blue-500/80 hover:border-blue-400', innerBg: '#051226', innerBorder: 'border-blue-500/30', iconBg: 'bg-blue-500/20 text-blue-300 border border-blue-500/40', accentText: 'text-blue-300' },
-                outbound: { bg: '#331407', border: 'border-rose-500/80 hover:border-rose-400', innerBg: '#1f0a03', innerBorder: 'border-rose-500/30', iconBg: 'bg-rose-500/20 text-rose-300 border border-rose-500/40', accentText: 'text-rose-300' }
+                trunk: { bg: '#222222', border: 'border-cyan-500/80 hover:border-cyan-400', innerBg: '#151515', innerBorder: 'border-cyan-500/30', iconBg: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40', accentText: 'text-cyan-300' },
+                inbound: { bg: '#252525', border: 'border-emerald-500/80 hover:border-emerald-400', innerBg: '#161616', innerBorder: 'border-emerald-500/30', iconBg: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40', accentText: 'text-emerald-300' },
+                timecondition: { bg: '#252525', border: 'border-amber-500/80 hover:border-amber-400', innerBg: '#161616', innerBorder: 'border-amber-500/30', iconBg: 'bg-amber-500/20 text-amber-300 border border-amber-500/40', accentText: 'text-amber-300' },
+                ivr: { bg: '#1b1b1b', border: 'border-purple-500/80 hover:border-purple-400', innerBg: '#0f0f0f', innerBorder: 'border-purple-500/30', iconBg: 'bg-purple-500/20 text-purple-300 border border-purple-500/40', accentText: 'text-purple-300' },
+                queue: { bg: '#1d1d1d', border: 'border-orange-500/80 hover:border-orange-400', innerBg: '#111111', innerBorder: 'border-orange-500/30', iconBg: 'bg-orange-500/20 text-orange-300 border border-orange-500/40', accentText: 'text-orange-300' },
+                ringgroup: { bg: '#191919', border: 'border-fuchsia-500/80 hover:border-fuchsia-400', innerBg: '#0e0e0e', innerBorder: 'border-fuchsia-500/30', iconBg: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40', accentText: 'text-fuchsia-300' },
+                extension: { bg: '#1f1f1f', border: 'border-blue-500/80 hover:border-blue-400', innerBg: '#121212', innerBorder: 'border-blue-500/30', iconBg: 'bg-blue-500/20 text-blue-300 border border-blue-500/40', accentText: 'text-blue-300' },
+                outbound: { bg: '#1d1d1d', border: 'border-rose-500/80 hover:border-rose-400', innerBg: '#101010', innerBorder: 'border-rose-500/30', iconBg: 'bg-rose-500/20 text-rose-300 border border-rose-500/40', accentText: 'text-rose-300' }
             };
 
             // Render Nodes
@@ -7896,7 +7896,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -7911,7 +7911,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -7926,7 +7926,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -7941,7 +7941,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -7963,7 +7963,7 @@
                                     <span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span>
                                     ${deviceSvg}
                                 </div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -7979,7 +7979,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -7994,7 +7994,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${node.subtitle}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${node.subtitle}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -8009,7 +8009,7 @@
                             <div class="p-2 rounded-lg ${theme.iconBg} shrink-0">${svgIcon}</div>
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5"><span class="text-xs font-black text-white truncate" style="color: #ffffff !important;">${node.title}</span></div>
-                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f1f5f9 !important;">${tc.timegroup_name || 'Schedule'}</div>
+                                <div class="text-[10px] text-gray-200 truncate font-semibold mt-0.5" style="color: #f4f4f4 !important;">${tc.timegroup_name || 'Schedule'}</div>
                             </div>
                         </div>
                         <div class="mt-2 text-[10px] font-semibold space-y-0.5 p-2 rounded border ${theme.innerBorder} font-mono" style="background-color: ${theme.innerBg} !important; color: #ffffff !important;">
@@ -8032,8 +8032,8 @@
                          onmouseleave="resetHighlight()"
                          style="background-color: ${theme.bg} !important;"
                          class="diagram-card w-full h-full border ${theme.border} rounded-2xl p-3.5 flex flex-col transition-all duration-200 cursor-pointer relative select-none shadow-lg">
-                        <div class="absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1c1c24] bg-[#27272a]"></div>
-                        <div class="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1c1c24] bg-[#27272a]"></div>
+                        <div class="absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1d1d1d] bg-[#27272a]"></div>
+                        <div class="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[#1d1d1d] bg-[#27272a]"></div>
                         ${cardBodyHTML}
                     </div>
                 `;
@@ -8149,7 +8149,7 @@
             connections.forEach(wire => {
                 const type = wire.getAttribute('data-type');
                 const isGlobalMesh = type === 'ext-route-global';
-                wire.style.stroke = WIRE_COLORS[type] || '#3f3f46';
+                wire.style.stroke = WIRE_COLORS[type] || '#404040';
                 wire.style.strokeWidth = isGlobalMesh ? '1px' : '2px';
                 wire.style.filter = 'none';
                 wire.style.opacity = isGlobalMesh ? '0.16' : '0.55';
@@ -8194,8 +8194,8 @@
                 const id = card.getAttribute('data-node-id');
                 if (matchedNodeIds.has(id)) {
                     card.style.opacity = '1';
-                    card.style.borderColor = '#ef4444';
-                    card.style.boxShadow = '0 0 15px rgba(239, 68, 68, 0.2)';
+                    card.style.borderColor = '#848484';
+                    card.style.boxShadow = '0 0 15px rgba(132, 132, 132, 0.2)';
                 } else {
                     card.style.opacity = '0.15';
                 }
@@ -8206,7 +8206,7 @@
                 if (activeWireIds.has(id)) {
                     wire.style.opacity = '1';
                     wire.style.strokeWidth = '3px';
-                    wire.style.stroke = '#ef4444';
+                    wire.style.stroke = '#848484';
                 } else {
                     wire.style.opacity = '0.04';
                 }
@@ -10792,16 +10792,16 @@
                     fontSize: 13,
                     theme: {
                         background: '#09090b',
-                        foreground: '#34d399',
-                        cursor: '#10b981',
-                        selectionBackground: 'rgba(16, 185, 129, 0.3)',
+                        foreground: '#bbbbbb',
+                        cursor: '#a3a3a3',
+                        selectionBackground: 'rgba(163, 163, 163, 0.3)',
                         black: '#18181b',
-                        red: '#f87171',
-                        green: '#34d399',
-                        yellow: '#fbbf24',
-                        blue: '#60a5fa',
-                        magenta: '#c084fc',
-                        cyan: '#22d3ee',
+                        red: '#9b9b9b',
+                        green: '#bbbbbb',
+                        yellow: '#c8c8c8',
+                        blue: '#a2a2a2',
+                        magenta: '#9f9f9f',
+                        cyan: '#c1c1c1',
                         white: '#f4f4f5'
                     }
                 });
@@ -11917,7 +11917,7 @@
                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                                 </a>
                             </div>
-                            ${h.httpServer ? `<div class="flex min-w-0 items-center gap-1.5 px-1"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80 shadow-[0_0_6px_rgba(52,211,153,.6)]"></span><span class="truncate font-mono text-[9px] text-[var(--text-muted)]" title="${escapeHtml(h.httpServer)}">${escapeHtml(h.httpServer)}</span></div>` : ''}
+                            ${h.httpServer ? `<div class="flex min-w-0 items-center gap-1.5 px-1"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80 shadow-[0_0_6px_rgba(187, 187, 187,.6)]"></span><span class="truncate font-mono text-[9px] text-[var(--text-muted)]" title="${escapeHtml(h.httpServer)}">${escapeHtml(h.httpServer)}</span></div>` : ''}
                         </div>
                     `;
                 }

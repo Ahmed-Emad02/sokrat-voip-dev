@@ -12,7 +12,7 @@ const isRtl = (lang === 'ar');
     <script src="/socket.io/socket.io.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'JetBrains Mono', 'Cairo', monospace !important; background-color: #f8fafc; color: #0f172a; }
+        body { font-family: 'Readex Pro', system-ui, sans-serif !important; background-color: #fafafa; color: #171717; }
         .action-select {
             appearance: none;
             background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2064748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
@@ -854,7 +854,7 @@ const isRtl = (lang === 'ar');
                     statuses.forEach(st => {
                         const row = document.createElement('div');
                         row.className = 'flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs';
-                        const dotColor = st.color || '#f59e0b';
+                        const dotColor = st.color || '#b1b1b1';
                         const grpLabel = (st.target_group && st.target_group !== 'all') ? formatGroupName(st.target_group, isRtl) : (isRtl ? 'جميع المجموعات' : 'All Groups');
 
                         row.innerHTML = `
@@ -915,7 +915,7 @@ const isRtl = (lang === 'ar');
                 status_key: statusKey,
                 label_ar: nameAr,
                 label_en: nameEn || nameAr,
-                color: colInput ? colInput.value : '#f59e0b',
+                color: colInput ? colInput.value : '#b1b1b1',
                 target_group: grpInput ? grpInput.value : 'all'
             };
 
@@ -1070,17 +1070,17 @@ const isRtl = (lang === 'ar');
                             <div class="flex items-center justify-between gap-2 h-[38px] px-2.5 rounded-lg border border-slate-300 bg-white">
                                 <div class="flex items-center gap-2 min-w-0">
                                     <!-- Native Color Picker Swatch Button -->
-                                    <input type="color" id="newStatusColor" value="#f59e0b" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0" title="اختر اللون">
+                                    <input type="color" id="newStatusColor" value="#b1b1b1" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0" title="اختر اللون">
                                     <div class="w-px h-4 bg-slate-200 shrink-0"></div>
                                     <!-- Quick Palette Swatches -->
                                     <div class="flex items-center gap-1.5 overflow-x-auto py-0.5">
-                                        <button type="button" onclick="setPresetColor('#f59e0b')" style="background:#f59e0b;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Amber"></button>
-                                        <button type="button" onclick="setPresetColor('#ea580c')" style="background:#ea580c;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Orange"></button>
-                                        <button type="button" onclick="setPresetColor('#8b5cf6')" style="background:#8b5cf6;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Purple"></button>
-                                        <button type="button" onclick="setPresetColor('#06b6d4')" style="background:#06b6d4;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Cyan"></button>
-                                        <button type="button" onclick="setPresetColor('#3b82f6')" style="background:#3b82f6;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Blue"></button>
-                                        <button type="button" onclick="setPresetColor('#10b981')" style="background:#10b981;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Emerald"></button>
-                                        <button type="button" onclick="setPresetColor('#f43f5e')" style="background:#f43f5e;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Rose"></button>
+                                        <button type="button" onclick="setPresetColor('#b1b1b1')" style="background:#b1b1b1;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Amber"></button>
+                                        <button type="button" onclick="setPresetColor('#888888')" style="background:#888888;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Orange"></button>
+                                        <button type="button" onclick="setPresetColor('#7b7b7b')" style="background:#7b7b7b;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Purple"></button>
+                                        <button type="button" onclick="setPresetColor('#a6a6a6')" style="background:#a6a6a6;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Cyan"></button>
+                                        <button type="button" onclick="setPresetColor('#858585')" style="background:#858585;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Blue"></button>
+                                        <button type="button" onclick="setPresetColor('#a3a3a3')" style="background:#a3a3a3;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Emerald"></button>
+                                        <button type="button" onclick="setPresetColor('#858585')" style="background:#858585;" class="w-4 h-4 rounded-full border border-black/20 hover:scale-125 transition cursor-pointer shrink-0" title="Rose"></button>
                                     </div>
                                 </div>
                             </div>

@@ -4,26 +4,26 @@
            page. Only the translucent tints that no other page needs are
            declared here, derived from the accent and status colours. */
         :root {
-            --accent-soft: rgba(239, 68, 68, 0.14);
-            --accent-border: rgba(239, 68, 68, 0.42);
-            --accent-shadow: rgba(239, 68, 68, 0.30);
-            --ok-soft: rgba(16, 185, 129, 0.14);
-            --ok-border: rgba(16, 185, 129, 0.32);
-            --warn-soft: rgba(251, 191, 36, 0.14);
-            --warn-border: rgba(251, 191, 36, 0.32);
-            --err-soft: rgba(248, 113, 113, 0.14);
-            --err-border: rgba(248, 113, 113, 0.32);
+            --accent-soft: rgba(132, 132, 132, 0.14);
+            --accent-border: rgba(132, 132, 132, 0.42);
+            --accent-shadow: rgba(132, 132, 132, 0.30);
+            --ok-soft: rgba(163, 163, 163, 0.14);
+            --ok-border: rgba(163, 163, 163, 0.32);
+            --warn-soft: rgba(200, 200, 200, 0.14);
+            --warn-border: rgba(200, 200, 200, 0.32);
+            --err-soft: rgba(155, 155, 155, 0.14);
+            --err-border: rgba(155, 155, 155, 0.32);
         }
         html.light-theme {
-            --accent-soft: rgba(185, 28, 28, 0.10);
-            --accent-border: rgba(185, 28, 28, 0.30);
-            --accent-shadow: rgba(185, 28, 28, 0.18);
-            --ok-soft: rgba(4, 120, 87, 0.10);
-            --ok-border: rgba(4, 120, 87, 0.28);
-            --warn-soft: rgba(146, 64, 14, 0.10);
-            --warn-border: rgba(146, 64, 14, 0.28);
-            --err-soft: rgba(185, 28, 28, 0.10);
-            --err-border: rgba(185, 28, 28, 0.28);
+            --accent-soft: rgba(94, 94, 94, 0.10);
+            --accent-border: rgba(94, 94, 94, 0.30);
+            --accent-shadow: rgba(94, 94, 94, 0.18);
+            --ok-soft: rgba(105, 105, 105, 0.10);
+            --ok-border: rgba(105, 105, 105, 0.28);
+            --warn-soft: rgba(88, 88, 88, 0.10);
+            --warn-border: rgba(88, 88, 88, 0.28);
+            --err-soft: rgba(94, 94, 94, 0.10);
+            --err-border: rgba(94, 94, 94, 0.28);
         }
         /* ------------------------------------------------------------------
            Theme bridge for legacy Tailwind utilities.
@@ -116,7 +116,7 @@
             color: var(--text-primary) !important;
             border-color: var(--border-accent) !important;
         }
-        body { font-family: 'JetBrains Mono', 'Cairo', monospace !important; background-color: var(--bg-primary); color: var(--text-primary); }
+        body { font-family: 'Readex Pro', system-ui, sans-serif !important; background-color: var(--bg-primary); color: var(--text-primary); }
         .panel-surface { background-color: var(--bg-secondary); border: 1px solid var(--border-primary); }
         .storage-tab-btn {
             display: inline-flex;

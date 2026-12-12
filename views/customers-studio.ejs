@@ -51,11 +51,11 @@ const T2 = isRtl ? {
           <span class="muted text-[10px]"><%= isRtl?'يتحدث فورا':'updates as you type' %></span>
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <label class="text-[10px] text-[var(--text-muted)]"><%= T2.primaryColor %><input id="sbPrimary" type="color" class="config-input" value="#cc090c"></label>
-          <label class="text-[10px] text-[var(--text-muted)]"><%= T2.secondaryColor %><input id="sbSecondary" type="color" class="config-input" value="#7b0002"></label>
+          <label class="text-[10px] text-[var(--text-muted)]"><%= T2.primaryColor %><input id="sbPrimary" type="color" class="config-input" value="#656565"></label>
+          <label class="text-[10px] text-[var(--text-muted)]"><%= T2.secondaryColor %><input id="sbSecondary" type="color" class="config-input" value="#3a3a3a"></label>
           <label class="text-[10px] text-[var(--text-muted)]"><%= T2.backgroundColor %><input id="sbBg" type="color" class="config-input" value="#000000"></label>
           <label class="text-[10px] text-[var(--text-muted)]"><%= T2.textColor %><input id="sbText" type="color" class="config-input" value="#f4f4f5"></label>
-          <label class="text-[10px] text-[var(--text-muted)]"><%= T2.mutedColor %><input id="sbMuted" type="color" class="config-input" value="#a1a1aa"></label>
+          <label class="text-[10px] text-[var(--text-muted)]"><%= T2.mutedColor %><input id="sbMuted" type="color" class="config-input" value="#a2a2a2"></label>
           <label class="text-[10px] text-[var(--text-muted)]"><%= T2.buttonTextColor %><input id="sbBtnTextColor" type="color" class="config-input" value="#ffffff"></label>
         </div>
         <label class="text-[10px] text-[var(--text-muted)] block"><%= T2.buttonText %><input id="sbBtnText" class="config-input mt-1" maxlength="40" placeholder="<%= isRtl?'اتصل الآن':'Call now' %>"></label>
@@ -257,11 +257,11 @@ const STUDIO_LANG = <%- JSON.stringify(currentLang || 'en') %>;
     try{
       const data=await api('/api/tenant/branding?tenant_id='+encodeURIComponent(tenantId));
       const b=data.branding||{}; brandingCache=b;
-      byId('sbPrimary').value = /^#[0-9a-fA-F]{6}$/.test(b.primary_color||'')?b.primary_color:'#cc090c';
-      byId('sbSecondary').value = /^#[0-9a-fA-F]{6}$/.test(b.secondary_color||'')?b.secondary_color:'#7b0002';
+      byId('sbPrimary').value = /^#[0-9a-fA-F]{6}$/.test(b.primary_color||'')?b.primary_color:'#656565';
+      byId('sbSecondary').value = /^#[0-9a-fA-F]{6}$/.test(b.secondary_color||'')?b.secondary_color:'#3a3a3a';
       byId('sbBg').value = /^#[0-9a-fA-F]{6}$/.test(b.background_color||'')?b.background_color:'#000000';
       byId('sbText').value = /^#[0-9a-fA-F]{6}$/.test(b.text_color||'')?b.text_color:'#f4f4f5';
-      byId('sbMuted').value = /^#[0-9a-fA-F]{6}$/.test(b.muted_color||'')?b.muted_color:'#a1a1aa';
+      byId('sbMuted').value = /^#[0-9a-fA-F]{6}$/.test(b.muted_color||'')?b.muted_color:'#a2a2a2';
       byId('sbBtnTextColor').value = /^#[0-9a-fA-F]{6}$/.test(b.button_text_color||'')?b.button_text_color:'#ffffff';
       byId('sbBtnText').value = b.button_text||'';
       renderLogo(b.logo_url||'');
@@ -327,7 +327,7 @@ const STUDIO_LANG = <%- JSON.stringify(currentLang || 'en') %>;
   // Branding live
   ['sbPrimary','sbSecondary','sbBg','sbText','sbMuted','sbBtnTextColor','sbBtnText'].forEach(id=> byId(id)?.addEventListener('input', refreshPreview));
   byId('sbSaveBranding')?.addEventListener('click', async()=>{
-    const branding={ primary_color: brandColor('sbPrimary','#cc090c'), secondary_color: brandColor('sbSecondary','#7b0002'), background_color: brandColor('sbBg','#000000'), text_color: brandColor('sbText','#f4f4f5'), muted_color: brandColor('sbMuted','#a1a1aa'), button_text_color: brandColor('sbBtnTextColor','#ffffff'), button_text: byId('sbBtnText').value.trim() };
+    const branding={ primary_color: brandColor('sbPrimary','#656565'), secondary_color: brandColor('sbSecondary','#3a3a3a'), background_color: brandColor('sbBg','#000000'), text_color: brandColor('sbText','#f4f4f5'), muted_color: brandColor('sbMuted','#a2a2a2'), button_text_color: brandColor('sbBtnTextColor','#ffffff'), button_text: byId('sbBtnText').value.trim() };
     const btn=byId('sbSaveBranding'); btn.disabled=true;
     try{ const d=await api('/api/tenant/branding',{method:'PUT', body: JSON.stringify({ branding, tenant_id: tenantId })}); brandingCache=d.branding||branding; refreshPreview(); }catch(e){ alert(e.message);} finally{ btn.disabled=false; }
   });

@@ -176,7 +176,7 @@ const isRtl = currentLang === 'ar';
     <!-- Prevent theme flickering -->
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {
@@ -850,16 +850,16 @@ const isRtl = currentLang === 'ar';
             status = String(status || 'offline').toLowerCase();
             let color, label;
             if (status === 'incall' || status === 'in call') {
-                color = '#34d399';
+                color = '#bbbbbb';
                 label = '<%= t.stateInCall %>';
             } else if (status === 'ringing') {
-                color = '#c084fc';
+                color = '#9f9f9f';
                 label = '<%= t.stateRinging %>';
             } else if (status === 'idle') {
-                color = '#fbbf24';
+                color = '#c8c8c8';
                 label = '<%= t.stateIdle %>';
             } else {
-                color = '#a1a1aa';
+                color = '#a2a2a2';
                 label = '<%= t.stateOffline %>';
             }
             return `<span class="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap" style="color:${color}">${label}</span>`;
@@ -923,16 +923,16 @@ const isRtl = currentLang === 'ar';
         function renderAgentStatusBadge(statusKey, customColor, customLabel) {
             statusKey = String(statusKey || 'offline').toLowerCase();
             const stdColors = {
-                available: '#10b981',
-                offline: '#71717a',
-                meeting: '#8b5cf6',
-                training: '#3b82f6',
-                break: '#f59e0b',
-                lunch: '#ea580c',
-                busy: '#ef4444',
-                dnd: '#ef4444'
+                available: '#a3a3a3',
+                offline: '#727272',
+                meeting: '#7b7b7b',
+                training: '#858585',
+                break: '#b1b1b1',
+                lunch: '#888888',
+                busy: '#848484',
+                dnd: '#848484'
             };
-            const color = customColor || stdColors[statusKey] || '#8b5cf6';
+            const color = customColor || stdColors[statusKey] || '#7b7b7b';
             const label = customLabel || statusKey.toUpperCase();
             return `<span class="text-[10px] font-bold font-mono uppercase tracking-wider whitespace-nowrap" style="color:${color}">${escapeHtml(label)}</span>`;
         }
@@ -1551,7 +1551,7 @@ const isRtl = currentLang === 'ar';
             const colorMap = {};
             const chartData = (totals || []).map(t => {
                 const name = <%= isRtl %> ? (t.label_ar || t.label_en || t.key) : (t.label_en || t.label_ar || t.key);
-                colorMap[name] = t.color || '#10b981';
+                colorMap[name] = t.color || '#a3a3a3';
                 return {
                     name: name,
                     value: t.seconds || 0
@@ -1573,7 +1573,7 @@ const isRtl = currentLang === 'ar';
                 },
                 legend: {
                     bottom: '0%',
-                    textStyle: { color: isLight ? '#09090b' : '#a1a1aa', fontSize: 10, fontWeight: 700, fontFamily: _extChartFont }
+                    textStyle: { color: isLight ? '#09090b' : '#a2a2a2', fontSize: 10, fontWeight: 700, fontFamily: _extChartFont }
                 },
                 series: [{
                     name: '<%= t.agentStatus %>',
@@ -1586,7 +1586,7 @@ const isRtl = currentLang === 'ar';
                         borderColor: isLight ? '#ffffff' : '#18181b',
                         borderWidth: 2,
                         color: function(param) {
-                            return colorMap[param.name] || '#a1a1aa';
+                            return colorMap[param.name] || '#a2a2a2';
                         }
                     },
                     label: { show: false },
@@ -1612,10 +1612,10 @@ const isRtl = currentLang === 'ar';
 
             const totalSec = data.reduce((sum, item) => sum + (item.value || 0), 0);
             const statusColors = {
-                'Idle': '#f59e0b',
-                'In Call': '#15803d',
-                'Ringing': '#7e22ce',
-                'Offline': '#71717a'
+                'Idle': '#b1b1b1',
+                'In Call': '#6f6f6f',
+                'Ringing': '#595959',
+                'Offline': '#727272'
             };
 
             statusChart.setOption({
@@ -1633,7 +1633,7 @@ const isRtl = currentLang === 'ar';
                 },
                 legend: {
                     bottom: '0%',
-                    textStyle: { color: isLight ? '#09090b' : '#a1a1aa', fontSize: 10, fontWeight: 700, fontFamily: _extChartFont }
+                    textStyle: { color: isLight ? '#09090b' : '#a2a2a2', fontSize: 10, fontWeight: 700, fontFamily: _extChartFont }
                 },
                 series: [{
                     name: 'Status',
@@ -1646,7 +1646,7 @@ const isRtl = currentLang === 'ar';
                         borderColor: isLight ? '#ffffff' : '#18181b',
                         borderWidth: 2,
                         color: function(param) {
-                            return statusColors[param.name] || '#a1a1aa';
+                            return statusColors[param.name] || '#a2a2a2';
                         }
                     },
                     label: { show: false },
@@ -1691,13 +1691,13 @@ const isRtl = currentLang === 'ar';
 
             // Matte Solid Palette
             const matteColors = {
-                ANSWERED: '#e11d48',
-                BUSY: '#d97706',
-                'NO ANSWER': '#0284c7',
-                FAILED: '#9333ea',
-                CANCEL: '#52525b'
+                ANSWERED: '#747474',
+                BUSY: '#909090',
+                'NO ANSWER': '#7d7d7d',
+                FAILED: '#6a6a6a',
+                CANCEL: '#535353'
             };
-            const defaultMatte = isLight ? '#3f3f46' : '#71717a';
+            const defaultMatte = isLight ? '#404040' : '#727272';
 
             dispositionChart.setOption({
                 textStyle: { fontFamily: _extChartFont },
@@ -1711,7 +1711,7 @@ const isRtl = currentLang === 'ar';
                 },
                 legend: { 
                     bottom: '0%', 
-                    textStyle: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 10, fontWeight: 'bold', fontFamily: _extChartFont } 
+                    textStyle: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 10, fontWeight: 'bold', fontFamily: _extChartFont } 
                 },
                 series: [{
                     name: 'Disposition',
@@ -1720,7 +1720,7 @@ const isRtl = currentLang === 'ar';
                     radius: ['38%', '62%'],
                     itemStyle: { 
                         borderRadius: 8, 
-                        borderColor: isLight ? '#ffffff' : '#1e1e24', 
+                        borderColor: isLight ? '#ffffff' : '#1e1e1e', 
                         borderWidth: 2
                     },
                     label: { show: false },
@@ -1753,18 +1753,18 @@ const isRtl = currentLang === 'ar';
                 },
                 legend: { 
                     bottom: '0%', 
-                    textStyle: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 10, fontWeight: 'bold', fontFamily: _extChartFont } 
+                    textStyle: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 10, fontWeight: 'bold', fontFamily: _extChartFont } 
                 },
                 grid: { left: '3%', right: '3%', top: '14%', bottom: '12%', containLabel: true },
                 xAxis: {
                     type: 'category',
                     data: data.map(d => d.date.slice(5)),
-                    axisLabel: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 9, fontWeight: 'bold', fontFamily: _extChartFont },
+                    axisLabel: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 9, fontWeight: 'bold', fontFamily: _extChartFont },
                     axisLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a' } }
                 },
                 yAxis: {
                     type: 'value',
-                    axisLabel: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 9, fontFamily: _extChartFont },
+                    axisLabel: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 9, fontFamily: _extChartFont },
                     splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } }
                 },
                 series: [
@@ -1773,7 +1773,7 @@ const isRtl = currentLang === 'ar';
                         type: 'bar', 
                         data: data.map(d => d.total), 
                         itemStyle: { 
-                            color: '#e11d48', 
+                            color: '#747474', 
                             borderRadius: [4, 4, 0, 0]
                         }, 
                         barWidth: '35%',
@@ -1785,7 +1785,7 @@ const isRtl = currentLang === 'ar';
                         type: 'bar', 
                         data: data.map(d => d.answered), 
                         itemStyle: { 
-                            color: '#0284c7', 
+                            color: '#7d7d7d', 
                             borderRadius: [4, 4, 0, 0]
                         }, 
                         barWidth: '35%',
@@ -1815,12 +1815,12 @@ const isRtl = currentLang === 'ar';
                 xAxis: {
                     type: 'category',
                     data: data.map(d => d.hour),
-                    axisLabel: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 8, interval: 2, fontFamily: _extChartFont },
+                    axisLabel: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 8, interval: 2, fontFamily: _extChartFont },
                     axisLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a' } }
                 },
                 yAxis: {
                     type: 'value',
-                    axisLabel: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 9, fontFamily: _extChartFont },
+                    axisLabel: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 9, fontFamily: _extChartFont },
                     splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } }
                 },
                 series: [{
@@ -1828,7 +1828,7 @@ const isRtl = currentLang === 'ar';
                     type: 'bar',
                     data: data.map(d => d.count),
                     itemStyle: { 
-                        color: '#0d9488', 
+                        color: '#848484', 
                         borderRadius: [4, 4, 0, 0]
                     },
                     barWidth: '50%',
@@ -1845,9 +1845,9 @@ const isRtl = currentLang === 'ar';
             durationChart = echarts.init(document.getElementById('durationChart'), isLight ? null : 'dark');
 
             const durationColors = {
-                'Short (<30s)': '#38bdf8',
-                'Medium (30s-3m)': '#f59e0b',
-                'Long (>3m)': '#e11d48'
+                'Short (<30s)': '#b1b1b1',
+                'Medium (30s-3m)': '#b1b1b1',
+                'Long (>3m)': '#747474'
             };
             const totalDurVal = data.reduce((acc, curr) => acc + (curr.value || 0), 0) || 1;
 
@@ -1870,7 +1870,7 @@ const isRtl = currentLang === 'ar';
                 xAxis: {
                     type: 'value',
                     splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } },
-                    axisLabel: { color: isLight ? '#52525b' : '#71717a', fontSize: 9, fontFamily: _extChartFont }
+                    axisLabel: { color: isLight ? '#535353' : '#727272', fontSize: 9, fontFamily: _extChartFont }
                 },
                 yAxis: {
                     type: 'category',
@@ -1889,7 +1889,7 @@ const isRtl = currentLang === 'ar';
                     data: data.map(d => ({
                         value: d.value,
                         name: d.name,
-                        itemStyle: { color: durationColors[d.name] || '#64748b' }
+                        itemStyle: { color: durationColors[d.name] || '#737373' }
                     })),
                     label: {
                         show: true,
@@ -1900,7 +1900,7 @@ const isRtl = currentLang === 'ar';
                         },
                         fontSize: 10,
                         fontWeight: 'bold',
-                        color: isLight ? '#52525b' : '#a1a1aa'
+                        color: isLight ? '#535353' : '#a2a2a2'
                     },
                     animationEasing: 'cubicOut',
                     animationDuration: 650

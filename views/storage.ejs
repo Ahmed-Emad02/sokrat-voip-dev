@@ -159,7 +159,7 @@ const isRtl = currentLang === 'ar';
 <head>
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {
@@ -1089,13 +1089,13 @@ const isRtl = currentLang === 'ar';
             const cs = getComputedStyle(document.documentElement);
             const token = (name, fallback) => (cs.getPropertyValue(name).trim() || fallback);
             return {
-                accent: token('--accent-color', '#ef4444'),
-                ok: token('--status-online', '#10b981'),
-                warn: token('--status-warning-text', '#fbbf24'),
-                text: token('--text-secondary', '#a1a1aa'),
-                muted: token('--text-muted', '#85858f'),
+                accent: token('--accent-color', '#848484'),
+                ok: token('--status-online', '#a3a3a3'),
+                warn: token('--status-warning-text', '#c8c8c8'),
+                text: token('--text-secondary', '#a2a2a2'),
+                muted: token('--text-muted', '#868686'),
                 split: token('--border-primary', 'rgba(255, 255, 255, 0.08)'),
-                track: token('--bg-hover', '#1c1c24')
+                track: token('--bg-hover', '#1d1d1d')
             };
         }
         function hexToRgba(color, alpha) {

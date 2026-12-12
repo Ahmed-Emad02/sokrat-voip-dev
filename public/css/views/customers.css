@@ -1,5 +1,5 @@
-        :root { --bg-primary:#000; --bg-secondary:#121212; --bg-card:#18181b; --bg-hover:#27272a; --border-primary:#27272a; --text-primary:#fff; --text-secondary:#a1a1aa; --text-muted:#71717a; --accent-color:#e11d48; }
-        body { background:var(--bg-primary); color:var(--text-primary); font-family:'Cairo','Segoe UI',sans-serif; min-height:100vh; }
+        :root { --bg-primary:#000; --bg-secondary:#121212; --bg-card:#18181b; --bg-hover:#27272a; --border-primary:#27272a; --text-primary:#fff; --text-secondary:#a2a2a2; --text-muted:#727272; --accent-color:#747474; }
+        body { background:var(--bg-primary); color:var(--text-primary); font-family:'Readex Pro', system-ui, sans-serif; min-height:100vh; }
         .panel-surface { background:var(--bg-secondary); border:1px solid var(--border-primary); border-radius:1rem; }
         .config-input { width:100%; background:var(--bg-primary); border:1px solid var(--border-primary); border-radius:.7rem; padding:.6rem .75rem; color:var(--text-primary); font-size:.8rem; outline:none; }
         .config-input:focus { border-color:var(--accent-color); }
@@ -7,8 +7,8 @@
         .btn-primary { background:var(--accent-color); border-color:var(--accent-color); color:#fff; }
         .btn:hover { filter:brightness(1.08); }
         .badge { display:inline-flex; padding:.2rem .5rem; border-radius:999px; font-size:.62rem; font-weight:800; background:var(--bg-hover); color:var(--text-secondary); }
-        .badge-active { display:inline-flex; align-items:center; padding:.2rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; background:rgba(16,185,129,.12); color:#34d399; border:1px solid rgba(16,185,129,.25); }
-        .badge-suspended { display:inline-flex; align-items:center; padding:.2rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; background:rgba(245,158,11,.12); color:#fbbf24; border:1px solid rgba(245,158,11,.25); }
+        .badge-active { display:inline-flex; align-items:center; padding:.2rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; background:rgba(163, 163, 163,.12); color:#bbbbbb; border:1px solid rgba(163, 163, 163,.25); }
+        .badge-suspended { display:inline-flex; align-items:center; padding:.2rem .55rem; border-radius:999px; font-size:.65rem; font-weight:800; background:rgba(177, 177, 177,.12); color:#c8c8c8; border:1px solid rgba(177, 177, 177,.25); }
         .multi-menu { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:80; max-height:220px; overflow-y:auto; background:var(--bg-card); border:1px solid var(--border-primary); border-radius:.8rem; padding:.55rem; box-shadow:0 18px 50px rgba(0,0,0,.55); }
         .multi-list { max-height:220px; overflow-y:auto; background:var(--bg-card); border:1px solid var(--border-primary); border-radius:.7rem; padding:.55rem; }
         .multi-option { display:flex; align-items:center; gap:.5rem; padding:.42rem .5rem; border-radius:.5rem; cursor:pointer; font-size:.72rem; }

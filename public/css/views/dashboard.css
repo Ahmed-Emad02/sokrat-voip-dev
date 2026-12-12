@@ -1,21 +1,21 @@
         /* Enforce typography across all elements including Tailwind v4 resets */
         html[dir="rtl"], html[dir="rtl"] body, html[dir="rtl"] * {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         html:not([dir="rtl"]), html:not([dir="rtl"]) body {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         .font-mono, html[dir="rtl"] .font-mono,
         .card-stat-val, html[dir="rtl"] .card-stat-val,
         .card-stat-number, html[dir="rtl"] .card-stat-number,
         html[dir="rtl"] code, html[dir="rtl"] pre, html[dir="rtl"] input[type="time"], html[dir="rtl"] input[type="datetime-local"] {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
             font-variant-numeric: tabular-nums;
         }
         .font-sans, html[dir="rtl"] .font-sans,
         .font-arabic, html[dir="rtl"] .font-arabic,
         .card-stat-val .font-sans, html[dir="rtl"] .card-stat-val .font-sans {
-            font-family: 'Cairo', 'JetBrains Mono', sans-serif !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         :root {
             --bg-primary: #000000;
@@ -23,14 +23,14 @@
             --bg-card: #18181b;
             --bg-hover: #27272a;
             --border-primary: #27272a;
-            --border-accent: #3f3f46;
+            --border-accent: #404040;
             --text-primary: #ffffff;
-            --text-secondary: #a1a1aa;
-            --text-muted: #71717a;
+            --text-secondary: #a2a2a2;
+            --text-muted: #727272;
             --accent-color: var(--accent-color);
             --accent-hover: var(--accent-hover);
             --status-online: var(--accent-color);
-            --status-offline: #71717a;
+            --status-offline: #727272;
             --status-active: var(--accent-color);
         }
         body { 
@@ -46,7 +46,7 @@
             right: 0;
             bottom: 0;
             background: 
-                radial-gradient(circle at 10% 20%, rgba(255, 59, 48, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 10% 20%, rgba(136, 136, 136, 0.06) 0%, transparent 40%),
                 radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.02) 0%, transparent 45%);
             pointer-events: none;
             z-index: -1;
@@ -281,13 +281,13 @@
         #dashStatusChecklistBtn,
         #dashExtChecklistBtn,
         .filter-action-btn {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         #dashFilterForm input[type="text"],
         #dashFilterForm input[type="datetime-local"],
         #dashFilterForm .font-mono,
         .flatpickr-input {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         .filter-action-btn {
             display: inline-flex;

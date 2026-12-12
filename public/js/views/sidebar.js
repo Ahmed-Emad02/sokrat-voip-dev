@@ -1,6 +1,6 @@
     // Prevent theme flickering
     (function() {
-        const theme = localStorage.getItem('theme') || 'dark';
+        const theme = localStorage.getItem('theme') || 'light';
         if (theme === 'light') {
             document.documentElement.classList.add('light-theme');
             document.addEventListener('DOMContentLoaded', () => {
@@ -31,8 +31,8 @@
             const glyph = thumb.querySelector('.settings-switch-thumb-glyph');
             if (glyph) {
                 glyph.innerHTML = isLight 
-                    ? '<circle cx="12" cy="12" r="4" fill="#fef3c7"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"></path>'
-                    : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#0284c7"></path>';
+                    ? '<circle cx="12" cy="12" r="4" fill="#f3f3f3"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"></path>'
+                    : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#7d7d7d"></path>';
             }
         });
 

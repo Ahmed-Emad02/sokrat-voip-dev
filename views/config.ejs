@@ -16,7 +16,7 @@ function isTabAllowed(tabName) {
 <head>
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {
@@ -57,10 +57,10 @@ function isTabAllowed(tabName) {
             border-radius: 9999px;
         }
         html.light-theme.config-embed * {
-            scrollbar-color: rgba(15, 23, 42, 0.25) transparent;
+            scrollbar-color: rgba(23, 23, 23, 0.25) transparent;
         }
         html.light-theme.config-embed *::-webkit-scrollbar-thumb {
-            background: rgba(15, 23, 42, 0.25);
+            background: rgba(23, 23, 23, 0.25);
         }
     </style>
     <script>

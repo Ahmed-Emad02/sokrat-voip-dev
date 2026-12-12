@@ -2,41 +2,41 @@
             --bg-primary: #000000;
             --bg-secondary: #0c0c0e;
             --bg-card: #121215;
-            --bg-hover: #1e1e24;
-            --border-primary: #18181c;
-            --border-accent: #2c2c34;
+            --bg-hover: #1e1e1e;
+            --border-primary: #181818;
+            --border-accent: #2d2d2d;
             --text-primary: #f4f4f5;
-            --text-secondary: #a1a1aa;
-            --text-muted: #8e8e93;
-            --accent-color: #e53e3e;
-            --accent-soft: rgba(229, 62, 62, 0.14);
+            --text-secondary: #a2a2a2;
+            --text-muted: #8e8e8e;
+            --accent-color: #7d7d7d;
+            --accent-soft: rgba(125, 125, 125, 0.14);
         }
         body.light-theme {
             --bg-primary: #f4f4f6;
             --bg-secondary: #ffffff;
             --bg-card: #ffffff;
-            --bg-hover: #e4e4e9;
-            --border-primary: #e4e4e9;
-            --border-accent: #d4d4de;
+            --bg-hover: #e4e4e4;
+            --border-primary: #e4e4e4;
+            --border-accent: #d5d5d5;
             --text-primary: #18181b;
-            --text-secondary: #3f3f46;
-            --text-muted: #71717a;
-            --accent-color: #b91c1c;
-            --accent-soft: rgba(254, 226, 226, 0.72);
+            --text-secondary: #404040;
+            --text-muted: #727272;
+            --accent-color: #5e5e5e;
+            --accent-soft: rgba(232, 232, 232, 0.72);
         }
         body {
             background: var(--bg-primary);
             color: var(--text-primary);
-            font-family: 'JetBrains Mono', 'Cairo', monospace;
+            font-family: 'Readex Pro', system-ui, sans-serif;
         }
         .vpn-surface { background: var(--bg-secondary); border: 1px solid var(--border-primary); }
         .vpn-muted { color: var(--text-muted); }
         .vpn-secondary { color: var(--text-secondary); }
         .vpn-accent { color: var(--accent-color); }
-        .vpn-chip { background: var(--accent-soft); color: var(--accent-color); border: 1px solid rgba(229,62,62,.28); }
-        .vpn-ok { color: #34d399; background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.25); }
-        .vpn-warn { color: #fbbf24; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.25); }
-        .vpn-bad { color: #f87171; background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.25); }
+        .vpn-chip { background: var(--accent-soft); color: var(--accent-color); border: 1px solid rgba(125, 125, 125,.28); }
+        .vpn-ok { color: #bbbbbb; background: rgba(187, 187, 187,.1); border: 1px solid rgba(187, 187, 187,.25); }
+        .vpn-warn { color: #c8c8c8; background: rgba(200, 200, 200,.1); border: 1px solid rgba(200, 200, 200,.25); }
+        .vpn-bad { color: #9b9b9b; background: rgba(155, 155, 155,.1); border: 1px solid rgba(155, 155, 155,.25); }
         .vpn-key { word-break: break-all; }
         .vpn-table th { color: var(--text-muted); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
         .vpn-table td { border-top: 1px solid var(--border-primary); vertical-align: top; }

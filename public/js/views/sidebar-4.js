@@ -473,7 +473,7 @@ async function loadGatewayTunnelStatus() {
         if (migrateBtn) migrateBtn.classList.toggle('hidden', !configured || data.active);
 
         if (data.active) {
-            if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]';
+            if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(163, 163, 163,0.5)]';
             if (text) text.textContent = 'Connected & Active';
             if (disBtn) disBtn.classList.remove('hidden');
             if (badge) {

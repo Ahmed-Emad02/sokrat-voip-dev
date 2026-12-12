@@ -1,6 +1,6 @@
 .light-theme .recent-disp-fallback {
             background-color: #f4f4f5 !important;
-            color: #52525b !important;
+            color: #535353 !important;
             border-color: #e4e4e7 !important;
         }
 
@@ -16,14 +16,14 @@
         }
         .overview-pag-btn-active,
         .overview-pag-btn.active {
-            background-color: #dc2626 !important;
-            border-color: #dc2626 !important;
+            background-color: #727272 !important;
+            border-color: #727272 !important;
             color: #ffffff !important;
         }
         .light-theme .overview-pag-btn:not(.overview-pag-btn-active):not(.active) {
             background-color: #f4f4f5 !important;
             border: 1px solid #e4e4e7 !important;
-            color: #3f3f46 !important;
+            color: #404040 !important;
         }
         .light-theme .overview-pag-btn:not(.overview-pag-btn-active):not(.active):hover:not(:disabled) {
             background-color: #e4e4e7 !important;
@@ -32,15 +32,15 @@
         .light-theme .overview-pag-btn.overview-pag-btn-active,
         .light-theme .overview-pag-btn-active,
         .light-theme .overview-pag-btn.active {
-            background-color: #dc2626 !important;
-            border-color: #dc2626 !important;
+            background-color: #727272 !important;
+            border-color: #727272 !important;
             color: #ffffff !important;
         }
         .light-theme .overview-pag-btn:disabled,
         .light-theme .overview-pag-btn[disabled] {
             background-color: #f4f4f5 !important;
             border: 1px solid #e4e4e7 !important;
-            color: #a1a1aa !important;
+            color: #a2a2a2 !important;
             opacity: 0.6 !important;
             cursor: not-allowed !important;
         }
@@ -55,19 +55,19 @@
             --bg-card: #18181b;
             --bg-hover: #27272a;
             --border-primary: #27272a;
-            --border-accent: #3f3f46;
+            --border-accent: #404040;
             --text-primary: #ffffff;
-            --text-secondary: #a1a1aa;
-            --text-muted: #71717a;
+            --text-secondary: #a2a2a2;
+            --text-muted: #727272;
             --accent-color: var(--accent-color);
             --accent-hover: var(--accent-hover);
             --status-online: var(--accent-color);
-            --status-offline: #71717a;
+            --status-offline: #727272;
             --status-active: var(--accent-color);
         }
         body { 
             background-color: var(--bg-primary); 
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important; 
+            font-family: 'Readex Pro', system-ui, sans-serif !important; 
             color: var(--text-primary); 
         }
         /* Modern background pattern with subtle gradients */
@@ -79,7 +79,7 @@
             right: 0;
             bottom: 0;
             background: 
-                radial-gradient(circle at 10% 20%, rgba(255, 59, 48, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 10% 20%, rgba(136, 136, 136, 0.06) 0%, transparent 40%),
                 radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.02) 0%, transparent 45%);
             pointer-events: none;
             z-index: -1;
@@ -116,7 +116,7 @@
         @media print {
             html, body {
                 background-color: #ffffff !important;
-                color: #0f172a !important;
+                color: #171717 !important;
                 padding: 0 !important;
                 margin: 0 !important;
                 height: auto !important;
@@ -157,7 +157,7 @@
             }
             .print-header-banner {
                 display: flex !important;
-                border-bottom: 2px solid #cbd5e1 !important;
+                border-bottom: 2px solid #d4d4d4 !important;
                 padding-bottom: 0.75rem !important;
                 margin-bottom: 1.25rem !important;
                 page-break-before: avoid !important;
@@ -189,15 +189,15 @@
             }
             .panel-surface {
                 background-color: #ffffff !important;
-                border: 1px solid #e2e8f0 !important;
-                color: #0f172a !important;
+                border: 1px solid #e7e7e7 !important;
+                color: #171717 !important;
                 box-shadow: none !important;
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
                 margin-bottom: 1rem !important;
             }
             .text-white, .text-zinc-300, .text-zinc-400 {
-                color: #0f172a !important;
+                color: #171717 !important;
             }
             .grid {
                 display: grid !important;
@@ -264,7 +264,7 @@ html.light-theme #filterForm {
 #filterForm input[type="text"],
 #filterForm input[type="datetime-local"],
 .filter-action-btn {
-    font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+    font-family: 'Readex Pro', system-ui, sans-serif !important;
 }
 .filter-action-btn {
     display: inline-flex;
@@ -309,10 +309,10 @@ html.light-theme #filterForm {
 
 /* Divider colour for the summary and detail report rules */
 :root {
-    --divider-color: #52525b;
+    --divider-color: #535353;
 }
 .light-theme {
-    --divider-color: #94a3b8;
+    --divider-color: #a2a2a2;
 }
 
 /* Compact overview summary: dividers between cards instead of boxes */

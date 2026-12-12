@@ -7,22 +7,22 @@
     <script src="/js/echarts.min.js"></script>
     <style>
         :root {
-            --ink: #111827;
-            --muted: #6b7280;
-            --line: #d1d5db;
+            --ink: #181818;
+            --muted: #727272;
+            --line: #d5d5d5;
             --panel: #f9fafb;
-            --accent: #dc2626;
-            --accent-2: #0ea5e9;
-            --accent-3: #10b981;
-            --accent-4: #8b5cf6;
-            --accent-5: #f59e0b;
+            --accent: #727272;
+            --accent-2: #9b9b9b;
+            --accent-3: #a3a3a3;
+            --accent-4: #7b7b7b;
+            --accent-5: #b1b1b1;
         }
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            background: #e5e7eb;
+            background: #e7e7e7;
             color: var(--ink);
-            font-family: 'Cairo', 'Tahoma', 'Segoe UI', Arial, sans-serif;
+            font-family: 'Readex Pro', system-ui, sans-serif;
             font-size: 12px;
             line-height: 1.45;
         }
@@ -531,11 +531,11 @@
         calls: <%- JSON.stringify(L.calls) %>,
         minutes: <%- JSON.stringify(L.minutes) %>
     };
-    const COLORS = ['#dc2626', '#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6', '#6366f1'];
+    const COLORS = ['#727272', '#9b9b9b', '#a3a3a3', '#7b7b7b', '#b1b1b1', '#888888', '#a4a4a4', '#777777'];
 
     function baseText() {
         return {
-            color: '#111827',
+            color: '#181818',
             fontFamily: "'Cairo', 'Tahoma', 'Segoe UI', Arial, sans-serif",
             fontSize: 11
         };
@@ -556,8 +556,8 @@
                 tooltip: { trigger: 'axis' },
                 legend: { top: 0, textStyle: baseText() },
                 grid: { left: 44, right: 20, top: 36, bottom: 34 },
-                xAxis: { type: 'category', data: REPORT.trendData.map(r => r.date), axisLabel: { color: '#6b7280' } },
-                yAxis: { type: 'value', axisLabel: { color: '#6b7280' }, splitLine: { lineStyle: { color: '#e5e7eb' } } },
+                xAxis: { type: 'category', data: REPORT.trendData.map(r => r.date), axisLabel: { color: '#727272' } },
+                yAxis: { type: 'value', axisLabel: { color: '#727272' }, splitLine: { lineStyle: { color: '#e7e7e7' } } },
                 series: [
                     { name: TEXT.total, type: 'line', smooth: true, symbolSize: 5, data: REPORT.trendData.map(r => r.total), lineStyle: { width: 2 } },
                     { name: TEXT.inbound, type: 'bar', data: REPORT.trendData.map(r => r.inbound || 0), barMaxWidth: 14 },
@@ -576,8 +576,8 @@
                 textStyle: baseText(),
                 tooltip: { trigger: 'axis' },
                 grid: { left: 40, right: 14, top: 18, bottom: 30 },
-                xAxis: { type: 'category', data: REPORT.hourlyData.map(r => r.hour), axisLabel: { color: '#6b7280', interval: 2 } },
-                yAxis: { type: 'value', axisLabel: { color: '#6b7280' }, splitLine: { lineStyle: { color: '#e5e7eb' } } },
+                xAxis: { type: 'category', data: REPORT.hourlyData.map(r => r.hour), axisLabel: { color: '#727272', interval: 2 } },
+                yAxis: { type: 'value', axisLabel: { color: '#727272' }, splitLine: { lineStyle: { color: '#e7e7e7' } } },
                 series: [{ type: 'bar', data: REPORT.hourlyData.map(r => r.calls), barMaxWidth: 14 }]
             });
             charts.push(chart);
@@ -594,8 +594,8 @@
                 textStyle: baseText(),
                 tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
                 grid: { left: 110, right: 22, top: 10, bottom: 26 },
-                xAxis: { type: 'value', axisLabel: { color: '#6b7280' }, splitLine: { lineStyle: { color: '#e5e7eb' } } },
-                yAxis: { type: 'category', data: names, inverse: true, axisLabel: { color: '#374151', width: 100, overflow: 'truncate' } },
+                xAxis: { type: 'value', axisLabel: { color: '#727272' }, splitLine: { lineStyle: { color: '#e7e7e7' } } },
+                yAxis: { type: 'category', data: names, inverse: true, axisLabel: { color: '#404040', width: 100, overflow: 'truncate' } },
                 series: [{ type: 'bar', data: values, barMaxWidth: 12 }]
             });
             charts.push(chart);
@@ -616,7 +616,7 @@
                     radius: ['45%', '70%'],
                     center: ['50%', '44%'],
                     avoidLabelOverlap: true,
-                    label: { color: '#374151', formatter: '{b}: {c}' },
+                    label: { color: '#404040', formatter: '{b}: {c}' },
                     data: data
                 }]
             });

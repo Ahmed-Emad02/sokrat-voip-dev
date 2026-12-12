@@ -182,21 +182,21 @@ function showToast(msg, type) {
     var isLight = document.documentElement.classList.contains('light-theme');
 
     if (type === 'error') {
-        el.style.backgroundColor = isLight ? '#fee2e2' : 'rgba(239, 68, 68, 0.20)';
-        el.style.border = isLight ? '1px solid #f87171' : '1px solid rgba(239, 68, 68, 0.45)';
-        el.style.color = isLight ? '#991b1b' : '#fca5a5';
+        el.style.backgroundColor = isLight ? '#e8e8e8' : 'rgba(132, 132, 132, 0.20)';
+        el.style.border = isLight ? '1px solid #9b9b9b' : '1px solid rgba(132, 132, 132, 0.45)';
+        el.style.color = isLight ? '#4e4e4e' : '#bcbcbc';
     } else if (type === 'warning') {
-        el.style.backgroundColor = isLight ? '#fef3c7' : 'rgba(245, 158, 11, 0.20)';
-        el.style.border = isLight ? '1px solid #fbbf24' : '1px solid rgba(245, 158, 11, 0.45)';
-        el.style.color = isLight ? '#92400e' : '#fde047';
+        el.style.backgroundColor = isLight ? '#f3f3f3' : 'rgba(177, 177, 177, 0.20)';
+        el.style.border = isLight ? '1px solid #c8c8c8' : '1px solid rgba(177, 177, 177, 0.45)';
+        el.style.color = isLight ? '#585858' : '#e0e0e0';
     } else if (type === 'info') {
-        el.style.backgroundColor = isLight ? '#e0f2fe' : 'rgba(14, 165, 233, 0.20)';
-        el.style.border = isLight ? '1px solid #38bdf8' : '1px solid rgba(14, 165, 233, 0.45)';
-        el.style.color = isLight ? '#0369a1' : '#38bdf8';
+        el.style.backgroundColor = isLight ? '#efefef' : 'rgba(155, 155, 155, 0.20)';
+        el.style.border = isLight ? '1px solid #b1b1b1' : '1px solid rgba(155, 155, 155, 0.45)';
+        el.style.color = isLight ? '#646464' : '#b1b1b1';
     } else {
-        el.style.backgroundColor = isLight ? '#dcfce7' : 'rgba(16, 185, 129, 0.20)';
-        el.style.border = isLight ? '1px solid #34d399' : '1px solid rgba(16, 185, 129, 0.45)';
-        el.style.color = isLight ? '#166534' : '#6ee7b7';
+        el.style.backgroundColor = isLight ? '#f4f4f4' : 'rgba(163, 163, 163, 0.20)';
+        el.style.border = isLight ? '1px solid #bbbbbb' : '1px solid rgba(163, 163, 163, 0.45)';
+        el.style.color = isLight ? '#585858' : '#d1d1d1';
     }
     el.innerHTML = '<span style="color: inherit !important;">' + String(msg || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';
     toastContainer.appendChild(el);
@@ -304,17 +304,17 @@ document.addEventListener('DOMContentLoaded', function() {
         el.style.opacity = '0';
         el.style.transition = 'all 0.3s';
         if (type === 'error') {
-            el.style.backgroundColor = 'rgba(255,59,48,0.15)';
-            el.style.border = '1px solid rgba(255,59,48,0.35)';
-            el.style.color = '#ff6b6b';
+            el.style.backgroundColor = 'rgba(136, 136, 136,0.15)';
+            el.style.border = '1px solid rgba(136, 136, 136,0.35)';
+            el.style.color = '#9b9b9b';
         } else if (type === 'warning') {
-            el.style.backgroundColor = 'rgba(245,158,11,0.15)';
-            el.style.border = '1px solid rgba(245,158,11,0.35)';
-            el.style.color = '#fbbf24';
+            el.style.backgroundColor = 'rgba(177, 177, 177,0.15)';
+            el.style.border = '1px solid rgba(177, 177, 177,0.35)';
+            el.style.color = '#c8c8c8';
         } else {
-            el.style.backgroundColor = 'rgba(34,197,94,0.15)';
-            el.style.border = '1px solid rgba(34,197,94,0.35)';
-            el.style.color = '#4ade80';
+            el.style.backgroundColor = 'rgba(172, 172, 172,0.15)';
+            el.style.border = '1px solid rgba(172, 172, 172,0.35)';
+            el.style.color = '#c4c4c4';
         }
         el.textContent = msg;
         toastContainer.appendChild(el);

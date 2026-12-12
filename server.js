@@ -6114,7 +6114,7 @@ app.use(async (req, res, next) => {
                 req.session.theme = reqCookies.theme;
             }
         }
-        const currentTheme = req.session.theme || 'dark';
+        const currentTheme = req.session.theme || 'light';
         res.locals.currentTheme = currentTheme;
 
         if (now - cachedGreetingConfigTimestamp > 5000) {
@@ -6344,7 +6344,7 @@ app.get('/login', (req, res) => {
         : ((req.session && req.session.lang) || cookies.lang || res.locals.currentLang || 'en');
     const currentTheme = (req.query.theme === 'light' || req.query.theme === 'dark')
         ? req.query.theme
-        : ((req.session && req.session.theme) || cookies.theme || (res.locals && res.locals.currentTheme) || 'dark');
+        : ((req.session && req.session.theme) || cookies.theme || (res.locals && res.locals.currentTheme) || 'light');
     if (req.session) {
         req.session.lang = currentLang;
         req.session.theme = currentTheme;

@@ -656,7 +656,7 @@
         showCampOnPrompt(targetExt) {
             const isAr = this.currentLang === 'ar';
             const toastEl = document.createElement('div');
-            toastEl.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#141419] border border-amber-500/40 rounded-2xl shadow-2xl p-4 flex flex-col sm:flex-row items-center gap-3 text-xs animate-in fade-in slide-in-from-bottom duration-300';
+            toastEl.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] bg-[#141414] border border-amber-500/40 rounded-2xl shadow-2xl p-4 flex flex-col sm:flex-row items-center gap-3 text-xs animate-in fade-in slide-in-from-bottom duration-300';
             toastEl.innerHTML = `
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
@@ -1494,7 +1494,7 @@
                 if (!call.answerTime) {
                     if (call.direction === 'incoming') {
                         cardTitle.textContent = (this.currentLang === 'ar' ? 'مكالمة واردة (الخط 2): ' : 'Incoming Call (Line 2): ') + call.target;
-                        cardTitle.style.color = '#10b981';
+                        cardTitle.style.color = '#a3a3a3';
                     } else {
                         cardTitle.textContent = (this.currentLang === 'ar' ? 'جاري الاتصال (الخط 2): ' : 'Calling (Line 2): ') + call.target;
                     }
@@ -2890,7 +2890,7 @@
                 if (!call.answerTime) {
                     if (call.direction === 'incoming') {
                         cardTitle.textContent = (this.currentLang === 'ar' ? 'مكالمة واردة من: ' : 'Incoming Call from: ') + displayTarget;
-                        cardTitle.style.color = '#10b981';
+                        cardTitle.style.color = '#a3a3a3';
                     } else {
                         cardTitle.textContent = (this.currentLang === 'ar' ? 'جاري الاتصال بـ: ' : 'Calling: ') + displayTarget;
                     }
@@ -2959,7 +2959,7 @@
                     timerDiv.textContent = '00:00:00';
                 } else if (call.direction === 'incoming') {
                     timerDiv.textContent = this.currentLang === 'ar' ? 'رنين وارد...' : 'Incoming Ringing...';
-                    timerDiv.style.color = '#10b981';
+                    timerDiv.style.color = '#a3a3a3';
                 } else {
                     timerDiv.textContent = this.currentLang === 'ar' ? 'جاري الاتصال...' : 'Calling...';
                 }
@@ -2976,7 +2976,7 @@
                 if (this.attendedTransferState && this.attendedTransferState.callId === call.id) {
                     const consultBar = document.createElement('div');
                     consultBar.className = 'consult-bar';
-                    consultBar.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 12px;margin:8px 0;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);';
+                    consultBar.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 12px;margin:8px 0;background:rgba(163, 163, 163,0.1);border:1px solid rgba(163, 163, 163,0.3);';
 
                     const consultLabel = document.createElement('span');
                     consultLabel.className = 'text-xs font-bold';
@@ -3177,9 +3177,9 @@
             const q = this.currentCallQuality;
             const quality = q.quality || 'good';
             const labels = { excellent: 'Excellent', good: 'Good', fair: 'Fair', poor: 'Poor' };
-            const colors = { excellent: '#10b981', good: '#10b981', fair: '#f59e0b', poor: '#ef4444' };
+            const colors = { excellent: '#a3a3a3', good: '#a3a3a3', fair: '#b1b1b1', poor: '#848484' };
             const label = labels[quality] || 'Good';
-            const color = colors[quality] || '#10b981';
+            const color = colors[quality] || '#a3a3a3';
 
             el.innerHTML = '<span class="quality-badge quality-' + quality + '" style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;font-size:9px;font-weight:800;color:' + color + ';background:' + color + '1a;border:1px solid ' + color + '66;letter-spacing:0.3px;">' +
                 '<span class="quality-dot" style="width:6px;height:6px;border-radius:50%;background:' + color + ';"></span>' +
@@ -4434,7 +4434,7 @@
                 favBtn.className = 'recent-call-btn btn-fav';
                 favBtn.title = contact.isFavorite ? (this.currentLang === 'ar' ? 'إزالة من المفضلة' : 'Remove from favorites') : (this.currentLang === 'ar' ? 'إضافة للمفضلة في الأعلى' : 'Add to top of favorites');
                 favBtn.innerHTML = contact.isFavorite ? SVG_ICONS.starFilled : SVG_ICONS.star;
-                if (contact.isFavorite) favBtn.style.color = '#f59e0b';
+                if (contact.isFavorite) favBtn.style.color = '#b1b1b1';
                 favBtn.addEventListener('click', () => {
                     this.toggleFavorite(contact.number);
                 });
@@ -4741,7 +4741,7 @@
             const titleEl = document.createElement('div');
             titleEl.style.cssText = 'font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;display:flex;align-items:center;gap:4px;';
             titleEl.innerHTML = SVG_ICONS.starFilled + ' Speed Dial';
-            titleEl.querySelector('svg').style.color = '#f59e0b';
+            titleEl.querySelector('svg').style.color = '#b1b1b1';
             section.appendChild(titleEl);
 
             const chipsRow = document.createElement('div');

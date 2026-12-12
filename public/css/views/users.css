@@ -4,20 +4,20 @@
             --bg-card: #18181b;
             --bg-hover: #27272a;
             --border-primary: #27272a;
-            --border-accent: #3f3f46;
+            --border-accent: #404040;
             --text-primary: #ffffff;
-            --text-secondary: #a1a1aa;
-            --text-muted: #71717a;
+            --text-secondary: #a2a2a2;
+            --text-muted: #727272;
             --accent-color: var(--accent-color);
             --accent-hover: var(--accent-hover);
         }
         body {
             background-color: var(--bg-primary);
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
             color: var(--text-primary);
             min-height: 100vh;
             background-image:
-                radial-gradient(circle at 10% 20%, rgba(255, 59, 48, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 10% 20%, rgba(136, 136, 136, 0.05) 0%, transparent 40%),
                 radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.01) 0%, transparent 45%);
         }
         .panel-surface {
@@ -58,8 +58,8 @@
         }
         .light-theme .user-input {
             background-color: #ffffff !important;
-            color: #111827 !important;
-            border-color: #d4d4dd !important;
+            color: #181818 !important;
+            border-color: #d5d5d5 !important;
         }
         .light-theme .user-input:focus {
             border-color: var(--accent-color) !important;
@@ -86,8 +86,8 @@
         #createUserForm.light-theme .custom-select-wrapper .config-dropdown-trigger,
         html.light-theme #createUserForm .custom-select-wrapper .config-dropdown-trigger {
             background-color: #ffffff !important;
-            color: #111827 !important;
-            border-color: #d4d4dd !important;
+            color: #181818 !important;
+            border-color: #d5d5d5 !important;
         }
         .extension-dropdown-menu,
         .dongle-dropdown-menu {
@@ -99,7 +99,7 @@
         .light-theme .extension-dropdown-menu,
         .light-theme .dongle-dropdown-menu {
             background-color: #ffffff !important;
-            border-color: #d4d4dd !important;
+            border-color: #d5d5d5 !important;
             box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
         }
         .btn-primary {

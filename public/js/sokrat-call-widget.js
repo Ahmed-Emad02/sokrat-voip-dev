@@ -11,14 +11,14 @@
     var tenant = script.getAttribute('data-tenant') || '';
     var link = script.getAttribute('data-link') || '';
     var label = script.getAttribute('data-label') || 'Call us';
-    var color = script.getAttribute('data-color') || '#e11d48';
+    var color = script.getAttribute('data-color') || '#747474';
     var position = (script.getAttribute('data-position') || 'right').toLowerCase();
     var mode = (script.getAttribute('data-mode') || 'modal').toLowerCase();
     var lang = (script.getAttribute('data-lang') || document.documentElement.lang || 'en').toLowerCase().indexOf('ar') === 0 ? 'ar' : 'en';
     var target = link || tenant;
 
     if (!target) return;
-    if (!/^#[0-9a-fA-F]{3,8}$/.test(color)) color = '#e11d48';
+    if (!/^#[0-9a-fA-F]{3,8}$/.test(color)) color = '#747474';
 
     // The widget runs on the business's website, so a relative /c/... URL would
     // point at that website. Always build the call URL from the Sokrat origin
@@ -83,7 +83,7 @@
         height: 'min(660px, 90vh)',
         borderRadius: '24px',
         overflow: 'hidden',
-        background: '#0b0b0f',
+        background: '#0b0b0b',
         boxShadow: '0 30px 100px rgba(0,0,0,.55)'
     });
 

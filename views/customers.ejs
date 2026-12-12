@@ -518,11 +518,11 @@ const bt = isRtl ? {
                     <p class="muted mt-1">PNG · max 2 MB</p>
                 </div>
                 <div class="field-grid">
-                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.primaryColor %></label><input id="brandPrimary" type="color" class="config-input" value="#e11d48"></div>
-                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.secondaryColor %></label><input id="brandSecondary" type="color" class="config-input" value="#7c3aed"></div>
+                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.primaryColor %></label><input id="brandPrimary" type="color" class="config-input" value="#747474"></div>
+                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.secondaryColor %></label><input id="brandSecondary" type="color" class="config-input" value="#676767"></div>
                     <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.backgroundColor %></label><input id="brandBackground" type="color" class="config-input" value="#050507"></div>
-                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.textColor %></label><input id="brandText" type="color" class="config-input" value="#f8fafc"></div>
-                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.mutedColor %></label><input id="brandMuted" type="color" class="config-input" value="#a1a1aa"></div>
+                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.textColor %></label><input id="brandText" type="color" class="config-input" value="#fafafa"></div>
+                    <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.mutedColor %></label><input id="brandMuted" type="color" class="config-input" value="#a2a2a2"></div>
                     <div><label class="text-[10px] text-[var(--text-muted)]"><%= t.buttonTextColor %></label><input id="brandButtonTextColor" type="color" class="config-input" value="#ffffff"></div>
                 </div>
                 <div>
@@ -621,11 +621,11 @@ const bt = isRtl ? {
                 const data = await api(withTenant('/api/tenant/branding'));
                 const branding = data.branding || {};
                 state.branding = branding;
-                setBrandColor('brandPrimary', branding.primary_color, '#e11d48');
-                setBrandColor('brandSecondary', branding.secondary_color, '#7c3aed');
+                setBrandColor('brandPrimary', branding.primary_color, '#747474');
+                setBrandColor('brandSecondary', branding.secondary_color, '#676767');
                 setBrandColor('brandBackground', branding.background_color, '#050507');
-                setBrandColor('brandText', branding.text_color, '#f8fafc');
-                setBrandColor('brandMuted', branding.muted_color, '#a1a1aa');
+                setBrandColor('brandText', branding.text_color, '#fafafa');
+                setBrandColor('brandMuted', branding.muted_color, '#a2a2a2');
                 setBrandColor('brandButtonTextColor', branding.button_text_color, '#ffffff');
                 document.getElementById('brandButtonText').value = branding.button_text || '';
                 renderBrandLogo(branding.logo_url || '');
@@ -638,11 +638,11 @@ const bt = isRtl ? {
         async function saveBranding() {
             if (!state.tenantId) { toast(T.selectBusiness); return; }
             const branding = {
-                primary_color: brandColor('brandPrimary', '#e11d48'),
-                secondary_color: brandColor('brandSecondary', '#7c3aed'),
+                primary_color: brandColor('brandPrimary', '#747474'),
+                secondary_color: brandColor('brandSecondary', '#676767'),
                 background_color: brandColor('brandBackground', '#050507'),
-                text_color: brandColor('brandText', '#f8fafc'),
-                muted_color: brandColor('brandMuted', '#a1a1aa'),
+                text_color: brandColor('brandText', '#fafafa'),
+                muted_color: brandColor('brandMuted', '#a2a2a2'),
                 button_text_color: brandColor('brandButtonTextColor', '#ffffff'),
                 button_text: document.getElementById('brandButtonText').value.trim()
             };

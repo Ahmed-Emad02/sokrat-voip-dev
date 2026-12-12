@@ -1,33 +1,33 @@
         :root {
             --bg-primary: #000000;
             --bg-secondary: #0a0a0d;
-            --bg-card: #101014;
-            --bg-hover: #1c1c24;
+            --bg-card: #101010;
+            --bg-hover: #1d1d1d;
             --text-primary: #f4f4f5;
-            --text-secondary: #a1a1aa;
-            --text-muted: #85858f;
+            --text-secondary: #a2a2a2;
+            --text-muted: #868686;
             --border-primary: rgba(255, 255, 255, 0.08);
             --border-accent: rgba(255, 255, 255, 0.16);
-            --accent-color: #ef4444;
-            --accent-hover: #dc2626;
+            --accent-color: #848484;
+            --accent-hover: #727272;
         }
 
         html.light-theme, body.light-theme {
-            --bg-primary: #f8fafc !important;
+            --bg-primary: #fafafa !important;
             --bg-secondary: #ffffff !important;
             --bg-card: #ffffff !important;
-            --bg-hover: #f1f5f9 !important;
-            --text-primary: #0f172a !important;
-            --text-secondary: #334155 !important;
-            --text-muted: #64748b !important;
-            --border-primary: #e2e8f0 !important;
-            --border-accent: #cbd5e1 !important;
-            --accent-color: #ef4444 !important;
-            --accent-hover: #dc2626 !important;
+            --bg-hover: #f4f4f4 !important;
+            --text-primary: #171717 !important;
+            --text-secondary: #404040 !important;
+            --text-muted: #737373 !important;
+            --border-primary: #e7e7e7 !important;
+            --border-accent: #d4d4d4 !important;
+            --accent-color: #848484 !important;
+            --accent-hover: #727272 !important;
         }
 
         body {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
             background-color: var(--bg-primary);
             color: var(--text-primary);
         }
@@ -44,39 +44,39 @@
 
         /* Diff styling */
         .diff-line {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
             font-size: 0.8125rem;
             line-height: 1.35rem;
             white-space: pre-wrap;
             word-break: break-all;
         }
         .diff-add {
-            background-color: rgba(16, 185, 129, 0.12);
-            color: #34d399;
-            border-left: 3px solid #10b981;
+            background-color: rgba(163, 163, 163, 0.12);
+            color: #bbbbbb;
+            border-left: 3px solid #a3a3a3;
         }
         html.light-theme .diff-add {
-            background-color: rgba(16, 185, 129, 0.16);
-            color: #065f46;
+            background-color: rgba(163, 163, 163, 0.16);
+            color: #535353;
         }
         .diff-del {
-            background-color: rgba(239, 68, 68, 0.12);
-            color: #f87171;
-            border-left: 3px solid #ef4444;
+            background-color: rgba(132, 132, 132, 0.12);
+            color: #9b9b9b;
+            border-left: 3px solid #848484;
         }
         html.light-theme .diff-del {
-            background-color: rgba(239, 68, 68, 0.14);
-            color: #991b1b;
+            background-color: rgba(132, 132, 132, 0.14);
+            color: #4e4e4e;
         }
         .diff-hunk {
-            background-color: rgba(59, 130, 246, 0.08);
-            color: #60a5fa;
-            border-left: 3px solid #3b82f6;
+            background-color: rgba(133, 133, 133, 0.08);
+            color: #a2a2a2;
+            border-left: 3px solid #858585;
             font-weight: 600;
         }
         html.light-theme .diff-hunk {
-            background-color: rgba(59, 130, 246, 0.12);
-            color: #1d4ed8;
+            background-color: rgba(133, 133, 133, 0.12);
+            color: #5c5c5c;
         }
         .diff-context {
             color: var(--text-secondary);

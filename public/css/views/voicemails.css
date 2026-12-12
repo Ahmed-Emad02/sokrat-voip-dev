@@ -1,13 +1,13 @@
         :root {
             --bg-primary: #000000; --bg-secondary: #121212; --bg-card: #18181b; --bg-hover: #27272a;
-            --border-primary: #27272a; --border-accent: #3f3f46;
-            --text-primary: #ffffff; --text-secondary: #a1a1aa; --text-muted: #71717a;
+            --border-primary: #27272a; --border-accent: #404040;
+            --text-primary: #ffffff; --text-secondary: #a2a2a2; --text-muted: #727272;
             --accent-color: var(--accent-color); --accent-hover: var(--accent-hover);
         }
-        body { background-color: var(--bg-primary); font-family: 'JetBrains Mono', 'Cairo', monospace !important; color: var(--text-primary); }
+        body { background-color: var(--bg-primary); font-family: 'Readex Pro', system-ui, sans-serif !important; color: var(--text-primary); }
         body::before {
             content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-            background: radial-gradient(circle at 10% 20%, rgba(255, 59, 48, 0.06) 0%, transparent 40%),
+            background: radial-gradient(circle at 10% 20%, rgba(136, 136, 136, 0.06) 0%, transparent 40%),
                         radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.02) 0%, transparent 45%);
             pointer-events: none; z-index: -1;
         }
@@ -22,13 +22,13 @@
         #searchMailbox option,
         #vmFilterForm button,
         .reset-filter-btn {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         #vmFilterForm input[type="text"],
         #vmFilterForm input[type="datetime-local"],
         #vmFilterForm .font-mono,
         .flatpickr-input {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         /* Audio Player Minimal Button Overrides (Zero Background / Zero Border / No Shutter) */
         .audio-player button[data-player-mute],
@@ -61,7 +61,7 @@
         .media-slider {
             -webkit-appearance: none;
             appearance: none;
-            background: linear-gradient(to right, var(--accent-color, #ff3b30) 0%, var(--accent-color, #ff3b30) var(--seek-before-width, 0%), var(--border-primary, #27272a) var(--seek-before-width, 0%), var(--border-primary, #27272a) 100%);
+            background: linear-gradient(to right, var(--accent-color, #888888) 0%, var(--accent-color, #888888) var(--seek-before-width, 0%), var(--border-primary, #27272a) var(--seek-before-width, 0%), var(--border-primary, #27272a) 100%);
             border-radius: 9999px;
             height: 6px;
             outline: none;
@@ -73,7 +73,7 @@
             width: 12px;
             height: 12px;
             border-radius: 50%;
-            background: var(--accent-color, #ff3b30);
+            background: var(--accent-color, #888888);
             cursor: pointer;
             transition: transform 0.15s ease, background-color 0.15s ease;
         }
@@ -87,7 +87,7 @@
             height: 12px;
             border: none;
             border-radius: 50%;
-            background: var(--accent-color, #ff3b30);
+            background: var(--accent-color, #888888);
             cursor: pointer;
             transition: transform 0.15s ease, background-color 0.15s ease;
         }
@@ -99,7 +99,7 @@
         .vol-slider {
             -webkit-appearance: none;
             appearance: none;
-            background: linear-gradient(to right, var(--accent-color, #ff3b30) 0%, var(--accent-color, #ff3b30) var(--vol-before-width, 100%), var(--border-primary, #27272a) var(--vol-before-width, 100%), var(--border-primary, #27272a) 100%);
+            background: linear-gradient(to right, var(--accent-color, #888888) 0%, var(--accent-color, #888888) var(--vol-before-width, 100%), var(--border-primary, #27272a) var(--vol-before-width, 100%), var(--border-primary, #27272a) 100%);
             border-radius: 9999px;
             height: 4px;
             outline: none;
@@ -123,29 +123,29 @@
         }
         /* Light Theme Overrides for Voicemails Filter Form & Reset Button */
         html.light-theme .reset-filter-btn {
-            background-color: #f1f5f9 !important;
-            color: #475569 !important;
-            border: 1px solid #cbd5e1 !important;
+            background-color: #f4f4f4 !important;
+            color: #545454 !important;
+            border: 1px solid #d4d4d4 !important;
         }
         html.light-theme .reset-filter-btn:hover {
-            background-color: #f87171 !important;
+            background-color: #9b9b9b !important;
             color: #ffffff !important;
-            border-color: #ef4444 !important;
+            border-color: #848484 !important;
         }
         html.light-theme #vmFilterForm {
             background-color: #ffffff !important;
-            border-color: #cbd5e1 !important;
+            border-color: #d4d4d4 !important;
         }
         html.light-theme #vmFilterForm label {
-            color: #475569 !important;
+            color: #545454 !important;
         }
         html.light-theme #vmFilterForm input,
         html.light-theme #vmFilterForm select {
-            background-color: #f8fafc !important;
-            color: #0f172a !important;
-            border-color: #cbd5e1 !important;
+            background-color: #fafafa !important;
+            color: #171717 !important;
+            border-color: #d4d4d4 !important;
         }
         html.light-theme #vmFilterForm input::placeholder {
-            color: #94a3b8 !important;
+            color: #a2a2a2 !important;
         }
     

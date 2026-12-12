@@ -410,7 +410,7 @@
                 state.rules.forEach(function (rule) {
                     var status = statusMeta(rule.status_key);
                     var titleText = status ? statusLabel(status, isRtl) : rule.status_key;
-                    var dotColor = status && status.color ? status.color : '#f59e0b';
+                    var dotColor = status && status.color ? status.color : '#b1b1b1';
 
                     var row = make('div', 'status-automation-rule flex items-center justify-between gap-3 bg-[var(--bg-card)] border border-[var(--border-primary)] rounded-lg px-3 py-2 text-xs');
                     var left = make('div', 'flex items-center gap-2 min-w-0');

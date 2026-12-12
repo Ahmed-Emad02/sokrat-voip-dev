@@ -3,7 +3,7 @@
 <head>
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') { document.documentElement.classList.add('light-theme'); }
             else { document.documentElement.classList.remove('light-theme'); }
         })();
@@ -448,7 +448,7 @@
                 </div>
                 <div class="flex justify-end gap-2 pt-3 border-t border-[var(--border-primary)]">
                     <button type="button" id="btnCancelEdit" class="px-4 py-2 text-xs font-bold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"><%= currentLang === 'ar' ? 'إلغاء' : 'Cancel' %></button>
-                    <button type="submit" id="btnSaveEdit" class="px-5 py-2 text-xs font-bold rounded-lg text-white bg-[var(--accent-color)] hover:bg-[#e0352b]"><%= currentLang === 'ar' ? 'حفظ' : 'Save Changes' %></button>
+                    <button type="submit" id="btnSaveEdit" class="px-5 py-2 text-xs font-bold rounded-lg text-white bg-[var(--accent-color)] hover:bg-[#777777]"><%= currentLang === 'ar' ? 'حفظ' : 'Save Changes' %></button>
                 </div>
             </form>
         </div>

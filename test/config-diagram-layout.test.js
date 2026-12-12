@@ -87,7 +87,7 @@ test('light theme diagram cards are high-visibility and canvas fills the viewpor
     for (const type of ['inbound', 'ringgroup', 'queue', 'extension', 'outbound', 'trunk', 'timecondition', 'ivr']) {
         assert.ok(content.includes(`[data-node-type="${type}"]`), `Light theme must define an accent border for ${type}`);
     }
-    assert.ok(content.includes('box-shadow: 0 3px 12px rgba(15, 23, 42, 0.12)'), 'Light cards must use solid shadows for visibility');
+    assert.ok(content.includes('box-shadow: 0 3px 12px rgba(23, 23, 23, 0.12)'), 'Light cards must use solid shadows for visibility');
 
     // Canvas consumes remaining viewport space instead of a fixed estimate
     assert.ok(content.includes('sizeDiagramCanvas'), 'Canvas sizing helper must exist');

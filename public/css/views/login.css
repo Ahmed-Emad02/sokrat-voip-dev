@@ -1,55 +1,55 @@
         :root {
             --bg-primary: #000000;
             --bg-secondary: #0b0b0e;
-            --bg-card: rgba(13, 13, 18, 0.88);
+            --bg-card: rgba(13, 13, 13, 0.88);
             --border-primary: rgba(255, 255, 255, 0.08);
             --border-input: #27272a;
             --text-primary: #f4f4f5;
-            --text-secondary: #a1a1aa;
-            --text-muted: #71717a;
-            --input-bg: #121217;
-            --accent-color: #cc090c;
-            --accent-hover: #e62629;
-            --accent-dark: #7b0002;
+            --text-secondary: #a2a2a2;
+            --text-muted: #727272;
+            --input-bg: #121212;
+            --accent-color: #656565;
+            --accent-hover: #777777;
+            --accent-dark: #3a3a3a;
             --top-half-bg: #000000;
             --top-half-title: #ffffff;
-            --top-half-subtitle: #a1a1aa;
-            --bottom-half-from: #7b0002;
-            --bottom-half-to: #180001;
+            --top-half-subtitle: #a2a2a2;
+            --bottom-half-from: #3a3a3a;
+            --bottom-half-to: #060606;
             --control-bg: rgba(255, 255, 255, 0.08);
             --control-border: rgba(255, 255, 255, 0.12);
             --control-text: #e4e4e7;
             --control-hover: rgba(255, 255, 255, 0.16);
-            --card-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 35px rgba(204, 9, 12, 0.15);
+            --card-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 35px rgba(101, 101, 101, 0.15);
         }
 
         .light-theme {
-            --bg-primary: #f8fafc;
+            --bg-primary: #fafafa;
             --bg-secondary: #ffffff;
             --bg-card: #ffffff;
-            --border-primary: #e2e8f0;
-            --border-input: #cbd5e1;
-            --text-primary: #0f172a;
-            --text-secondary: #475569;
-            --text-muted: #64748b;
-            --input-bg: #f8fafc;
-            --accent-color: #b91c1c;
-            --accent-hover: #991b1b;
-            --accent-dark: #7b0002;
+            --border-primary: #e7e7e7;
+            --border-input: #d4d4d4;
+            --text-primary: #171717;
+            --text-secondary: #545454;
+            --text-muted: #737373;
+            --input-bg: #fafafa;
+            --accent-color: #5e5e5e;
+            --accent-hover: #4e4e4e;
+            --accent-dark: #3a3a3a;
             --top-half-bg: #ffffff;
-            --top-half-title: #0f172a;
-            --top-half-subtitle: #64748b;
-            --bottom-half-from: #7b0002;
-            --bottom-half-to: #3a0002;
+            --top-half-title: #171717;
+            --top-half-subtitle: #737373;
+            --bottom-half-from: #3a3a3a;
+            --bottom-half-to: #181818;
             --control-bg: rgba(0, 0, 0, 0.05);
             --control-border: rgba(0, 0, 0, 0.12);
-            --control-text: #1e293b;
+            --control-text: #292929;
             --control-hover: rgba(0, 0, 0, 0.10);
-            --card-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 30px rgba(185, 28, 28, 0.08);
+            --card-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 30px rgba(94, 94, 94, 0.08);
         }
 
         body {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
@@ -63,7 +63,7 @@
 
         /* Language specific overrides */
         [dir="rtl"] {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
 
         /* Top and Bottom Sections */
@@ -98,7 +98,7 @@
         }
         .login-input-wrapper:focus-within {
             border-color: var(--accent-color);
-            box-shadow: 0 0 0 2px rgba(204, 9, 12, 0.25);
+            box-shadow: 0 0 0 2px rgba(101, 101, 101, 0.25);
         }
         .login-field-input {
             color: var(--text-primary);
@@ -165,25 +165,25 @@
         /* Anatomy Skill High-Contrast Theme Variables */
         .iso {
             --anatomy-page: #000000;
-            --anatomy-card: #0d0d12;
-            --anatomy-paper: #181820;
-            --anatomy-face: #22222d;
-            --anatomy-top: #2c2c3b;
-            --anatomy-shade-0: #14141c;
-            --anatomy-shade-1: #1a1a24;
-            --anatomy-shade-2: #21212e;
-            --anatomy-shade-3: #282837;
-            --anatomy-lit-top: #3b3b4f;
-            --anatomy-lit-shade: #2e2e3e;
+            --anatomy-card: #0d0d0d;
+            --anatomy-paper: #191919;
+            --anatomy-face: #232323;
+            --anatomy-top: #2d2d2d;
+            --anatomy-shade-0: #151515;
+            --anatomy-shade-1: #1b1b1b;
+            --anatomy-shade-2: #222222;
+            --anatomy-shade-3: #292929;
+            --anatomy-lit-top: #3d3d3d;
+            --anatomy-lit-shade: #2f2f2f;
             --anatomy-hi: #e4e4e7;
-            --anatomy-mid: #a1a1aa;
-            --anatomy-lo: #52525b;
-            --anatomy-faint: #3f3f46;
+            --anatomy-mid: #a2a2a2;
+            --anatomy-lo: #535353;
+            --anatomy-faint: #404040;
             --anatomy-lit: #ffffff;
             --anatomy-dot: #f4f4f5;
-            --anatomy-red: #ef4444;
-            --anatomy-green: #10b981;
-            --anatomy-blue: #38bdf8;
+            --anatomy-red: #848484;
+            --anatomy-green: #a3a3a3;
+            --anatomy-blue: #b1b1b1;
             --anatomy-halo: transparent;
             --anatomy-weight: 0.85px;
             --anatomy-mono: 'JetBrains Mono', 'Cairo', monospace;
@@ -192,24 +192,24 @@
                 .light-theme .iso {
             --anatomy-page: #ffffff;
             --anatomy-card: #ffffff;
-            --anatomy-paper: #f1f5f9;
-            --anatomy-face: #e2e8f0;
+            --anatomy-paper: #f4f4f4;
+            --anatomy-face: #e7e7e7;
             --anatomy-top: #ffffff;
-            --anatomy-shade-0: #94a3b8;
-            --anatomy-shade-1: #cbd5e1;
-            --anatomy-shade-2: #e2e8f0;
-            --anatomy-shade-3: #f1f5f9;
+            --anatomy-shade-0: #a2a2a2;
+            --anatomy-shade-1: #d4d4d4;
+            --anatomy-shade-2: #e7e7e7;
+            --anatomy-shade-3: #f4f4f4;
             --anatomy-lit-top: #ffffff;
-            --anatomy-lit-shade: #e2e8f0;
-            --anatomy-hi: #0f172a;
-            --anatomy-mid: #334155;
-            --anatomy-lo: #64748b;
-            --anatomy-faint: #94a3b8;
-            --anatomy-lit: #0284c7;
-            --anatomy-dot: #0f172a;
-            --anatomy-red: #dc2626;
-            --anatomy-green: #047857;
-            --anatomy-blue: #0284c7;
+            --anatomy-lit-shade: #e7e7e7;
+            --anatomy-hi: #171717;
+            --anatomy-mid: #404040;
+            --anatomy-lo: #737373;
+            --anatomy-faint: #a2a2a2;
+            --anatomy-lit: #7d7d7d;
+            --anatomy-dot: #171717;
+            --anatomy-red: #727272;
+            --anatomy-green: #696969;
+            --anatomy-blue: #7d7d7d;
             --anatomy-halo: transparent;
             --anatomy-weight: 0.85px;
             --anatomy-mono: 'JetBrains Mono', 'Cairo', monospace;
@@ -254,3 +254,71 @@
         .iso-wire-end { fill: var(--anatomy-paper); stroke: var(--anatomy-hi); stroke-width: 1px; }
 
     
+
+
+/* ===================== Daybook ===================== */
+/* Sign-in as a quiet two-column page: the wordmark and one sentence on the
+   left, the form on the right. No logo art, no illustration, no colour band. */
+html:root body .login-top-half img,
+html:root body #huaweiDongleStandalone { display: none !important; }
+html:root body .login-top-title {
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.02em !important;
+    text-transform: lowercase !important;
+    color: var(--db-ink) !important;
+    margin: 0 !important;
+}
+html:root body .login-top-title span { display: none; }
+html:root body .db-login-lede {
+    margin-top: 28px;
+    font-size: clamp(28px, 3.6vw, 46px);
+    line-height: 1.15;
+    font-weight: 200;
+    letter-spacing: -0.025em;
+    max-width: 16ch;
+    color: var(--db-ink);
+}
+html:root body .login-top-half > div { align-items: flex-start !important; }
+html:root body .login-bottom-half {
+    background: var(--db-paper) !important;
+    background-image: none !important;
+}
+html:root body .login-bottom-half p { color: var(--db-ink-3) !important; }
+html:root body .login-main-card {
+    box-shadow: none !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+}
+html:root body .login-input-wrapper {
+    background: transparent !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--db-ink) !important;
+    border-radius: 0 !important;
+}
+html:root body .login-field-input { background: transparent !important; font-size: 16px !important; }
+html:root body #loginSubmitBtn { border-radius: 999px !important; }
+html:root body .login-ctrl-btn,
+html:root body header .rounded-full { border-color: var(--db-rule) !important; background: transparent !important; }
+
+@media (min-width: 900px) {
+    html:root body:has(.login-top-half) {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        min-height: 100vh;
+    }
+    html:root body .login-top-half {
+        min-height: 100vh !important;
+        align-items: flex-start !important;
+        justify-content: center !important;
+        padding: 0 8vw !important;
+        border-inline-end: 1px solid var(--db-rule);
+    }
+    html:root body .login-bottom-half { min-height: 100vh; padding: 0 8vw !important; }
+}
+@media (max-width: 899px) {
+    html:root body .login-top-half { align-items: flex-start !important; padding: 72px 24px 8px !important; min-height: 0 !important; }
+    html:root body .db-login-lede { font-size: 28px; }
+}

@@ -17,7 +17,7 @@ const missingPermission = typeof permission !== 'undefined' ? permission : '';
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {
@@ -26,6 +26,8 @@ const missingPermission = typeof permission !== 'undefined' ? permission : '';
         })();
     </script>
     <link rel="stylesheet" href="/css/views/403.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/fonts.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '1' %>">
+    <link rel="stylesheet" href="/css/daybook.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
     <!-- Ambient glow background -->

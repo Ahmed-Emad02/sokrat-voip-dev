@@ -98,7 +98,7 @@ const isRtl = currentLang === 'ar';
     <!-- Prevent theme flickering -->
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {
@@ -935,8 +935,8 @@ const isRtl = currentLang === 'ar';
             })();
 
             const isLight = document.documentElement.classList.contains('light-theme');
-            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim() || '#dc2626';
-            const _chartFont = _isRtl ? "'Cairo', 'JetBrains Mono', sans-serif" : "'JetBrains Mono', 'Cairo', monospace";
+            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim() || '#727272';
+            const _chartFont = "'Readex Pro', system-ui, sans-serif";
 
             // -- Call Volume Trend --
             const trendChart = echarts.init(document.getElementById('trendChart'), isLight ? null : 'dark');
@@ -953,19 +953,19 @@ const isRtl = currentLang === 'ar';
                 },
                 legend: {
                     bottom: 0,
-                    textStyle: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 10, fontWeight: 'bold', fontFamily: _chartFont }
+                    textStyle: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 10, fontWeight: 'bold', fontFamily: _chartFont }
                 },
                 grid: { left: 40, right: 20, top: 20, bottom: 50 },
                 xAxis: {
                     type: 'category',
                     data: trendData.map(d => d.date.slice(5)),
                     axisLine: { lineStyle: { color: '#27272a' } },
-                    axisLabel: { color: isLight ? '#52525b' : '#a1a1aa', fontSize: 9, fontWeight: 'bold', fontFamily: _chartFont }
+                    axisLabel: { color: isLight ? '#535353' : '#a2a2a2', fontSize: 9, fontWeight: 'bold', fontFamily: _chartFont }
                 },
                 yAxis: {
                     type: 'value',
                     splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } },
-                    axisLabel: { color: isLight ? '#52525b' : '#a1a1aa', fontSize: 9, fontFamily: _chartFont }
+                    axisLabel: { color: isLight ? '#535353' : '#a2a2a2', fontSize: 9, fontFamily: _chartFont }
                 },
                 series: [
                     {
@@ -997,7 +997,7 @@ const isRtl = currentLang === 'ar';
                         type: 'bar',
                         barWidth: 6,
                         barGap: '20%',
-                        itemStyle: { color: '#00b4d8', borderRadius: [3, 3, 0, 0] },
+                        itemStyle: { color: '#a5a5a5', borderRadius: [3, 3, 0, 0] },
                         data: trendData.map(d => d.outbound)
                     }
                 ]
@@ -1009,13 +1009,13 @@ const isRtl = currentLang === 'ar';
             const dispPalette = (typeof statusPalette !== 'undefined' && statusPalette)
                 ? Object.fromEntries(Object.values(statusPalette).map(s => [s.key, s.hex]))
                 : {
-                    'ANSWERED': '#34d399',
-                    'BUSY': '#fbbf24',
-                    'NO ANSWER': '#f87171',
-                    'FAILED': '#a855f7',
-                    'CONGESTION': '#cbd5e1'
+                    'ANSWERED': '#bbbbbb',
+                    'BUSY': '#c8c8c8',
+                    'NO ANSWER': '#9b9b9b',
+                    'FAILED': '#808080',
+                    'CONGESTION': '#d4d4d4'
                 };
-            dispPalette['UNKNOWN'] = '#71717a';
+            dispPalette['UNKNOWN'] = '#727272';
             const dispChart = echarts.init(document.getElementById('dispositionChart'), isLight ? null : 'dark');
             dispChart.setOption({
                 textStyle: {
@@ -1031,7 +1031,7 @@ const isRtl = currentLang === 'ar';
                 },
                 legend: {
                     bottom: 0,
-                    textStyle: { color: isLight ? '#27272a' : '#a1a1aa', fontSize: 10, fontWeight: 'bold', fontFamily: _chartFont }
+                    textStyle: { color: isLight ? '#27272a' : '#a2a2a2', fontSize: 10, fontWeight: 'bold', fontFamily: _chartFont }
                 },
                 series: [{
                     type: 'pie',
@@ -1049,12 +1049,12 @@ const isRtl = currentLang === 'ar';
                         fontSize: 10,
                         fontWeight: 'bold',
                         fontFamily: _chartFont,
-                        color: isLight ? '#27272a' : '#d4d4d8'
+                        color: isLight ? '#27272a' : '#d4d4d4'
                     },
                     data: dispositionData.map(d => ({
                         value: d.value,
                         name: _dispTranslations[d.name] || d.name,
-                        itemStyle: { color: dispPalette[d.name] || '#71717a' }
+                        itemStyle: { color: dispPalette[d.name] || '#727272' }
                     })),
                     animationEasing: 'cubicOut',
                     animationDuration: 650
@@ -1219,7 +1219,7 @@ const isRtl = currentLang === 'ar';
                             axisLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a' } },
                             axisTick: { show: false },
                             axisLabel: {
-                                color: isLight ? '#52525b' : '#a1a1aa',
+                                color: isLight ? '#535353' : '#a2a2a2',
                                 fontSize: 10,
                                 fontWeight: 'bold',
                                 fontFamily: _chartFont,
@@ -1230,7 +1230,7 @@ const isRtl = currentLang === 'ar';
                         yAxis: {
                             type: 'value',
                             splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } },
-                            axisLabel: { color: isLight ? '#52525b' : '#71717a', fontSize: 9, fontFamily: _chartFont }
+                            axisLabel: { color: isLight ? '#535353' : '#727272', fontSize: 9, fontFamily: _chartFont }
                         },
                         series: [{
                             name: _t.calls,
@@ -1242,8 +1242,8 @@ const isRtl = currentLang === 'ar';
                                 color: function(params) {
                                     if (params.value === maxDayVal && maxDayVal > 0) {
                                         return new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                            { offset: 0, color: '#f59e0b' },
-                                            { offset: 1, color: '#b45309' }
+                                            { offset: 0, color: '#b1b1b1' },
+                                            { offset: 1, color: '#6f6f6f' }
                                         ]);
                                     }
                                     return new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -1315,7 +1315,7 @@ const isRtl = currentLang === 'ar';
                             axisLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a' } },
                             axisTick: { show: false },
                             axisLabel: {
-                                color: isLight ? '#52525b' : '#a1a1aa',
+                                color: isLight ? '#535353' : '#a2a2a2',
                                 fontSize: 10,
                                 fontWeight: 'bold',
                                 fontFamily: _chartFont,
@@ -1330,7 +1330,7 @@ const isRtl = currentLang === 'ar';
                         yAxis: {
                             type: 'value',
                             splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } },
-                            axisLabel: { color: isLight ? '#52525b' : '#71717a', fontSize: 9, fontFamily: _chartFont }
+                            axisLabel: { color: isLight ? '#535353' : '#727272', fontSize: 9, fontFamily: _chartFont }
                         },
                         series: [{
                             name: _t.calls,
@@ -1342,8 +1342,8 @@ const isRtl = currentLang === 'ar';
                                 color: function(params) {
                                     if (params.value === maxHourVal && maxHourVal > 0) {
                                         return new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                            { offset: 0, color: '#f59e0b' },
-                                            { offset: 1, color: '#b45309' }
+                                            { offset: 0, color: '#b1b1b1' },
+                                            { offset: 1, color: '#6f6f6f' }
                                         ]);
                                     }
                                     return new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -1400,9 +1400,9 @@ const isRtl = currentLang === 'ar';
                         const data = topTalkersData[p.dataIndex];
                         const mins = Math.round(data.talkSec / 60);
                         return '<span style="font-weight:700;font-size:12px;font-family:' + _chartFont + '">' + p.name + '</span><br/>'
-                            + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;margin-right:6px"></span>'
+                            + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#848484;margin-right:6px"></span>'
                             + _t.talkTime + ': <b>' + mins + '</b> ' + _t.min + '<br/>'
-                            + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#71717a;margin-right:6px"></span>'
+                            + '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#727272;margin-right:6px"></span>'
                             + _t.calls + ': <b>' + data.calls + '</b>';
                     }
                 },
@@ -1419,8 +1419,8 @@ const isRtl = currentLang === 'ar';
                     brushSelect: false,
                     handleSize: '60%',
                     borderColor: 'transparent',
-                    fillerColor: 'rgba(239,68,68,0.18)',
-                    handleStyle: { color: '#ef4444', borderColor: '#dc2626' },
+                    fillerColor: 'rgba(132, 132, 132,0.18)',
+                    handleStyle: { color: '#848484', borderColor: '#727272' },
                     dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } },
                     selectedDataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } },
                     textStyle: { color: 'transparent' }
@@ -1436,8 +1436,8 @@ const isRtl = currentLang === 'ar';
                 }] : [],
                 xAxis: {
                     type: 'value',
-                    splitLine: { lineStyle: { color: isLight ? '#f4f4f5' : '#1e1e22', type: 'dashed' } },
-                    axisLabel: { color: isLight ? '#a1a1aa' : '#52525b', fontSize: 9, fontFamily: _chartFont, formatter: function(v) { return v + ' ' + _t.min; } },
+                    splitLine: { lineStyle: { color: isLight ? '#f4f4f5' : '#1e1e1e', type: 'dashed' } },
+                    axisLabel: { color: isLight ? '#a2a2a2' : '#535353', fontSize: 9, fontFamily: _chartFont, formatter: function(v) { return v + ' ' + _t.min; } },
                     axisLine: { show: false },
                     axisTick: { show: false }
                 },
@@ -1488,8 +1488,8 @@ const isRtl = currentLang === 'ar';
                         color: function(params) {
                             const rank = params.dataIndex / Math.max(talkersCount - 1, 1);
                             const palette = [
-                                ['#dc2626', '#ef4444', '#f87171'],
-                                ['#e04040', '#f06060', '#f98080'],
+                                ['#727272', '#848484', '#9b9b9b'],
+                                ['#7b7b7b', '#909090', '#a4a4a4'],
                                 ['#c44', '#d66', '#e88'],
                                 ['#a33', '#c55', '#d77']
                             ];
@@ -1501,14 +1501,14 @@ const isRtl = currentLang === 'ar';
                                 { offset: 1, color: c[2] }
                             ]);
                         },
-                        shadowColor: 'rgba(220,38,38,0.18)',
+                        shadowColor: 'rgba(114, 114, 114,0.18)',
                         shadowBlur: 8,
                         shadowOffsetX: 2,
                         shadowOffsetY: 0
                     },
                     emphasis: {
                         itemStyle: {
-                            shadowColor: 'rgba(220,38,38,0.35)',
+                            shadowColor: 'rgba(114, 114, 114,0.35)',
                             shadowBlur: 14,
                             shadowOffsetX: 3
                         }
@@ -1523,7 +1523,7 @@ const isRtl = currentLang === 'ar';
                         },
                         fontSize: 9,
                         fontWeight: '600',
-                        color: isLight ? '#71717a' : '#a1a1aa',
+                        color: isLight ? '#727272' : '#a2a2a2',
                         fontFamily: _chartFont
                     },
                     animationEasing: 'elasticOut',
@@ -1536,9 +1536,9 @@ const isRtl = currentLang === 'ar';
             // -- Call Duration (Modern Donut with Center Metric & Non-Clipping Legend) --
             const durationChart = echarts.init(document.getElementById('durationChart'), isLight ? null : 'dark');
             const durationColors = {
-                'Short (<30s)': '#38bdf8',
-                'Medium (30s-3m)': '#f59e0b',
-                'Long (>3m)': '#f43f5e'
+                'Short (<30s)': '#b1b1b1',
+                'Medium (30s-3m)': '#b1b1b1',
+                'Long (>3m)': '#858585'
             };
             const totalDurActual = durationData.reduce((acc, curr) => acc + (curr.value || 0), 0);
             const totalDurVal = totalDurActual || 1;
@@ -1578,7 +1578,7 @@ const isRtl = currentLang === 'ar';
                         itemWidth: 12,
                         itemHeight: 12,
                         textStyle: {
-                            color: isLight ? '#27272a' : '#d4d4d8',
+                            color: isLight ? '#27272a' : '#d4d4d4',
                             fontSize: 11,
                             fontWeight: 'bold',
                             fontFamily: _chartFont
@@ -1605,7 +1605,7 @@ const isRtl = currentLang === 'ar';
                         subtextStyle: {
                             fontSize: 10,
                             fontWeight: 'bold',
-                            color: isLight ? '#71717a' : '#a1a1aa',
+                            color: isLight ? '#727272' : '#a2a2a2',
                             fontFamily: _chartFont
                         }
                     },
@@ -1629,7 +1629,7 @@ const isRtl = currentLang === 'ar';
                         data: durationData.map(d => ({
                             value: d.value || 0,
                             name: _durTranslations[d.name] || d.name,
-                            itemStyle: { color: durationColors[d.name] || '#64748b' }
+                            itemStyle: { color: durationColors[d.name] || '#737373' }
                         })),
                         animationEasing: 'cubicOut',
                         animationDuration: 650
@@ -1646,8 +1646,8 @@ const isRtl = currentLang === 'ar';
             // -- Call Scope Breakdown (Internal vs External) --
             const scopeChart = echarts.init(document.getElementById('scopeChart'), isLight ? null : 'dark');
             const scopeColors = {
-                'Internal': '#9333ea',
-                'External': '#0284c7'
+                'Internal': '#6a6a6a',
+                'External': '#7d7d7d'
             };
             const totalScopeVal = scopeData.reduce((acc, curr) => acc + (curr.value || 0), 0) || 1;
 
@@ -1672,7 +1672,7 @@ const isRtl = currentLang === 'ar';
                 xAxis: {
                     type: 'value',
                     splitLine: { lineStyle: { color: isLight ? '#e4e4e7' : '#27272a', type: 'dashed' } },
-                    axisLabel: { color: isLight ? '#52525b' : '#71717a', fontSize: 9, fontFamily: _chartFont }
+                    axisLabel: { color: isLight ? '#535353' : '#727272', fontSize: 9, fontFamily: _chartFont }
                 },
                 yAxis: {
                     type: 'category',
@@ -1691,7 +1691,7 @@ const isRtl = currentLang === 'ar';
                     data: scopeData.map(d => ({
                         value: d.value,
                         name: _scopeTranslations[d.name] || d.name,
-                        itemStyle: { color: scopeColors[d.name] || '#64748b' }
+                        itemStyle: { color: scopeColors[d.name] || '#737373' }
                     })),
                     label: {
                         show: true,
@@ -1702,7 +1702,7 @@ const isRtl = currentLang === 'ar';
                         },
                         fontSize: 10,
                         fontWeight: 'bold',
-                        color: isLight ? '#52525b' : '#a1a1aa'
+                        color: isLight ? '#535353' : '#a2a2a2'
                     },
                     animationEasing: 'cubicOut',
                     animationDuration: 650
@@ -2186,9 +2186,9 @@ function syncStatusChecklistUI() {
             }
 
             function statusColor(status) {
-                if (status === 'online') return '#22c55e';
-                if (status === 'degraded') return '#f59e0b';
-                return '#ef4444';
+                if (status === 'online') return '#acacac';
+                if (status === 'degraded') return '#b1b1b1';
+                return '#848484';
             }
 
             function renderCard(node) {
@@ -2245,7 +2245,7 @@ function syncStatusChecklistUI() {
                                 <div class="text-[9px] text-[var(--text-muted)] uppercase">${labels.dongles}</div>
                             </div>
                             <div>
-                                <div class="text-[11px] font-bold font-mono" style="color:${calls > 0 ? '#f59e0b' : 'var(--text-primary)'}">${calls}</div>
+                                <div class="text-[11px] font-bold font-mono" style="color:${calls > 0 ? '#b1b1b1' : 'var(--text-primary)'}">${calls}</div>
                                 <div class="text-[9px] text-[var(--text-muted)] uppercase">${labels.calls}</div>
                             </div>
                         </div>

@@ -10,19 +10,19 @@
     'use strict';
 
     const TYPE_META = {
-        extension: { label: 'Extension', color: '#991b1b', icon: 'phone', input: true, output: false },
-        inbound: { label: 'Inbound Route', color: '#059669', icon: 'inbound', input: false, output: true },
-        outbound: { label: 'Outbound Route', color: '#7c3aed', icon: 'outbound', input: false, output: true },
-        trunk: { label: 'Trunk', color: '#3b82f6', icon: 'trunk', input: true, output: false },
-        ringgroup: { label: 'Ring Group', color: '#fb7185', icon: 'group', input: true, output: true },
-        queue: { label: 'Queue', color: '#22d3ee', icon: 'queue', input: true, output: true },
-        ivr: { label: 'IVR', color: '#c084fc', icon: 'ivr', input: true, output: true },
-        timecondition: { label: 'Time Condition', color: '#fbbf24', icon: 'clock', input: true, output: true },
-        announcement: { label: 'Announcement', color: '#f472b6', icon: 'speaker', input: true, output: true },
-        timegroup: { label: 'Time Group', color: '#f97316', icon: 'clock', input: false, output: false },
-        moh: { label: 'Music On Hold', color: '#eab308', icon: 'speaker', input: false, output: false },
-        terminal: { label: 'Terminal', color: '#64748b', icon: 'terminal', input: false, output: false },
-        external: { label: 'Destination', color: '#64748b', icon: 'external', input: true, output: false }
+        extension: { label: 'Extension', color: '#4e4e4e', icon: 'phone', input: true, output: false },
+        inbound: { label: 'Inbound Route', color: '#838383', icon: 'inbound', input: false, output: true },
+        outbound: { label: 'Outbound Route', color: '#676767', icon: 'outbound', input: false, output: true },
+        trunk: { label: 'Trunk', color: '#858585', icon: 'trunk', input: true, output: false },
+        ringgroup: { label: 'Ring Group', color: '#9e9e9e', icon: 'group', input: true, output: true },
+        queue: { label: 'Queue', color: '#c1c1c1', icon: 'queue', input: true, output: true },
+        ivr: { label: 'IVR', color: '#9f9f9f', icon: 'ivr', input: true, output: true },
+        timecondition: { label: 'Time Condition', color: '#c8c8c8', icon: 'clock', input: true, output: true },
+        announcement: { label: 'Announcement', color: '#9f9f9f', icon: 'speaker', input: true, output: true },
+        timegroup: { label: 'Time Group', color: '#9a9a9a', icon: 'clock', input: false, output: false },
+        moh: { label: 'Music On Hold', color: '#bbbbbb', icon: 'speaker', input: false, output: false },
+        terminal: { label: 'Terminal', color: '#737373', icon: 'terminal', input: false, output: false },
+        external: { label: 'Destination', color: '#737373', icon: 'external', input: true, output: false }
     };
 
     const DESTINATION_TYPES = ['extension', 'ringgroup', 'queue', 'ivr', 'timecondition', 'announcement', 'terminal', 'external'];

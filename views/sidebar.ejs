@@ -76,6 +76,11 @@ function can(tab) {
 }
 %>
 
+<!-- Daybook design language: shared tokens, type and the top-bar shell.
+     Loaded here, after each page's own <head> styles, so it has the last word. -->
+<link rel="stylesheet" href="/css/fonts.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '1' %>">
+<link rel="stylesheet" href="/css/daybook.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+
 <!-- Page loading overlay (frosted glass, laser top line, voice waveform).
      Its CSS stays inline and the theme class is applied before the overlay is
      parsed, so the very first painted frame already has its final colours. -->
@@ -96,7 +101,7 @@ function can(tab) {
             } catch (_) {}
         }
         const root = document.documentElement;
-        const theme = serverTheme || localStorage.getItem('theme') || 'dark';
+        const theme = serverTheme || localStorage.getItem('theme') || 'light';
         root.classList.toggle('sidebar-collapsed', localStorage.getItem('sidebar_collapsed') === 'true');
         root.classList.toggle('light-theme', theme === 'light');
         // Every loader animation repeats within 4.8s. Deriving the phase from the
@@ -139,13 +144,13 @@ function can(tab) {
         left: 0;
         right: 0;
         height: 2.5px;
-        background: linear-gradient(90deg, transparent 0%, rgba(220, 38, 38, 0.4) 20%, #ef4444 50%, rgba(220, 38, 38, 0.4) 80%, transparent 100%);
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.7), 0 0 4px #ef4444;
+        background: linear-gradient(90deg, transparent 0%, rgba(114, 114, 114, 0.4) 20%, #848484 50%, rgba(114, 114, 114, 0.4) 80%, transparent 100%);
+        box-shadow: 0 0 12px rgba(132, 132, 132, 0.7), 0 0 4px #848484;
         animation: topBarLaser 1.6s cubic-bezier(0.4, 0, 0.2, 1) var(--loader-phase, 0s) infinite;
     }
     .loading-voice-wave {
         --wave-bar: #ffffff;
-        --wave-accent: #ef4444;
+        --wave-accent: #848484;
         position: relative;
         width: min(320px, calc(100vw - 40px));
         height: 112px;
@@ -155,7 +160,7 @@ function can(tab) {
     }
     html.light-theme .loading-voice-wave {
         --wave-bar: #0a0a0a;
-        --wave-accent: #dc2626;
+        --wave-accent: #727272;
     }
     /* Each layer breathes (scaleY); its strip scrolls by exactly one period of
        a repeating sine-shaped mask, so the loop is seamless. */
@@ -387,12 +392,12 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
 <div class="mobile-topbar md:hidden w-full bg-[var(--sidebar-bg,#000000)] border-b border-[var(--border-primary)] flex items-center justify-center px-6 py-3.5 sticky top-0 z-40">
     <div class="flex items-center gap-2.5">
         <img src="/logo_light_text.png" alt="Sokrat VOIP" class="w-8 h-8 object-contain rounded-lg mobile-logo-theme">
-        <span class="text-sm font-black text-[var(--text-primary)] tracking-wider">Sokrat <span class="text-[var(--accent-color)]">VOIP</span></span>
+        <span class="db-wordmark text-[var(--text-primary)]">sokrat</span>
     </div>
 </div>
 <script>
     (function() {
-        const theme = localStorage.getItem('theme') || 'dark';
+        const theme = localStorage.getItem('theme') || 'light';
         const logos = document.querySelectorAll('.mobile-logo-theme');
         logos.forEach(logo => {
             logo.src = theme === 'light' ? '/logo.png' : '/logo_light_text.png';
@@ -650,6 +655,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
         </div>
     </div>
 </aside>
+<script src="/js/views/daybook-shell.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>" defer></script>
 
 <!-- Settings Dropdown Menu (Open above) -->
 <% const isWideSettings = isSuper || isRoot; %>
@@ -703,7 +709,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
                     </span>
                     <span id="themeThumb" class="settings-switch-thumb">
-                        <svg class="settings-switch-thumb-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#0284c7"></path></svg>
+                        <svg class="settings-switch-thumb-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#7d7d7d"></path></svg>
                     </span>
                 </button>
             </div>
@@ -905,7 +911,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
             </span>
             <span class="settings-switch-thumb">
-                <svg class="settings-switch-thumb-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#0284c7"></path></svg>
+                <svg class="settings-switch-thumb-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="#7d7d7d"></path></svg>
             </span>
         </button>
     </div>
@@ -1014,7 +1020,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
             </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeRecordingModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer"><%= sbT.recCancel %></button>
-                <button type="submit" id="recordingSubmitBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                <button type="submit" id="recordingSubmitBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                     <%= sbT.recUpload %>
                 </button>
             </div>
@@ -1039,7 +1045,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
             <div id="clientStatusMsg" class="text-xs hidden text-center"></div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeClientModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer"><%= isRtl ? 'إلغاء' : 'Cancel' %></button>
-                <button type="submit" id="clientSaveBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer"><%= sbT.saveSettings || (isRtl ? 'حفظ' : 'Save Settings') %></button>
+                <button type="submit" id="clientSaveBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer"><%= sbT.saveSettings || (isRtl ? 'حفظ' : 'Save Settings') %></button>
             </div>
         </form>
     </div>
@@ -1129,7 +1135,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                     <button type="button" onclick="closeGatewayTunnelModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer">
                         <%= isRtl ? 'إغلاق' : 'Close' %>
                     </button>
-                    <button type="submit" id="gwConnectBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer flex items-center gap-1.5">
+                    <button type="submit" id="gwConnectBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer flex items-center gap-1.5">
                         <span id="gwConnectBtnText"><%= isRtl ? 'اقتران آمن' : 'Pair Securely' %></span>
                     </button>
                 </div>
@@ -1162,7 +1168,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
             <div id="smtpStatusMsg" class="text-xs hidden text-center"></div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeSmtpModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer">Cancel</button>
-                <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer">Save Settings</button>
+                <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer">Save Settings</button>
             </div>
         </form>
     </div>
@@ -1295,7 +1301,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
             <div id="alertsStatusMsg" class="text-xs hidden text-center py-1"></div>
             <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border-primary)]">
                 <button type="button" onclick="closeAlertsModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer">Cancel</button>
-                <button type="submit" id="saveAlertsBtn" class="px-5 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer">Save Alert Settings</button>
+                <button type="submit" id="saveAlertsBtn" class="px-5 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer">Save Alert Settings</button>
             </div>
         </form>
     </div>
@@ -1356,7 +1362,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                 <button type="button" onclick="testWebhook()" class="px-4 py-2 rounded-lg text-xs font-bold text-blue-500 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 transition cursor-pointer">Test Webhook</button>
                 <div class="flex gap-2">
                     <button type="button" onclick="closeWebhookModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer">Cancel</button>
-                    <button type="submit" id="saveWebhookBtn" class="px-5 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer">Save</button>
+                    <button type="submit" id="saveWebhookBtn" class="px-5 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer">Save</button>
                 </div>
             </div>
         </form>
@@ -1403,7 +1409,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
         </div>
         <div class="flex justify-end gap-2 px-5 py-4 border-t border-[var(--border-primary)] shrink-0" id="timeModalFooter" style="display:none">
             <button type="button" onclick="closeTimeModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer">Close</button>
-            <button type="button" id="timeSaveBtn" onclick="saveTimeSettings()" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer"><%= sbT.saveSettings %></button>
+            <button type="button" id="timeSaveBtn" onclick="saveTimeSettings()" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer"><%= sbT.saveSettings %></button>
         </div>
     </div>
 </div>
@@ -1571,7 +1577,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                 </button>
                 <div class="flex items-center gap-2">
                     <button type="button" onclick="closeDefaultFiltersModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer"><%= isRtl ? 'إلغاء' : 'Cancel' %></button>
-                    <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer"><%= sbT.saveDefaultsBtn %></button>
+                    <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#777777] transition cursor-pointer"><%= sbT.saveDefaultsBtn %></button>
                 </div>
             </div>
         </form>

@@ -1,14 +1,14 @@
 :root {
     color-scheme: dark;
     --bg-primary: #000;
-    --bg-card: #101014;
-    --bg-hover: #1c1c24;
+    --bg-card: #101010;
+    --bg-hover: #1d1d1d;
     --border-primary: #ffffff16;
     --text-primary: #f4f4f5;
-    --text-secondary: #a1a1aa;
-    --accent-color: #ef4444;
-    --bg-selected: #ef444420;
-    --success: #34d399;
+    --text-secondary: #a2a2a2;
+    --accent-color: #848484;
+    --bg-selected: #84848420;
+    --success: #bbbbbb;
     --backdrop: #000000b3;
 }
 .light-theme {
@@ -16,17 +16,17 @@
     --bg-primary: #f9fafb;
     --bg-card: #fff;
     --bg-hover: #f3f4f6;
-    --border-primary: #d1d5db;
-    --text-primary: #111827;
-    --text-secondary: #4b5563;
-    --accent-color: #b91c1c;
-    --bg-selected: #b91c1c1a;
-    --success: #047857;
-    --backdrop: #11182773;
+    --border-primary: #d5d5d5;
+    --text-primary: #181818;
+    --text-secondary: #545454;
+    --accent-color: #5e5e5e;
+    --bg-selected: #5e5e5e1a;
+    --success: #696969;
+    --backdrop: #18181873;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font: 13px/1.5 'JetBrains Mono', 'Cairo', monospace; }
-html[dir='rtl'] body { font-family: 'Cairo', 'JetBrains Mono', monospace; }
+html[dir='rtl'] body { font-family: 'Readex Pro', system-ui, sans-serif; }
 .hidden, [hidden] { display: none !important; }
 header, main { padding-inline: 16px; }
 header { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border-primary); }
@@ -60,8 +60,8 @@ button:disabled, select:disabled { cursor: default; opacity: .5; }
 .chips { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .chip.active, #muteBtn.is-muted, .danger-outline { color: var(--accent-color); border-color: var(--accent-color); background: var(--bg-selected); }
-button.danger { color: #fff; background: #b91c1c; border-color: #b91c1c; }
-button.danger:hover:not(:disabled) { background: #991b1b; }
+button.danger { color: #fff; background: #5e5e5e; border-color: #5e5e5e; }
+button.danger:hover:not(:disabled) { background: #4e4e4e; }
 #retryBtn { grid-column: 1 / -1; color: var(--accent-color); border-color: var(--accent-color); background: var(--bg-selected); }
 #hijackBtn { grid-column: 1 / -1; }
 details summary { cursor: pointer; font-weight: 700; }

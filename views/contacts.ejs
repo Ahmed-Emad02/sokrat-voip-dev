@@ -57,7 +57,7 @@ const tableColSpan = 3 + columnFieldDefs.length + (showSelection ? 1 : 0) + (sho
     <!-- Prevent theme flickering -->
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {

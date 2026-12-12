@@ -1,0 +1,387 @@
+/*
+ * Daybook — the Sokrat VoIP design language.
+ *
+ * Paper and ink. One typeface (Readex Pro, Latin + Arabic), four greys, thin
+ * rules instead of cards, pill buttons, no shadows, no colour. Loaded by
+ * views/sidebar.ejs after each page's own stylesheet, so it is the last word
+ * on tokens and the app shell. Page-specific Daybook work lives in the page
+ * stylesheets; this file only holds what every page shares.
+ *
+ * Light ("paper") is the default. Dark is the same design inverted: black
+ * paper, white ink.
+ */
+
+/* ---------- tokens ---------- */
+/* Selectors are (0,2,1) so they beat both `:root` and `html.light-theme`
+   token blocks in the page stylesheets. */
+html.light-theme:root {
+    --db-paper: #ffffff;
+    --db-wash: #f5f5f5;
+    --db-hover: #efefef;
+    --db-rule: #e4e4e4;
+    --db-rule-strong: #cfcfcf;
+    --db-ink: #000000;
+    --db-ink-2: #4d4d4d;
+    --db-ink-3: #8a8a8a;
+    --db-on-ink: #ffffff;
+
+    --bg-primary: var(--db-paper);
+    --bg-secondary: var(--db-wash);
+    --bg-card: var(--db-paper);
+    --bg-hover: var(--db-hover);
+    --bg-selected: var(--db-hover);
+    --border-primary: var(--db-rule);
+    --border-accent: var(--db-rule-strong);
+    --text-primary: var(--db-ink);
+    --text-secondary: var(--db-ink-2);
+    --text-muted: var(--db-ink-3);
+    --accent-color: var(--db-ink);
+    --accent-hover: #333333;
+    --accent-dark: #000000;
+    --accent-soft: rgba(0, 0, 0, 0.06);
+    --accent-border: rgba(0, 0, 0, 0.2);
+    --card-accent-rgb: 0, 0, 0;
+    --sidebar-bg: var(--db-paper);
+    color-scheme: light;
+}
+
+html:root:not(.light-theme) {
+    --db-paper: #000000;
+    --db-wash: #0f0f0f;
+    --db-hover: #1a1a1a;
+    --db-rule: #262626;
+    --db-rule-strong: #3d3d3d;
+    --db-ink: #ffffff;
+    --db-ink-2: #b8b8b8;
+    --db-ink-3: #808080;
+    --db-on-ink: #000000;
+
+    --bg-primary: var(--db-paper);
+    --bg-secondary: var(--db-wash);
+    --bg-card: var(--db-paper);
+    --bg-hover: var(--db-hover);
+    --bg-selected: var(--db-hover);
+    --border-primary: var(--db-rule);
+    --border-accent: var(--db-rule-strong);
+    --text-primary: var(--db-ink);
+    --text-secondary: var(--db-ink-2);
+    --text-muted: var(--db-ink-3);
+    --accent-color: var(--db-ink);
+    --accent-hover: #d9d9d9;
+    --accent-dark: #ffffff;
+    --accent-soft: rgba(255, 255, 255, 0.08);
+    --accent-border: rgba(255, 255, 255, 0.24);
+    --card-accent-rgb: 255, 255, 255;
+    --sidebar-bg: var(--db-paper);
+    color-scheme: dark;
+}
+
+/* ---------- type ---------- */
+html, body, button, input, select, textarea, optgroup {
+    font-family: 'Readex Pro', system-ui, sans-serif;
+}
+html body {
+    background: var(--db-paper);
+    color: var(--db-ink);
+    font-weight: 300;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+}
+/* The page stylesheets used to force a monospace face on everything with
+   !important; Readex Pro with tabular figures replaces it. Real code keeps a
+   monospace face. */
+html[dir] body, html[dir] body *:not(pre):not(code):not(kbd):not(samp):not(.xterm):not(.xterm *):not(.code-font) {
+    font-family: 'Readex Pro', system-ui, sans-serif !important;
+}
+pre, code, kbd, samp, .code-font {
+    font-family: 'JetBrains Mono', ui-monospace, monospace !important;
+}
+.font-vibrant-display {
+    font-weight: 300 !important;
+    letter-spacing: -0.02em !important;
+    text-transform: none !important;
+}
+h1.font-vibrant-display, h2.font-vibrant-display {
+    font-weight: 250 !important;
+    letter-spacing: -0.025em !important;
+}
+/* Daybook writes labels in sentence case, not tracked capitals. */
+.uppercase { text-transform: none !important; }
+[class*="tracking-wid"], .tracking-\[0\.2em\], .tracking-\[0\.15em\] { letter-spacing: 0 !important; }
+b, strong { font-weight: 500; }
+
+/* ---------- surfaces ---------- */
+/* No shadows, glows or frosted glass: hierarchy comes from rules and space. */
+html body [class*="shadow"]:not(.settings-theme-switch):not(.settings-switch-thumb) { box-shadow: none !important; }
+html body [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html body [class*="drop-shadow"] { filter: none !important; }
+
+:focus-visible {
+    outline: 2px solid var(--db-ink) !important;
+    outline-offset: 2px;
+}
+::selection { background: var(--db-ink); color: var(--db-on-ink); }
+
+* { scrollbar-width: thin; scrollbar-color: var(--db-rule-strong) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--db-rule-strong); border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Ink-filled controls carry paper-coloured text in both themes. */
+html:root body [class*="bg-[var(--accent-color)]"]:not(.nav-item),
+html:root body [class*="bg-[var(--accent-color)]"]:not(.nav-item) *,
+html:root body .bg-black.text-white {
+    color: var(--db-on-ink) !important;
+}
+
+/* One paper colour under the whole page. */
+html:root, html:root body { background-color: var(--db-paper) !important; }
+
+/* ---------- buttons ---------- */
+/* The previous design slid a tinted "shutter" over every button on hover.
+   Daybook buttons are plain: outline pills, or solid ink for the main action. */
+html body button::before,
+html body a.btn-link::before,
+html body .nav-item::before,
+html body a.icon-tool-btn::before {
+    content: none !important;
+    display: none !important;
+}
+html:root body .btn-primary,
+html:root body .config-btn-primary,
+html:root body :is(button, a, input[type="submit"])[class*="bg-"]:is([class*="-600"], [class*="-700"], [class*="bg-[var(--accent-color)]"]):not(.nav-item) {
+    background: var(--db-ink) !important;
+    color: var(--db-on-ink) !important;
+    border: 1px solid var(--db-ink) !important;
+    border-radius: 999px !important;
+    font-weight: 400 !important;
+}
+html:root body .btn-primary *, html:root body .config-btn-primary *,
+html:root body :is(button, a, input[type="submit"])[class*="bg-"]:is([class*="-600"], [class*="-700"], [class*="bg-[var(--accent-color)]"]):not(.nav-item) * { color: var(--db-on-ink) !important; }
+html body .btn-primary:hover, html body .config-btn-primary:hover { opacity: 0.85; }
+html:root body .btn-ghost,
+html:root body .config-btn-secondary {
+    background: transparent !important;
+    border: 1px solid var(--db-ink) !important;
+    border-radius: 999px !important;
+    color: var(--db-ink) !important;
+    font-weight: 400 !important;
+}
+
+/* ---------- loading veil ---------- */
+#theme-loading-overlay { background-color: var(--db-paper, #fff) !important; }
+html.light-theme #theme-loading-overlay { background-color: #ffffff !important; }
+#theme-loading-overlay .loading-voice-wave { display: none; }
+#theme-loading-overlay .frosted-top-bar {
+    height: 1px;
+    background: var(--db-ink, #000);
+    box-shadow: none;
+}
+
+/* ---------- app shell: the sidebar becomes the Daybook top bar ---------- */
+#appSidebar .sidebar-brand-logo,
+.mobile-topbar img { display: none !important; }
+#appSidebar .sidebar-brand-title,
+.mobile-topbar .db-wordmark {
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.02em !important;
+    text-transform: lowercase !important;
+    color: var(--db-ink) !important;
+}
+#appSidebar .sidebar-brand-title > span { display: none; }
+
+#appSidebar {
+    background: var(--db-paper) !important;
+    border-color: var(--db-rule) !important;
+}
+#appSidebar .nav-item {
+    border-radius: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    color: var(--db-ink-3) !important;
+    font-weight: 400 !important;
+    font-size: 14px !important;
+}
+#appSidebar .nav-item * { color: inherit !important; }
+#appSidebar .nav-item img { display: none !important; }
+#appSidebar .nav-item:hover { color: var(--db-ink) !important; }
+#appSidebar .nav-item[aria-current="page"],
+#appSidebar .nav-item[class*="bg-[var(--accent-color)]"] { color: var(--db-ink) !important; }
+#appSidebar .nav-item svg { display: none; }
+
+.mobile-topbar {
+    background: var(--db-paper) !important;
+    border-color: var(--db-rule) !important;
+}
+
+@media (min-width: 768px) {
+    /* Pages lay out as a row: [sidebar | content]. Daybook stacks them:
+       a 64px top bar over the full-width page. */
+    html body:has(> #appSidebar) {
+        flex-direction: column !important;
+    }
+    html body > #appSidebar,
+    html.sidebar-collapsed body > #appSidebar {
+        position: sticky !important;
+        top: 0;
+        inset-inline: 0;
+        transform: none !important;
+        width: 100% !important;
+        height: 64px !important;
+        min-height: 64px;
+        padding: 0 32px !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 32px;
+        border: 0 !important;
+        border-bottom: 1px solid var(--db-rule) !important;
+        z-index: 60;
+    }
+    #appSidebar #toggleSidebarCollapseBtn { display: none !important; }
+    #appSidebar > .flex-col:first-of-type {
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 32px !important;
+        overflow: visible !important;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    #appSidebar .sidebar-header-box {
+        border: 0 !important;
+        padding: 0 !important;
+        flex: none;
+    }
+    #appSidebar nav {
+        flex-direction: row !important;
+        align-items: stretch;
+        gap: 24px !important;
+        min-width: 0;
+        flex: 1 1 auto;
+        height: 64px;
+    }
+    #appSidebar .nav-item {
+        padding: 0 !important;
+        height: 64px;
+        white-space: nowrap;
+        border-bottom: 2px solid transparent !important;
+        flex: none;
+    }
+    #appSidebar .nav-item[aria-current="page"],
+    #appSidebar .nav-item[class*="bg-[var(--accent-color)]"] { border-bottom-color: var(--db-ink) !important; }
+    #appSidebar .nav-item .sidebar-text { display: inline !important; opacity: 1 !important; }
+    /* Items that do not fit move into the "More" menu (daybook-shell.js). */
+    #appSidebar .nav-item.db-overflow { display: none !important; }
+
+    /* Footer (client, clock, settings) sits at the end of the bar. */
+    #appSidebar > .flex-col:last-of-type {
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 20px !important;
+        border: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        flex: none;
+    }
+    #appSidebar .sidebar-info-row {
+        display: flex !important;
+        gap: 20px;
+        padding: 0 !important;
+        align-items: center;
+    }
+    #appSidebar .sidebar-info-row > div > div:first-child { display: none; }
+    #appSidebar #sidebarClientName { color: var(--db-ink-2) !important; font-weight: 300 !important; font-size: 13px !important; }
+    #appSidebar #digitalClock { font-size: 14px !important; font-weight: 400 !important; letter-spacing: 0 !important; color: var(--db-ink) !important; }
+    #appSidebar #settingsDropdown { width: auto !important; }
+    #appSidebar .settings-launcher {
+        border: 1px solid var(--db-ink) !important;
+        border-radius: 999px !important;
+        padding: 6px 14px !important;
+        background: transparent !important;
+        color: var(--db-ink) !important;
+        gap: 6px;
+        font-size: 13px;
+        width: auto !important;
+    }
+    #appSidebar .settings-launcher svg:first-child { display: none; }
+    #appSidebar .settings-launcher:hover { background: var(--db-ink) !important; color: var(--db-on-ink) !important; }
+    #appSidebar .settings-launcher:hover * { color: inherit !important; }
+
+    /* The content column no longer sits beside a sidebar. */
+    html body:has(> #appSidebar) > .flex-1,
+    html body:has(> #appSidebar) > main {
+        width: 100%;
+        max-width: 1600px;
+        margin-inline: auto;
+        min-height: calc(100vh - 64px) !important;
+    }
+}
+
+/* "More" menu built by daybook-shell.js */
+.db-more { position: relative; display: flex; align-items: center; flex: none; }
+.db-more > button {
+    color: var(--db-ink-3);
+    font-family: inherit;
+    font-weight: 400 !important;
+    line-height: 1;
+    padding: 0;
+    border-radius: 0 !important;
+    font-size: 14px;
+    font-weight: 400;
+    height: 64px;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+}
+.db-more > button:hover, .db-more.has-current > button { color: var(--db-ink); }
+.db-more.has-current > button { border-bottom-color: var(--db-ink); }
+.db-more-menu {
+    position: absolute;
+    top: 64px;
+    inset-inline-start: -16px;
+    min-width: 200px;
+    background: var(--db-paper);
+    border: 1px solid var(--db-ink);
+    padding: 6px 0;
+    display: none;
+    z-index: 200;
+}
+.db-more.open .db-more-menu { display: block; }
+.db-more-menu a {
+    display: block;
+    padding: 9px 16px;
+    color: var(--db-ink-2);
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.db-more-menu a:hover, .db-more-menu a[aria-current="page"] { color: var(--db-ink); background: var(--db-wash); }
+
+/* ---------- settings panel ---------- */
+#settingsMenu {
+    background: var(--db-paper) !important;
+    border: 1px solid var(--db-ink) !important;
+    border-radius: 0 !important;
+    color: var(--db-ink);
+}
+#settingsMenu .settings-menu-mark { display: none; }
+#settingsMenu .settings-menu-title { font-weight: 500 !important; font-size: 15px !important; }
+#settingsMenu .settings-section-label { color: var(--db-ink-3) !important; font-weight: 400 !important; }
+#settingsMenu .settings-group,
+#settingsMenu .settings-control-row,
+#settingsMenu .settings-control-block,
+#settingsMenu .settings-action {
+    background: transparent !important;
+    border-radius: 0 !important;
+}
+#settingsMenu .settings-group { border: 0 !important; border-top: 1px solid var(--db-rule) !important; }
+#settingsMenu .settings-control-icon { display: none !important; }
+
+/* ---------- modals and common controls ---------- */
+html body .fixed.inset-0[class*="bg-black/"] { background-color: rgba(255, 255, 255, 0.7) !important; }
+html:not(.light-theme) body .fixed.inset-0[class*="bg-black/"] { background-color: rgba(0, 0, 0, 0.72) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    #theme-loading-overlay .frosted-top-bar { animation: none; }
+}

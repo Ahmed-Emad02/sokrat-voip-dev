@@ -319,7 +319,7 @@ function copyAddr(btn) {
     sel.removeAllRanges();
     sel.addRange(range);
     var orig = btn.innerHTML;
-    btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
+    btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#acacac" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
     setTimeout(function() { btn.innerHTML = orig; }, 1500);
 }
 

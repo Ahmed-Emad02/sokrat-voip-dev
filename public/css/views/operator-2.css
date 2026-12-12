@@ -24,7 +24,7 @@
     }
     #switchboardGrid .panel-surface.state-offline .agent-status-badge-btn {
         background-color: rgba(39, 39, 42, 0.6) !important;
-        border-color: rgba(63, 63, 70, 0.4) !important;
+        border-color: rgba(64, 64, 64, 0.4) !important;
         color: #ffffff !important;
     }
     .light-theme #switchboardGrid .panel-surface.state-offline .agent-status-badge-btn {
@@ -33,64 +33,64 @@
         color: #ffffff !important;
     }
     #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-available {
-        background-color: rgba(16, 185, 129, 0.18) !important;
+        background-color: rgba(163, 163, 163, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(16, 185, 129, 0.4) !important;
+        border-color: rgba(163, 163, 163, 0.4) !important;
     }
     .light-theme #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-available {
-        background-color: rgba(16, 185, 129, 0.15) !important;
+        background-color: rgba(163, 163, 163, 0.15) !important;
         color: #ffffff !important;
-        border-color: rgba(16, 185, 129, 0.45) !important;
+        border-color: rgba(163, 163, 163, 0.45) !important;
     }
     #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-break {
-        background-color: rgba(245, 158, 11, 0.18) !important;
+        background-color: rgba(177, 177, 177, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(245, 158, 11, 0.4) !important;
+        border-color: rgba(177, 177, 177, 0.4) !important;
     }
     .light-theme #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-break {
-        background-color: rgba(245, 158, 11, 0.15) !important;
+        background-color: rgba(177, 177, 177, 0.15) !important;
         color: #ffffff !important;
-        border-color: rgba(245, 158, 11, 0.45) !important;
+        border-color: rgba(177, 177, 177, 0.45) !important;
     }
     #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-lunch {
-        background-color: rgba(14, 165, 233, 0.18) !important;
+        background-color: rgba(155, 155, 155, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(14, 165, 233, 0.4) !important;
+        border-color: rgba(155, 155, 155, 0.4) !important;
     }
     .light-theme #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-lunch {
-        background-color: rgba(14, 165, 233, 0.15) !important;
+        background-color: rgba(155, 155, 155, 0.15) !important;
         color: #ffffff !important;
-        border-color: rgba(14, 165, 233, 0.45) !important;
+        border-color: rgba(155, 155, 155, 0.45) !important;
     }
     #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-meeting {
-        background-color: rgba(168, 85, 247, 0.18) !important;
+        background-color: rgba(128, 128, 128, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(168, 85, 247, 0.4) !important;
+        border-color: rgba(128, 128, 128, 0.4) !important;
     }
     .light-theme #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-meeting {
-        background-color: rgba(168, 85, 247, 0.15) !important;
+        background-color: rgba(128, 128, 128, 0.15) !important;
         color: #ffffff !important;
-        border-color: rgba(168, 85, 247, 0.45) !important;
+        border-color: rgba(128, 128, 128, 0.45) !important;
     }
     #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-training {
-        background-color: rgba(59, 130, 246, 0.18) !important;
+        background-color: rgba(133, 133, 133, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(59, 130, 246, 0.4) !important;
+        border-color: rgba(133, 133, 133, 0.4) !important;
     }
     .light-theme #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-training {
-        background-color: rgba(59, 130, 246, 0.15) !important;
+        background-color: rgba(133, 133, 133, 0.15) !important;
         color: #ffffff !important;
-        border-color: rgba(59, 130, 246, 0.45) !important;
+        border-color: rgba(133, 133, 133, 0.45) !important;
     }
     #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-offline {
-        background-color: rgba(148, 163, 184, 0.18) !important;
+        background-color: rgba(162, 162, 162, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(148, 163, 184, 0.35) !important;
+        border-color: rgba(162, 162, 162, 0.35) !important;
     }
     .light-theme #switchboardGrid .panel-surface:not(.state-offline) .agent-status-badge-btn.status-offline {
-        background-color: rgba(148, 163, 184, 0.18) !important;
+        background-color: rgba(162, 162, 162, 0.18) !important;
         color: #ffffff !important;
-        border-color: rgba(148, 163, 184, 0.35) !important;
+        border-color: rgba(162, 162, 162, 0.35) !important;
     }
     #switchboardGrid .panel-surface.state-idle .agent-status-badge-btn,
     .light-theme #switchboardGrid .panel-surface.state-idle .agent-status-badge-btn {
@@ -100,15 +100,15 @@
     }
     html.light-theme [id^="statusDropdown-"] {
         background-color: rgba(255, 255, 255, 0.98) !important;
-        border-color: #cbd5e1 !important;
-        color: #1e293b !important;
+        border-color: #d4d4d4 !important;
+        color: #292929 !important;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15) !important;
     }
     html.light-theme [id^="statusDropdown-"] button {
-        color: #1e293b !important;
+        color: #292929 !important;
     }
     html.light-theme [id^="statusDropdown-"] button:hover {
-        background-color: #f1f5f9 !important;
+        background-color: #f4f4f4 !important;
     }
 
 /* In-page queue rail: collapses to zero width and slides open beside the switchboard. */
@@ -191,7 +191,7 @@
     outline-offset: 2px;
 }
 html.light-theme #operatorQueuesToggleBtn[aria-expanded="true"] {
-    color: #7c2d12 !important;
+    color: #464646 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -222,16 +222,16 @@ html.light-theme #switchboardGrid .agent-status-badge-btn .agent-status-countdow
     line-height: 1.4;
 }
 .status-automation-feedback.is-success {
-    color: #34d399;
+    color: #bbbbbb;
 }
 .status-automation-feedback.is-error {
-    color: #fb7185;
+    color: #9e9e9e;
 }
 html.light-theme .status-automation-feedback.is-success {
-    color: #047857;
+    color: #696969;
 }
 html.light-theme .status-automation-feedback.is-error {
-    color: #be123c;
+    color: #606060;
 }
 
 .status-automation-count {
@@ -241,7 +241,7 @@ html.light-theme .status-automation-feedback.is-error {
     border: 1px solid var(--border-primary);
     background: var(--bg-card);
     color: var(--text-muted);
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'Readex Pro', system-ui, sans-serif;
     font-size: 0.625rem;
     font-weight: 900;
     text-align: center;

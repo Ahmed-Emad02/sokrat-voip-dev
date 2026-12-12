@@ -415,7 +415,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
     <!-- Prevent theme flickering -->
     <script>
         (function() {
-            const theme = localStorage.getItem('theme') || 'dark';
+            const theme = localStorage.getItem('theme') || 'light';
             if (theme === 'light') {
                 document.documentElement.classList.add('light-theme');
             } else {
@@ -2638,7 +2638,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
 
             // Dongle groups: same drag-to-group idea as the Live Panel, persisted
             // through /api/config/dongle-groups so every browser sees the layout.
-            const DONGLE_GROUP_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#a78bfa', '#fb7185', '#22d3ee', '#c084fc', '#84cc16'];
+            const DONGLE_GROUP_COLORS = ['#858585', '#a3a3a3', '#b1b1b1', '#9d9d9d', '#9e9e9e', '#c1c1c1', '#9f9f9f', '#b8b8b8'];
             const UNGROUPED_GROUP_ID = '__ungrouped__';
             const dongleGroupWords = isRtl ? {
                 ungrouped: 'بدون مجموعة',
@@ -3686,7 +3686,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                             const label = String(card.dataset.rawId || draggedDongleKey || 'dongle');
                             const number = String(card.dataset.number || '');
                             badge.textContent = number ? `${label} · ${'\u2066' + number + '\u2069'}` : label;
-                            badge.style.cssText = `position:fixed;left:${donglePointerX}px;top:${donglePointerY}px;transform:translate(-50%,-50%);z-index:2147483647;pointer-events:none;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;padding:5px 9px;border:1px solid rgba(255,255,255,.28);border-radius:8px;background:#111827;color:#fff;font:700 11px/1.2 ui-monospace,SFMono-Regular,monospace;box-shadow:0 8px 24px rgba(0,0,0,.45)`;
+                            badge.style.cssText = `position:fixed;left:${donglePointerX}px;top:${donglePointerY}px;transform:translate(-50%,-50%);z-index:2147483647;pointer-events:none;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;padding:5px 9px;border:1px solid rgba(255,255,255,.28);border-radius:8px;background:#181818;color:#fff;font:700 11px/1.2 ui-monospace,SFMono-Regular,monospace;box-shadow:0 8px 24px rgba(0,0,0,.45)`;
                             document.body.appendChild(badge);
                             const rect = badge.getBoundingClientRect();
                             event.dataTransfer.setDragImage(badge, rect.width / 2, rect.height / 2);
@@ -4997,7 +4997,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                     if (isOut) {
                         html += `
                             <div class="flex justify-end select-text">
-                                <div class="sms-bubble-out max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-br-md bg-gradient-to-br from-[var(--accent-color)] to-rose-700 text-white px-3.5 py-2.5 shadow-[0_10px_30px_-18px_rgba(220,38,38,0.9)] flex flex-col gap-1 text-start" dir="auto">
+                                <div class="sms-bubble-out max-w-[85%] sm:max-w-[72%] rounded-2xl rounded-br-md bg-gradient-to-br from-[var(--accent-color)] to-rose-700 text-white px-3.5 py-2.5 shadow-[0_10px_30px_-18px_rgba(114, 114, 114,0.9)] flex flex-col gap-1 text-start" dir="auto">
                                     <p class="sms-message-text text-xs leading-relaxed whitespace-pre-wrap font-mono break-words text-white text-start" dir="auto">${escapeHtml(msg.content)}</p>
                                     <div class="flex items-center justify-end gap-1.5 text-[9px] font-mono text-white/80">
                                         <span>${escapeHtml(timeStr)}</span>
@@ -5507,8 +5507,8 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                         ? 'border-emerald-500/40 bg-emerald-950/15'
                         : 'border-[var(--border-primary)] bg-[var(--bg-card)]';
                     const matchIcon = mapped
-                        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
-                        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+                        ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a3a3a3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
+                        : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#727272" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
                     const label = mapped
                         ? `${device.dongleId} (${device.portType || ''})`
                         : words.usbUnmapped;
@@ -5671,7 +5671,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
                 function showFeedback() {
                     if (btn) {
                         const originalHTML = btn.innerHTML;
-                        btn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+                        btn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#a3a3a3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
                         btn.style.pointerEvents = 'none';
                         setTimeout(() => {
                             btn.innerHTML = originalHTML;
@@ -7469,7 +7469,7 @@ const initialSelectedDongleId = devices && devices.length > 0 ? deviceKey(device
 
                                 <!-- Detailed Diagnostic Terminal Block (Compact) -->
                                 ${hasDetails ? `
-                                    <div class="mt-0.5 px-2.5 py-1.5 rounded-md bg-black/60 dark:bg-[#08080c] border border-zinc-800/80 font-mono text-[11px] select-all text-emerald-400/90 leading-tight shadow-inner">
+                                    <div class="mt-0.5 px-2.5 py-1.5 rounded-md bg-black/60 dark:bg-[#080808] border border-zinc-800/80 font-mono text-[11px] select-all text-emerald-400/90 leading-tight shadow-inner">
                                         <div class="text-[8px] font-bold uppercase tracking-wider text-zinc-400 mb-1 flex items-center justify-between border-b border-zinc-800/50 pb-0.5">
                                             <span class="flex items-center gap-1.5 text-zinc-400 font-semibold">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 inline-block"></span>

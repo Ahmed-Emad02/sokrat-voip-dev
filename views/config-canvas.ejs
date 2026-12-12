@@ -14,7 +14,7 @@ var pageRtl = (typeof isRtl !== 'undefined') ? isRtl : (activeLang === 'ar');
     <script>
         (function () {
             var serverTheme = '<%= typeof currentTheme !== "undefined" ? currentTheme : "" %>';
-            var theme = serverTheme || localStorage.getItem('theme') || 'dark';
+            var theme = serverTheme || localStorage.getItem('theme') || 'light';
             if (theme === 'light') document.documentElement.classList.add('light-theme');
         })();
     </script>

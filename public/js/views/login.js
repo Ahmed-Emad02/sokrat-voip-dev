@@ -66,17 +66,17 @@
                     if (dongleLed) {
                         if (assemble < 0.15) {
                             // Assembled & registered
-                            dongleLed.style.fill = "#34d399";
-                            dongleLed.style.filter = "drop-shadow(0 0 6px #10b981)";
+                            dongleLed.style.fill = "#bbbbbb";
+                            dongleLed.style.filter = "drop-shadow(0 0 6px #a3a3a3)";
                         } else if (assemble > 0.85) {
                             // Disassembled - amber idle
-                            dongleLed.style.fill = "#f59e0b";
-                            dongleLed.style.filter = "drop-shadow(0 0 4px #f59e0b)";
+                            dongleLed.style.fill = "#b1b1b1";
+                            dongleLed.style.filter = "drop-shadow(0 0 4px #b1b1b1)";
                         } else {
                             // Transitioning - blinking cyan
                             const blink = Math.sin(clock * 16) > 0;
-                            dongleLed.style.fill = blink ? "#38bdf8" : "#0284c7";
-                            dongleLed.style.filter = blink ? "drop-shadow(0 0 5px #38bdf8)" : "none";
+                            dongleLed.style.fill = blink ? "#b1b1b1" : "#7d7d7d";
+                            dongleLed.style.filter = blink ? "drop-shadow(0 0 5px #b1b1b1)" : "none";
                         }
                     }
 

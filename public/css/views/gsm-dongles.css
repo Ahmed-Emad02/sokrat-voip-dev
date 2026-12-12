@@ -1,5 +1,5 @@
         .flatpickr-input {
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important;
+            font-family: 'Readex Pro', system-ui, sans-serif !important;
         }
         .duration-busy-text {
             color: #ffffff !important;
@@ -12,37 +12,37 @@
             --bg-primary: #000000; /* Sleek OLED black background */
             --bg-secondary: #0c0c0e; /* Vantablack card background */
             --bg-card: #121215; /* Charcoal card surfaces */
-            --bg-hover: #1e1e24; /* Zinc hover state */
-            --border-primary: #18181c; /* Soft dark border */
-            --border-accent: #2c2c34; /* Slightly brighter border */
+            --bg-hover: #1e1e1e; /* Zinc hover state */
+            --border-primary: #181818; /* Soft dark border */
+            --border-accent: #2d2d2d; /* Slightly brighter border */
             --text-primary: #f4f4f5; /* High contrast Zinc 50 */
-            --text-secondary: #a1a1aa; /* Zinc 400 */
-            --text-muted: #8e8e93; /* Compliant muted text (contrast 6.4:1) */
-            --accent-color: #e53e3e; /* Deep rich crimson red */
-            --accent-hover: #fc8181; /* Accent hover color */
-            --accent-soft: rgba(229, 62, 62, 0.14);
-            --accent-border: rgba(229, 62, 62, 0.42);
-            --bg-selected: rgba(229, 62, 62, 0.2); /* Translucent crimson selection */
+            --text-secondary: #a2a2a2; /* Zinc 400 */
+            --text-muted: #8e8e8e; /* Compliant muted text (contrast 6.4:1) */
+            --accent-color: #7d7d7d; /* Deep rich crimson red */
+            --accent-hover: #a6a6a6; /* Accent hover color */
+            --accent-soft: rgba(125, 125, 125, 0.14);
+            --accent-border: rgba(125, 125, 125, 0.42);
+            --bg-selected: rgba(125, 125, 125, 0.2); /* Translucent crimson selection */
         }
         body.light-theme {
             --bg-primary: #f4f4f6 !important; /* Clean light grey background */
             --bg-secondary: #ffffff !important; /* Pure white card background */
             --bg-card: #f4f4f6 !important;
-            --bg-hover: #e4e4e9 !important;
-            --border-primary: #e4e4e9 !important;
-            --border-accent: #d4d4de !important;
+            --bg-hover: #e4e4e4 !important;
+            --border-primary: #e4e4e4 !important;
+            --border-accent: #d5d5d5 !important;
             --text-primary: #18181b !important;
-            --text-secondary: #3f3f46 !important;
-            --text-muted: #71717a !important; /* Compliant muted text (contrast 4.68:1) */
-            --accent-color: #b91c1c !important; /* Accessible deep red for light mode */
-            --accent-hover: #991b1b !important;
-            --accent-soft: rgba(254, 226, 226, 0.72) !important;
-            --accent-border: rgba(220, 38, 38, 0.36) !important;
-            --bg-selected: rgba(220, 38, 38, 0.22) !important;
+            --text-secondary: #404040 !important;
+            --text-muted: #727272 !important; /* Compliant muted text (contrast 4.68:1) */
+            --accent-color: #5e5e5e !important; /* Accessible deep red for light mode */
+            --accent-hover: #4e4e4e !important;
+            --accent-soft: rgba(232, 232, 232, 0.72) !important;
+            --accent-border: rgba(114, 114, 114, 0.36) !important;
+            --bg-selected: rgba(114, 114, 114, 0.22) !important;
         }
         body { 
             background-color: var(--bg-primary); 
-            font-family: 'JetBrains Mono', 'Cairo', monospace !important; 
+            font-family: 'Readex Pro', system-ui, sans-serif !important; 
             color: var(--text-primary); 
         }
         body::before {
@@ -50,7 +50,7 @@
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
             background: 
-                radial-gradient(circle at 10% 20%, rgba(229, 62, 62, 0.04) 0%, transparent 40%),
+                radial-gradient(circle at 10% 20%, rgba(125, 125, 125, 0.04) 0%, transparent 40%),
                 radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.01) 0%, transparent 45%);
             pointer-events: none;
             z-index: -1;
@@ -130,25 +130,25 @@
             color: #f4f4f5 !important;
         }
         .ussd-resp-time {
-            color: #a1a1aa !important;
+            color: #a2a2a2 !important;
         }
         .ussd-resp-text {
-            color: #34d399 !important;
+            color: #bbbbbb !important;
         }
         .ussd-cmd-line {
-            color: #71717a !important;
+            color: #727272 !important;
             border-top: 1px solid var(--border-primary, #27272a) !important;
         }
         .ussd-err-box {
-            background-color: rgba(239, 68, 68, 0.1) !important;
-            border: 1px solid rgba(239, 68, 68, 0.25) !important;
-            color: #f87171 !important;
+            background-color: rgba(132, 132, 132, 0.1) !important;
+            border: 1px solid rgba(132, 132, 132, 0.25) !important;
+            color: #9b9b9b !important;
         }
         .log-screen {
             background-color: color-mix(in srgb, var(--bg-primary, #09090b) 82%, #000);
             border: 0;
-            color: var(--text-secondary, #a1a1aa);
-            font-family: 'JetBrains Mono', 'Cairo', monospace;
+            color: var(--text-secondary, #a2a2a2);
+            font-family: 'Readex Pro', system-ui, sans-serif;
             max-height: 280px;
             overflow-y: auto;
         }
@@ -167,7 +167,7 @@
             flex-shrink: 0;
             border-radius: 999px;
             background-color: #18181b;
-            border: 1px solid #3f3f46;
+            border: 1px solid #404040;
             box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
             transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
         }
@@ -179,14 +179,14 @@
             width: 16px;
             height: 16px;
             border-radius: 999px;
-            background: linear-gradient(180deg, #ffffff, #d4d4d8);
+            background: linear-gradient(180deg, #ffffff, #d4d4d4);
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.08);
             transition: transform 240ms cubic-bezier(0.2, 0.9, 0.25, 1.15), background 220ms ease;
         }
         #logs-toggle-switch:checked + .log-switch {
-            background: linear-gradient(90deg, var(--accent-color), #b91c1c);
+            background: linear-gradient(90deg, var(--accent-color), #5e5e5e);
             border-color: rgba(255, 255, 255, 0.18);
-            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14), inset 0 1px 2px rgba(255, 255, 255, 0.22);
+            box-shadow: 0 0 0 3px rgba(132, 132, 132, 0.14), inset 0 1px 2px rgba(255, 255, 255, 0.22);
         }
         #logs-toggle-switch:checked + .log-switch::after {
             transform: translateX(20px);
@@ -304,7 +304,7 @@
             font-size: 0.7rem;
             line-height: 1;
         }
-        .dongle-group-delete:hover { color: #fca5a5; background: rgba(239, 68, 68, 0.12); }
+        .dongle-group-delete:hover { color: #bcbcbc; background: rgba(132, 132, 132, 0.12); }
         .dongle-group-grid {
             display: grid;
             grid-template-columns: repeat(1, minmax(0, 1fr));
@@ -405,338 +405,338 @@
         
         /* 1. FREE / READY (Purple) */
         .dongle-device-card.dongle-state-purple {
-            background-color: #23153c !important;
-            border-color: #a855f7 !important;
+            background-color: #1d1d1d !important;
+            border-color: #808080 !important;
         }
         .dongle-device-card.dongle-state-purple:hover {
-            border-color: #c084fc !important;
+            border-color: #9f9f9f !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-icon-box {
-            background-color: #581c87 !important;
-            border: 1px solid #a855f7 !important;
-            color: #e9d5ff !important;
+            background-color: #3d3d3d !important;
+            border: 1px solid #808080 !important;
+            color: #dddddd !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-status-pill {
-            background-color: #9333ea !important;
-            border: 1px solid #c084fc !important;
+            background-color: #6a6a6a !important;
+            border: 1px solid #9f9f9f !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-status-dot {
-            background-color: #f3e8ff !important;
+            background-color: #ececec !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-metric,
         .dongle-device-card.dongle-state-purple .dongle-priority-metric {
-            background: #1a0f30 !important;
-            border: 1px solid rgba(168, 85, 247, 0.4) !important;
+            background: #151515 !important;
+            border: 1px solid rgba(128, 128, 128, 0.4) !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-hardware-summary,
         .dongle-device-card.dongle-state-purple .dongle-routing-panel {
-            background: #1c1130 !important;
-            border: 1px solid rgba(168, 85, 247, 0.4) !important;
+            background: #171717 !important;
+            border: 1px solid rgba(128, 128, 128, 0.4) !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-routing-trunk {
-            background: #160d26 !important;
-            border: 1px solid rgba(168, 85, 247, 0.3) !important;
+            background: #121212 !important;
+            border: 1px solid rgba(128, 128, 128, 0.3) !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-card-footer {
-            background-color: #160d26 !important;
-            border-top: 1px solid rgba(168, 85, 247, 0.4) !important;
+            background-color: #121212 !important;
+            border-top: 1px solid rgba(128, 128, 128, 0.4) !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-action-button.dongle-action-primary {
-            background-color: #9333ea !important;
-            border-color: #c084fc !important;
+            background-color: #6a6a6a !important;
+            border-color: #9f9f9f !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-purple .dongle-action-button.dongle-action-primary:hover {
-            background-color: #7e22ce !important;
+            background-color: #595959 !important;
         }
         .dongle-device-card.selected-row.dongle-state-purple {
-            border-color: #e9d5ff !important;
+            border-color: #dddddd !important;
             outline: none !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-                inset 0 0 0 2px #a855f7,
-                inset 0 0 24px -4px rgba(168, 85, 247, 0.45) !important;
+                inset 0 0 0 2px #808080,
+                inset 0 0 24px -4px rgba(128, 128, 128, 0.45) !important;
         }
 
         /* 2. ACTIVE / IN CALL (Green / Emerald) */
         /* 2. ACTIVE / IN CALL (Deep Dark Green) */
         .dongle-device-card.dongle-state-green {
-            background-color: #06261b !important;
-            border-color: #047857 !important;
+            background-color: #212121 !important;
+            border-color: #696969 !important;
         }
         .dongle-device-card.dongle-state-green:hover {
-            border-color: #059669 !important;
+            border-color: #838383 !important;
         }
         .dongle-device-card.dongle-state-green .dongle-icon-box {
-            background-color: #064e3b !important;
-            border: 1px solid #047857 !important;
-            color: #6ee7b7 !important;
+            background-color: #444444 !important;
+            border: 1px solid #696969 !important;
+            color: #d1d1d1 !important;
         }
         .dongle-device-card.dongle-state-green .dongle-status-pill {
-            background-color: #047857 !important;
-            border: 1px solid #059669 !important;
+            background-color: #696969 !important;
+            border: 1px solid #838383 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-green .dongle-status-dot {
-            background-color: #a7f3d0 !important;
+            background-color: #e3e3e3 !important;
         }
         .dongle-device-card.dongle-state-green .dongle-metric,
         .dongle-device-card.dongle-state-green .dongle-priority-metric {
-            background: #041c14 !important;
-            border: 1px solid rgba(4, 120, 87, 0.4) !important;
+            background: #181818 !important;
+            border: 1px solid rgba(105, 105, 105, 0.4) !important;
         }
         .dongle-device-card.dongle-state-green .dongle-hardware-summary,
         .dongle-device-card.dongle-state-green .dongle-routing-panel {
-            background: #03160f !important;
-            border: 1px solid rgba(4, 120, 87, 0.4) !important;
+            background: #121212 !important;
+            border: 1px solid rgba(105, 105, 105, 0.4) !important;
         }
         .dongle-device-card.dongle-state-green .dongle-routing-trunk {
-            background: #02100b !important;
-            border: 1px solid rgba(4, 120, 87, 0.3) !important;
+            background: #0d0d0d !important;
+            border: 1px solid rgba(105, 105, 105, 0.3) !important;
         }
         .dongle-device-card.dongle-state-green .dongle-card-footer {
-            background-color: #02100b !important;
-            border-top: 1px solid rgba(4, 120, 87, 0.4) !important;
+            background-color: #0d0d0d !important;
+            border-top: 1px solid rgba(105, 105, 105, 0.4) !important;
         }
         .dongle-device-card.dongle-state-green .dongle-action-button.dongle-action-primary {
-            background-color: #047857 !important;
-            border-color: #059669 !important;
+            background-color: #696969 !important;
+            border-color: #838383 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-green .dongle-action-button.dongle-action-primary:hover {
-            background-color: #064e3b !important;
+            background-color: #444444 !important;
         }
         .dongle-device-card.selected-row.dongle-state-green {
-            border-color: #a7f3d0 !important;
+            border-color: #e3e3e3 !important;
             outline: none !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-                inset 0 0 0 2px #059669,
-                inset 0 0 24px -4px rgba(16, 185, 129, 0.45) !important;
+                inset 0 0 0 2px #838383,
+                inset 0 0 24px -4px rgba(163, 163, 163, 0.45) !important;
         }
 
         /* 2b. SMS PROCESSING (Vibrant Pink) */
         .dongle-device-card.dongle-state-pink {
-            background-color: #340d25 !important;
-            border-color: #ec4899 !important;
+            background-color: #1c1c1c !important;
+            border-color: #888888 !important;
         }
         .dongle-device-card.dongle-state-pink:hover {
-            border-color: #f472b6 !important;
+            border-color: #9f9f9f !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-icon-box {
-            background-color: #9d174d !important;
-            border: 1px solid #ec4899 !important;
-            color: #fbcfe8 !important;
+            background-color: #515151 !important;
+            border: 1px solid #888888 !important;
+            color: #dbdbdb !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-status-pill {
-            background-color: #db2777 !important;
-            border: 1px solid #f472b6 !important;
+            background-color: #757575 !important;
+            border: 1px solid #9f9f9f !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-status-dot {
-            background-color: #fce7f3 !important;
+            background-color: #ededed !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-metric,
         .dongle-device-card.dongle-state-pink .dongle-priority-metric {
-            background: #280a1c !important;
-            border: 1px solid rgba(236, 72, 153, 0.4) !important;
+            background: #151515 !important;
+            border: 1px solid rgba(136, 136, 136, 0.4) !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-hardware-summary,
         .dongle-device-card.dongle-state-pink .dongle-routing-panel {
-            background: #220817 !important;
-            border: 1px solid rgba(236, 72, 153, 0.4) !important;
+            background: #111111 !important;
+            border: 1px solid rgba(136, 136, 136, 0.4) !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-routing-trunk {
-            background: #190511 !important;
-            border: 1px solid rgba(236, 72, 153, 0.3) !important;
+            background: #0c0c0c !important;
+            border: 1px solid rgba(136, 136, 136, 0.3) !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-card-footer {
-            background-color: #190511 !important;
-            border-top: 1px solid rgba(236, 72, 153, 0.4) !important;
+            background-color: #0c0c0c !important;
+            border-top: 1px solid rgba(136, 136, 136, 0.4) !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-action-button.dongle-action-primary {
-            background-color: #db2777 !important;
-            border-color: #f472b6 !important;
+            background-color: #757575 !important;
+            border-color: #9f9f9f !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-pink .dongle-action-button.dongle-action-primary:hover {
-            background-color: #be185d !important;
+            background-color: #636363 !important;
         }
         .dongle-device-card.selected-row.dongle-state-pink {
-            border-color: #fbcfe8 !important;
+            border-color: #dbdbdb !important;
             outline: none !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-                inset 0 0 0 2px #ec4899,
-                inset 0 0 24px -4px rgba(236, 72, 153, 0.45) !important;
+                inset 0 0 0 2px #888888,
+                inset 0 0 24px -4px rgba(136, 136, 136, 0.45) !important;
         }
         /* 3. DIALING / RINGING (Blue) */
         .dongle-device-card.dongle-state-blue {
-            background-color: #112347 !important;
-            border-color: #3b82f6 !important;
+            background-color: #242424 !important;
+            border-color: #858585 !important;
         }
         .dongle-device-card.dongle-state-blue:hover {
-            border-color: #60a5fa !important;
+            border-color: #a2a2a2 !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-icon-box {
-            background-color: #1e40af !important;
-            border: 1px solid #3b82f6 !important;
-            color: #bfdbfe !important;
+            background-color: #4b4b4b !important;
+            border: 1px solid #858585 !important;
+            color: #d8d8d8 !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-status-pill {
-            background-color: #2563eb !important;
-            border: 1px solid #60a5fa !important;
+            background-color: #6d6d6d !important;
+            border: 1px solid #a2a2a2 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-status-dot {
-            background-color: #eff6ff !important;
+            background-color: #f5f5f5 !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-metric,
         .dongle-device-card.dongle-state-blue .dongle-priority-metric {
-            background: #0c1f3d !important;
-            border: 1px solid rgba(59, 130, 246, 0.4) !important;
+            background: #1f1f1f !important;
+            border: 1px solid rgba(133, 133, 133, 0.4) !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-hardware-summary,
         .dongle-device-card.dongle-state-blue .dongle-routing-panel {
-            background: #0a1a33 !important;
-            border: 1px solid rgba(59, 130, 246, 0.4) !important;
+            background: #1a1a1a !important;
+            border: 1px solid rgba(133, 133, 133, 0.4) !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-routing-trunk {
-            background: #071329 !important;
-            border: 1px solid rgba(59, 130, 246, 0.3) !important;
+            background: #131313 !important;
+            border: 1px solid rgba(133, 133, 133, 0.3) !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-card-footer {
-            background-color: #071329 !important;
-            border-top: 1px solid rgba(59, 130, 246, 0.4) !important;
+            background-color: #131313 !important;
+            border-top: 1px solid rgba(133, 133, 133, 0.4) !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-action-button.dongle-action-primary {
-            background-color: #2563eb !important;
-            border-color: #60a5fa !important;
+            background-color: #6d6d6d !important;
+            border-color: #a2a2a2 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-blue .dongle-action-button.dongle-action-primary:hover {
-            background-color: #1d4ed8 !important;
+            background-color: #5c5c5c !important;
         }
         .dongle-device-card.selected-row.dongle-state-blue {
-            border-color: #bfdbfe !important;
+            border-color: #d8d8d8 !important;
             outline: none !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-                inset 0 0 0 2px #3b82f6,
-                inset 0 0 24px -4px rgba(59, 130, 246, 0.45) !important;
+                inset 0 0 0 2px #858585,
+                inset 0 0 24px -4px rgba(133, 133, 133, 0.45) !important;
         }
 
         /* 4. NOT INITIALIZED / SEARCHING (Yellow / Amber) */
         .dongle-device-card.dongle-state-yellow {
-            background-color: #331b08 !important;
-            border-color: #f59e0b !important;
+            background-color: #212121 !important;
+            border-color: #b1b1b1 !important;
         }
         .dongle-device-card.dongle-state-yellow:hover {
-            border-color: #fbbf24 !important;
+            border-color: #c8c8c8 !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-icon-box {
-            background-color: #92400e !important;
-            border: 1px solid #f59e0b !important;
-            color: #fde68a !important;
+            background-color: #585858 !important;
+            border: 1px solid #b1b1b1 !important;
+            color: #e6e6e6 !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-status-pill {
-            background-color: #d97706 !important;
-            border: 1px solid #fbbf24 !important;
+            background-color: #909090 !important;
+            border: 1px solid #c8c8c8 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-status-dot {
-            background-color: #fffbeb !important;
+            background-color: #fbfbfb !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-metric,
         .dongle-device-card.dongle-state-yellow .dongle-priority-metric {
-            background: #261406 !important;
-            border: 1px solid rgba(245, 158, 11, 0.4) !important;
+            background: #181818 !important;
+            border: 1px solid rgba(177, 177, 177, 0.4) !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-hardware-summary,
         .dongle-device-card.dongle-state-yellow .dongle-routing-panel {
-            background: #291706 !important;
-            border: 1px solid rgba(245, 158, 11, 0.4) !important;
+            background: #1b1b1b !important;
+            border: 1px solid rgba(177, 177, 177, 0.4) !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-routing-trunk {
-            background: #211204 !important;
-            border: 1px solid rgba(245, 158, 11, 0.3) !important;
+            background: #151515 !important;
+            border: 1px solid rgba(177, 177, 177, 0.3) !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-card-footer {
-            background-color: #211204 !important;
-            border-top: 1px solid rgba(245, 158, 11, 0.4) !important;
+            background-color: #151515 !important;
+            border-top: 1px solid rgba(177, 177, 177, 0.4) !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-action-button.dongle-action-primary {
-            background-color: #d97706 !important;
-            border-color: #fbbf24 !important;
+            background-color: #909090 !important;
+            border-color: #c8c8c8 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-yellow .dongle-action-button.dongle-action-primary:hover {
-            background-color: #b45309 !important;
+            background-color: #6f6f6f !important;
         }
         .dongle-device-card.selected-row.dongle-state-yellow {
-            border-color: #fde68a !important;
+            border-color: #e6e6e6 !important;
             outline: none !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-                inset 0 0 0 2px #f59e0b,
-                inset 0 0 24px -4px rgba(245, 158, 11, 0.45) !important;
+                inset 0 0 0 2px #b1b1b1,
+                inset 0 0 24px -4px rgba(177, 177, 177, 0.45) !important;
         }
 
         /* 5. DISCONNECTED / NOT RESPONDING (Dark Crimson Red) */
         .dongle-device-card.dongle-state-red {
-            background-color: #1c0508 !important;
-            border-color: #9f1239 !important;
+            background-color: #0c0c0c !important;
+            border-color: #505050 !important;
         }
         .dongle-device-card.dongle-state-red:hover {
-            border-color: #be123c !important;
+            border-color: #606060 !important;
         }
         .dongle-device-card.dongle-state-red .dongle-icon-box {
-            background-color: #710e23 !important;
-            border: 1px solid #9f1239 !important;
-            color: #fecdd3 !important;
+            background-color: #383838 !important;
+            border: 1px solid #505050 !important;
+            color: #d9d9d9 !important;
         }
         .dongle-device-card.dongle-state-red .dongle-status-pill {
-            background-color: #881337 !important;
-            border: 1px solid #be123c !important;
+            background-color: #454545 !important;
+            border: 1px solid #606060 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-red .dongle-status-dot {
-            background-color: #fecdd3 !important;
+            background-color: #d9d9d9 !important;
         }
         .dongle-device-card.dongle-state-red .dongle-metric,
         .dongle-device-card.dongle-state-red .dongle-priority-metric {
-            background: #160407 !important;
-            border: 1px solid rgba(159, 18, 57, 0.4) !important;
+            background: #090909 !important;
+            border: 1px solid rgba(80, 80, 80, 0.4) !important;
         }
         .dongle-device-card.dongle-state-red .dongle-hardware-summary,
         .dongle-device-card.dongle-state-red .dongle-routing-panel {
-            background: #140306 !important;
-            border: 1px solid rgba(159, 18, 57, 0.4) !important;
+            background: #070707 !important;
+            border: 1px solid rgba(80, 80, 80, 0.4) !important;
         }
         .dongle-device-card.dongle-state-red .dongle-routing-trunk {
-            background: #100204 !important;
-            border: 1px solid rgba(159, 18, 57, 0.3) !important;
+            background: #050505 !important;
+            border: 1px solid rgba(80, 80, 80, 0.3) !important;
         }
         .dongle-device-card.dongle-state-red .dongle-card-footer {
-            background-color: #100204 !important;
-            border-top: 1px solid rgba(159, 18, 57, 0.4) !important;
+            background-color: #050505 !important;
+            border-top: 1px solid rgba(80, 80, 80, 0.4) !important;
         }
         .dongle-device-card.dongle-state-red .dongle-action-button.dongle-action-primary {
-            background-color: #881337 !important;
-            border-color: #be123c !important;
+            background-color: #454545 !important;
+            border-color: #606060 !important;
             color: #ffffff !important;
         }
         .dongle-device-card.dongle-state-red .dongle-action-button.dongle-action-primary:hover {
-            background-color: #710e23 !important;
+            background-color: #383838 !important;
         }
         .dongle-device-card.selected-row.dongle-state-red {
-            border-color: #fecdd3 !important;
+            border-color: #d9d9d9 !important;
             outline: none !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
-                inset 0 0 0 2px #be123c,
-                inset 0 0 24px -4px rgba(244, 63, 94, 0.45) !important;
+                inset 0 0 0 2px #606060,
+                inset 0 0 24px -4px rgba(133, 133, 133, 0.45) !important;
         }
 
         /* Common Card High-Contrast Typography & Accents */
@@ -760,96 +760,96 @@
 
         /* Light Theme Dongle State Overrides */
         .light-theme .dongle-device-card.dongle-state-purple {
-            background-color: #f3e8ff !important;
-            border-color: #a855f7 !important;
+            background-color: #ececec !important;
+            border-color: #808080 !important;
         }
         .light-theme .dongle-device-card.dongle-state-purple .dongle-icon-box {
-            background-color: #e9d5ff !important;
-            border: 1px solid #c084fc !important;
-            color: #6b21a8 !important;
+            background-color: #dddddd !important;
+            border: 1px solid #9f9f9f !important;
+            color: #4b4b4b !important;
         }
         .light-theme .dongle-device-card.dongle-state-purple .dongle-metric,
         .light-theme .dongle-device-card.dongle-state-purple .dongle-priority-metric,
         .light-theme .dongle-device-card.dongle-state-purple .dongle-routing-panel,
         .light-theme .dongle-device-card.dongle-state-purple .dongle-hardware-summary {
-            background: #e9d5ff !important;
-            border-color: #c084fc !important;
+            background: #dddddd !important;
+            border-color: #9f9f9f !important;
         }
         .light-theme .dongle-device-card.dongle-state-purple .dongle-routing-trunk {
             background: #ffffff !important;
-            border-color: #d8b4fe !important;
+            border-color: #c3c3c3 !important;
         }
         .light-theme .dongle-device-card.dongle-state-purple .dongle-card-footer {
-            background-color: #e9d5ff !important;
-            border-top-color: #c084fc !important;
+            background-color: #dddddd !important;
+            border-top-color: #9f9f9f !important;
         }
 
         .light-theme .dongle-device-card.dongle-state-green {
-            background-color: #d1fae5 !important;
-            border-color: #047857 !important;
+            background-color: #f1f1f1 !important;
+            border-color: #696969 !important;
         }
         .light-theme .dongle-device-card.dongle-state-green .dongle-icon-box {
-            background-color: #a7f3d0 !important;
-            border: 1px solid #34d399 !important;
-            color: #065f46 !important;
+            background-color: #e3e3e3 !important;
+            border: 1px solid #bbbbbb !important;
+            color: #535353 !important;
         }
         .light-theme .dongle-device-card.dongle-state-green .dongle-metric,
         .light-theme .dongle-device-card.dongle-state-green .dongle-priority-metric,
         .light-theme .dongle-device-card.dongle-state-green .dongle-routing-panel,
         .light-theme .dongle-device-card.dongle-state-green .dongle-hardware-summary {
-            background: #a7f3d0 !important;
-            border-color: #34d399 !important;
+            background: #e3e3e3 !important;
+            border-color: #bbbbbb !important;
         }
         .light-theme .dongle-device-card.dongle-state-green .dongle-routing-trunk {
             background: #ffffff !important;
-            border-color: #6ee7b7 !important;
+            border-color: #d1d1d1 !important;
         }
         .light-theme .dongle-device-card.dongle-state-green .dongle-card-footer {
-            background-color: #a7f3d0 !important;
-            border-top-color: #34d399 !important;
+            background-color: #e3e3e3 !important;
+            border-top-color: #bbbbbb !important;
         }
 
         .light-theme .dongle-device-card.dongle-state-pink {
-            background-color: #fce7f3 !important;
-            border-color: #ec4899 !important;
+            background-color: #ededed !important;
+            border-color: #888888 !important;
         }
         .light-theme .dongle-device-card.dongle-state-pink .dongle-icon-box {
-            background-color: #fbcfe8 !important;
-            border: 1px solid #f472b6 !important;
-            color: #9d174d !important;
+            background-color: #dbdbdb !important;
+            border: 1px solid #9f9f9f !important;
+            color: #515151 !important;
         }
         .light-theme .dongle-device-card.dongle-state-pink .dongle-metric,
         .light-theme .dongle-device-card.dongle-state-pink .dongle-priority-metric,
         .light-theme .dongle-device-card.dongle-state-pink .dongle-routing-panel,
         .light-theme .dongle-device-card.dongle-state-pink .dongle-hardware-summary {
-            background: #fbcfe8 !important;
-            border-color: #f472b6 !important;
+            background: #dbdbdb !important;
+            border-color: #9f9f9f !important;
         }
         .light-theme .dongle-device-card.dongle-state-pink .dongle-routing-trunk {
             background: #ffffff !important;
-            border-color: #f9a8d4 !important;
+            border-color: #c0c0c0 !important;
         }
         .light-theme .dongle-device-card.dongle-state-pink .dongle-card-footer {
-            background-color: #fbcfe8 !important;
-            border-top-color: #f472b6 !important;
+            background-color: #dbdbdb !important;
+            border-top-color: #9f9f9f !important;
         }
 
         /* 3. DIALING / RINGING (Blue) in Light Theme */
         .light-theme .dongle-device-card.dongle-state-blue {
-            background-color: #eff6ff !important;
-            border-color: #3b82f6 !important;
+            background-color: #f5f5f5 !important;
+            border-color: #858585 !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue:hover {
-            border-color: #2563eb !important;
+            border-color: #6d6d6d !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-icon-box {
-            background-color: #dbeafe !important;
-            border: 1px solid #60a5fa !important;
-            color: #1e40af !important;
+            background-color: #e8e8e8 !important;
+            border: 1px solid #a2a2a2 !important;
+            color: #4b4b4b !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-status-pill {
-            background-color: #2563eb !important;
-            border: 1px solid #1d4ed8 !important;
+            background-color: #6d6d6d !important;
+            border: 1px solid #5c5c5c !important;
             color: #ffffff !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-status-dot {
@@ -859,88 +859,88 @@
         .light-theme .dongle-device-card.dongle-state-blue .dongle-priority-metric,
         .light-theme .dongle-device-card.dongle-state-blue .dongle-routing-panel,
         .light-theme .dongle-device-card.dongle-state-blue .dongle-hardware-summary {
-            background: #dbeafe !important;
-            border-color: #93c5fd !important;
+            background: #e8e8e8 !important;
+            border-color: #c1c1c1 !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-routing-trunk {
             background: #ffffff !important;
-            border-color: #bfdbfe !important;
+            border-color: #d8d8d8 !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-card-footer {
-            background-color: #dbeafe !important;
-            border-top-color: #93c5fd !important;
+            background-color: #e8e8e8 !important;
+            border-top-color: #c1c1c1 !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-action-button.dongle-action-primary {
-            background-color: #2563eb !important;
-            border-color: #1d4ed8 !important;
+            background-color: #6d6d6d !important;
+            border-color: #5c5c5c !important;
             color: #ffffff !important;
         }
         .light-theme .dongle-device-card.dongle-state-blue .dongle-action-button.dongle-action-primary:hover {
-            background-color: #1d4ed8 !important;
+            background-color: #5c5c5c !important;
         }
 
         .light-theme .dongle-device-card.dongle-state-yellow {
-            background-color: #fef3c7 !important;
-            border-color: #f59e0b !important;
+            background-color: #f3f3f3 !important;
+            border-color: #b1b1b1 !important;
         }
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-icon-box {
-            background-color: #fde68a !important;
-            border: 1px solid #fbbf24 !important;
-            color: #92400e !important;
+            background-color: #e6e6e6 !important;
+            border: 1px solid #c8c8c8 !important;
+            color: #585858 !important;
         }
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-metric,
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-priority-metric,
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-routing-panel,
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-hardware-summary {
-            background: #fde68a !important;
-            border-color: #fbbf24 !important;
+            background: #e6e6e6 !important;
+            border-color: #c8c8c8 !important;
         }
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-routing-trunk {
             background: #ffffff !important;
-            border-color: #fde68a !important;
+            border-color: #e6e6e6 !important;
         }
         .light-theme .dongle-device-card.dongle-state-yellow .dongle-card-footer {
-            background-color: #fde68a !important;
-            border-top-color: #fbbf24 !important;
+            background-color: #e6e6e6 !important;
+            border-top-color: #c8c8c8 !important;
         }
 
         .light-theme .dongle-device-card.dongle-state-red {
-            background-color: #ffe4e6 !important;
-            border-color: #f43f5e !important;
+            background-color: #eaeaea !important;
+            border-color: #858585 !important;
         }
         .light-theme .dongle-device-card.dongle-state-red .dongle-icon-box {
-            background-color: #fecdd3 !important;
-            border: 1px solid #fb7185 !important;
-            color: #9f1239 !important;
+            background-color: #d9d9d9 !important;
+            border: 1px solid #9e9e9e !important;
+            color: #505050 !important;
         }
         .light-theme .dongle-device-card.dongle-state-red .dongle-metric,
         .light-theme .dongle-device-card.dongle-state-red .dongle-priority-metric,
         .light-theme .dongle-device-card.dongle-state-red .dongle-routing-panel,
         .light-theme .dongle-device-card.dongle-state-red .dongle-hardware-summary {
-            background: #fecdd3 !important;
-            border-color: #fb7185 !important;
+            background: #d9d9d9 !important;
+            border-color: #9e9e9e !important;
         }
         .light-theme .dongle-device-card.dongle-state-red .dongle-routing-trunk {
             background: #ffffff !important;
-            border-color: #fda4af !important;
+            border-color: #bcbcbc !important;
         }
         .light-theme .dongle-device-card.dongle-state-red .dongle-card-footer {
-            background-color: #fecdd3 !important;
-            border-top-color: #fb7185 !important;
+            background-color: #d9d9d9 !important;
+            border-top-color: #9e9e9e !important;
         }
 
         .light-theme .dongle-device-card .dongle-metric-label {
-            color: #374151 !important;
+            color: #404040 !important;
         }
         .light-theme .dongle-device-card .dongle-metric-value,
         .light-theme .dongle-device-card .dongle-priority-value {
-            color: #111827 !important;
+            color: #181818 !important;
         }
         .light-theme .dongle-device-card .dongle-hardware-summary {
-            color: #1f2937 !important;
+            color: #282828 !important;
         }
         .light-theme .dongle-device-card .dongle-dial-string {
-            color: #0f172a !important;
+            color: #171717 !important;
             background: rgba(0, 0, 0, 0.05) !important;
             border: 1px solid rgba(0, 0, 0, 0.1) !important;
         }
@@ -952,46 +952,46 @@
                 inset 0 0 20px -3px var(--accent-color) !important;
         }
         .light-theme .dongle-device-card.selected-row.dongle-state-purple {
-            border-color: #7e22ce !important;
+            border-color: #595959 !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-                inset 0 0 0 2px #9333ea,
-                inset 0 0 20px -4px rgba(147, 51, 234, 0.35) !important;
+                inset 0 0 0 2px #6a6a6a,
+                inset 0 0 20px -4px rgba(106, 106, 106, 0.35) !important;
         }
         .light-theme .dongle-device-card.selected-row.dongle-state-green {
-            border-color: #047857 !important;
+            border-color: #696969 !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-                inset 0 0 0 2px #059669,
-                inset 0 0 20px -4px rgba(5, 150, 105, 0.35) !important;
+                inset 0 0 0 2px #838383,
+                inset 0 0 20px -4px rgba(131, 131, 131, 0.35) !important;
         }
         .light-theme .dongle-device-card.selected-row.dongle-state-pink {
-            border-color: #be185d !important;
+            border-color: #636363 !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-                inset 0 0 0 2px #db2777,
-                inset 0 0 20px -4px rgba(219, 39, 119, 0.35) !important;
+                inset 0 0 0 2px #757575,
+                inset 0 0 20px -4px rgba(117, 117, 117, 0.35) !important;
         }
         .light-theme .dongle-device-card.selected-row.dongle-state-blue {
-            border-color: #1d4ed8 !important;
+            border-color: #5c5c5c !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-                inset 0 0 0 2px #2563eb,
-                inset 0 0 20px -4px rgba(37, 99, 235, 0.35) !important;
+                inset 0 0 0 2px #6d6d6d,
+                inset 0 0 20px -4px rgba(109, 109, 109, 0.35) !important;
         }
         .light-theme .dongle-device-card.selected-row.dongle-state-yellow {
-            border-color: #b45309 !important;
+            border-color: #6f6f6f !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-                inset 0 0 0 2px #d97706,
-                inset 0 0 20px -4px rgba(217, 119, 6, 0.35) !important;
+                inset 0 0 0 2px #909090,
+                inset 0 0 20px -4px rgba(144, 144, 144, 0.35) !important;
         }
         .light-theme .dongle-device-card.selected-row.dongle-state-red {
-            border-color: #9f1239 !important;
+            border-color: #505050 !important;
             box-shadow: 
                 inset 0 1px 0 0 rgba(255, 255, 255, 0.8),
-                inset 0 0 0 2px #e11d48,
-                inset 0 0 20px -4px rgba(225, 29, 72, 0.35) !important;
+                inset 0 0 0 2px #747474,
+                inset 0 0 20px -4px rgba(116, 116, 116, 0.35) !important;
         }
         .dongle-status-pill {
             white-space: nowrap;
@@ -1118,8 +1118,8 @@
             transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease, background-color 180ms ease;
         }
         .dongle-routing-trunk:hover {
-            border-color: rgba(239, 68, 68, 0.75) !important;
-            box-shadow: 0 4px 14px rgba(239, 68, 68, 0.2);
+            border-color: rgba(132, 132, 132, 0.75) !important;
+            box-shadow: 0 4px 14px rgba(132, 132, 132, 0.2);
             transform: translateY(-1px);
         }
         .dongle-dial-string {
@@ -1132,10 +1132,10 @@
             padding: 0.3rem 0.4rem;
         }
         .dongle-route-chip {
-            background: rgba(14, 165, 233, 0.1);
-            border: 1px solid rgba(14, 165, 233, 0.24);
+            background: rgba(155, 155, 155, 0.1);
+            border: 1px solid rgba(155, 155, 155, 0.24);
             border-radius: 999px;
-            color: #38bdf8;
+            color: #b1b1b1;
             display: inline-flex;
             font-size: 0.58rem;
             font-weight: 700;
@@ -1245,7 +1245,7 @@
         .light-theme .dongle-action-secondary {
             background: rgba(255, 255, 255, 0.85);
             border-color: rgba(0, 0, 0, 0.2);
-            color: #111827;
+            color: #181818;
         }
         .light-theme .dongle-action-secondary:hover {
             background: #ffffff;
@@ -1301,7 +1301,7 @@
         .sms-inbox-scroll {
             min-height: 0;
             overscroll-behavior: contain;
-            scrollbar-color: rgba(161, 161, 170, 0.35) transparent;
+            scrollbar-color: rgba(162, 162, 162, 0.35) transparent;
             scrollbar-gutter: stable;
             scrollbar-width: thin;
         }
@@ -1309,11 +1309,11 @@
             width: 6px;
         }
         .sms-inbox-scroll::-webkit-scrollbar-thumb {
-            background: rgba(161, 161, 170, 0.35);
+            background: rgba(162, 162, 162, 0.35);
             border-radius: 999px;
         }
         .sms-inbox-scroll::-webkit-scrollbar-thumb:hover {
-            background: rgba(161, 161, 170, 0.6);
+            background: rgba(162, 162, 162, 0.6);
         }
         .sms-inbox-scroll::-webkit-scrollbar-track {
             background: transparent;
@@ -1323,13 +1323,13 @@
         }
 
         .light-theme .sms-inbox-scroll {
-            scrollbar-color: rgba(100, 116, 139, 0.4) transparent !important;
+            scrollbar-color: rgba(115, 115, 115, 0.4) transparent !important;
         }
         .light-theme .sms-inbox-scroll::-webkit-scrollbar-thumb {
-            background: rgba(100, 116, 139, 0.4) !important;
+            background: rgba(115, 115, 115, 0.4) !important;
         }
         .light-theme .sms-inbox-scroll::-webkit-scrollbar-thumb:hover {
-            background: rgba(100, 116, 139, 0.65) !important;
+            background: rgba(115, 115, 115, 0.65) !important;
         }
         
         /* Light Theme Page-Specific Overrides for gsm-dongles.ejs */
@@ -1338,14 +1338,14 @@
             border-color: var(--border-primary) !important;
         }
         .light-theme .bg-black\/40 {
-            background-color: #e2e8f0 !important;
+            background-color: #e7e7e7 !important;
         }
         .light-theme .bg-black\/25 {
-            background-color: #f1f5f9 !important;
+            background-color: #f4f4f4 !important;
         }
         .light-theme .bg-zinc-950 {
             background-color: var(--bg-card) !important;
-            border-color: #cbd5e1 !important;
+            border-color: #d4d4d4 !important;
         }
         .light-theme select,
         .light-theme select option,
@@ -1357,12 +1357,12 @@
         .light-theme .border-b,
         .light-theme .border-t,
         .light-theme .border {
-            border-color: #cbd5e1 !important;
+            border-color: #d4d4d4 !important;
         }
         .light-theme .text-zinc-400,
         .light-theme .text-zinc-500,
         .light-theme .text-zinc-300 {
-            color: #334155 !important;
+            color: #404040 !important;
         }
         .light-theme .text-white {
             color: #000000 !important;
@@ -1373,49 +1373,49 @@
             color: #ffffff !important;
         }
         .light-theme [class*="border-[#27272a]"] {
-            border-color: #cbd5e1 !important;
+            border-color: #d4d4d4 !important;
         }
         .light-theme .terminal-container {
             background-color: #ffffff !important;
-            border-color: #cbd5e1 !important;
+            border-color: #d4d4d4 !important;
         }
         .light-theme .terminal-screen {
             background-color: #ffffff !important;
             border: none !important;
-            color: #0f172a !important;
+            color: #171717 !important;
         }
         .light-theme #terminal-screen div {
             color: inherit !important;
         }
         .light-theme .ussd-resp-box {
-            background-color: #f8fafc !important;
-            border-color: #e2e8f0 !important;
-            color: #0f172a !important;
+            background-color: #fafafa !important;
+            border-color: #e7e7e7 !important;
+            color: #171717 !important;
         }
         .light-theme .ussd-resp-time {
-            color: #64748b !important;
+            color: #737373 !important;
         }
         .light-theme .ussd-resp-text {
-            color: #047857 !important;
+            color: #696969 !important;
         }
         .light-theme .ussd-cmd-line {
-            color: #64748b !important;
-            border-color: #e2e8f0 !important;
+            color: #737373 !important;
+            border-color: #e7e7e7 !important;
         }
         .light-theme .ussd-err-box {
-            background-color: #fef2f2 !important;
-            border-color: #fecaca !important;
-            color: #b91c1c !important;
+            background-color: #f5f5f5 !important;
+            border-color: #d6d6d6 !important;
+            color: #5e5e5e !important;
         }
         .light-theme .ussd-term-btn {
             background-color: #ffffff !important;
-            color: #334155 !important;
-            border-color: #cbd5e1 !important;
+            color: #404040 !important;
+            border-color: #d4d4d4 !important;
         }
         .light-theme .ussd-term-btn:hover {
-            background-color: #f1f5f9 !important;
-            color: #0f172a !important;
-            border-color: #94a3b8 !important;
+            background-color: #f4f4f4 !important;
+            color: #171717 !important;
+            border-color: #a2a2a2 !important;
         }
 
         /* --- New Chat teardrop field -------------------------------------
@@ -1438,7 +1438,7 @@
             transform-origin: var(--gsm-drop-origin, left center);
             transform: scaleX(0.25) scaleY(0.85);
             background-color: rgba(24, 24, 27, 0.96);
-            border: 0 solid rgba(244, 63, 94, 0.45);
+            border: 0 solid rgba(133, 133, 133, 0.45);
             padding: 0 0;
             margin-inline-start: 0;
             pointer-events: none;
@@ -1521,13 +1521,13 @@
         /* Light theme: the field follows the page (white surface, dark text). */
         html.light-theme .sokrat-new-chat-drop {
             background-color: rgba(255, 255, 255, 0.95);
-            border-color: rgba(244, 63, 94, 0.55);
+            border-color: rgba(133, 133, 133, 0.55);
         }
         html.light-theme .sokrat-new-chat-drop input {
             color: #18181b;
         }
         html.light-theme .sokrat-new-chat-drop input::placeholder {
-            color: #a1a1aa;
+            color: #a2a2a2;
         }
 
         /* LSUSB Device Cards: borderless with clean dividers and no hover effects */
@@ -1545,18 +1545,18 @@
         }
         @media (min-width: 640px) {
             .lsusb-device-card:not(:last-child) {
-                border-inline-end: 1px solid rgba(168, 85, 247, 0.25) !important;
+                border-inline-end: 1px solid rgba(128, 128, 128, 0.25) !important;
                 padding-inline-end: 1.5rem !important;
             }
         }
         @media (max-width: 639px) {
             .lsusb-device-card:not(:last-child) {
-                border-bottom: 1px solid rgba(168, 85, 247, 0.25) !important;
+                border-bottom: 1px solid rgba(128, 128, 128, 0.25) !important;
                 padding-bottom: 1rem !important;
             }
         }
         .light-theme .lsusb-device-card:not(:last-child) {
-            border-color: rgba(147, 51, 234, 0.25) !important;
+            border-color: rgba(106, 106, 106, 0.25) !important;
         }
 
         /* Keep the card's state accent; neutralize the extra interior accents. */
@@ -1620,9 +1620,9 @@
             transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
         }
         .dongle-trunk-button:hover {
-            border-color: rgba(239, 68, 68, 0.6);
+            border-color: rgba(132, 132, 132, 0.6);
             background: var(--bg-hover);
-            box-shadow: 0 4px 14px rgba(239, 68, 68, 0.14);
+            box-shadow: 0 4px 14px rgba(132, 132, 132, 0.14);
         }
         .dongle-trunk-top {
             display: flex;
@@ -1638,8 +1638,8 @@
             align-items: center;
             justify-content: center;
             border-radius: 0.5rem;
-            background: rgba(239, 68, 68, 0.12);
-            color: #f87171;
+            background: rgba(132, 132, 132, 0.12);
+            color: #9b9b9b;
         }
         .dongle-trunk-icon svg { width: 15px; height: 15px; }
         .dongle-trunk-copy {
@@ -1674,14 +1674,14 @@
             line-height: 1.2;
         }
         .dongle-trunk-status.is-enabled {
-            color: #34d399;
-            background: rgba(16, 185, 129, 0.1);
-            border-color: rgba(16, 185, 129, 0.2);
+            color: #bbbbbb;
+            background: rgba(163, 163, 163, 0.1);
+            border-color: rgba(163, 163, 163, 0.2);
         }
         .dongle-trunk-status.is-disabled {
-            color: #f87171;
-            background: rgba(239, 68, 68, 0.1);
-            border-color: rgba(239, 68, 68, 0.2);
+            color: #9b9b9b;
+            background: rgba(132, 132, 132, 0.1);
+            border-color: rgba(132, 132, 132, 0.2);
         }
         .dongle-trunk-open {
             width: 0.9rem;
@@ -1691,7 +1691,7 @@
             transition: color 150ms ease, transform 150ms ease;
         }
         .dongle-trunk-button:hover .dongle-trunk-open {
-            color: #f87171;
+            color: #9b9b9b;
             transform: translateX(1px);
         }
         .dongle-dial-string {
@@ -1754,8 +1754,8 @@
             align-items: center;
             justify-content: center;
             border-radius: 0.38rem;
-            background: rgba(56, 189, 248, 0.12);
-            color: #38bdf8;
+            background: rgba(177, 177, 177, 0.12);
+            color: #b1b1b1;
         }
         .dongle-route-icon svg { width: 12px; height: 12px; }
         .dongle-route-copy {
@@ -1853,7 +1853,7 @@
             font-weight: 800;
         }
         .dongle-gain-range {
-            --m3-slider: #22d3ee;
+            --m3-slider: #c1c1c1;
             --m3-track: color-mix(in srgb, var(--m3-slider) 18%, var(--border-primary));
             -webkit-appearance: none;
             appearance: none;
@@ -1867,7 +1867,7 @@
             cursor: pointer;
         }
         html.light-theme .dongle-gain-range {
-            --m3-slider: #0891b2;
+            --m3-slider: #858585;
         }
         .dongle-gain-range::-webkit-slider-runnable-track {
             height: 4px;

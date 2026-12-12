@@ -102,7 +102,7 @@ if (fedScopeEnabled) {
             <span class="flex items-center gap-2 min-w-0">
                 <span id="fedScopeDots" class="flex items-center gap-1 shrink-0">
                     <% fedNodes.slice(0, 4).forEach(node => { %>
-                        <span class="fed-scope-dot" style="background:<%= node.status === 'online' ? '#10b981' : (node.status === 'offline' ? '#ef4444' : '#f59e0b') %>" title="<%= node.node_name %>"></span>
+                        <span class="fed-scope-dot" style="background:<%= node.status === 'online' ? '#a3a3a3' : (node.status === 'offline' ? '#848484' : '#b1b1b1') %>" title="<%= node.node_name %>"></span>
                     <% }); %>
                 </span>
                 <span id="fedScopeLabel" class="truncate"><%= scopeLabel %></span>
@@ -128,7 +128,7 @@ if (fedScopeEnabled) {
                     const checked = scopeIsAll
                         ? reportRead
                         : (scopeIsLocal ? String(node.site_code) === localSite : scopeSites.has(String(node.site_code)));
-                    const dotColor = node.status === 'online' ? '#10b981' : (node.status === 'offline' ? '#ef4444' : '#f59e0b');
+                    const dotColor = node.status === 'online' ? '#a3a3a3' : (node.status === 'offline' ? '#848484' : '#b1b1b1');
                     const peerPanelUrl = '/peer/' + encodeURIComponent(String(node.site_code)) + '/';
                 %>
                 <div class="fed-scope-node flex items-center gap-1 px-1 rounded-lg">

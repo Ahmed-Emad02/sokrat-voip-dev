@@ -4,27 +4,27 @@
     --bg-card: #121215;
     --bg-hover: #27272a;
     --text-primary: #f4f4f5;
-    --text-secondary: #a1a1aa;
-    --text-muted: #71717a;
+    --text-secondary: #a2a2a2;
+    --text-muted: #727272;
     --border-primary: #27272a;
-    --accent-color: #dc2626;
-    --accent-hover: #b91c1c;
-    --ep-lock: #f59e0b;
-    --ep-dirty: #3b82f6;
+    --accent-color: #727272;
+    --accent-hover: #5e5e5e;
+    --ep-lock: #b1b1b1;
+    --ep-dirty: #858585;
 }
 html.light-theme, body.light-theme {
-    --bg-primary: #f8fafc !important;
+    --bg-primary: #fafafa !important;
     --bg-secondary: #ffffff !important;
     --bg-card: #ffffff !important;
-    --bg-hover: #f1f5f9 !important;
-    --text-primary: #0f172a !important;
-    --text-secondary: #334155 !important;
-    --text-muted: #64748b !important;
-    --border-primary: #e2e8f0 !important;
-    --ep-lock: #b45309;
+    --bg-hover: #f4f4f4 !important;
+    --text-primary: #171717 !important;
+    --text-secondary: #404040 !important;
+    --text-muted: #737373 !important;
+    --border-primary: #e7e7e7 !important;
+    --ep-lock: #6f6f6f;
 }
 body {
-    font-family: 'Cairo', 'JetBrains Mono', sans-serif;
+    font-family: 'Readex Pro', system-ui, sans-serif;
     background: var(--bg-primary);
     color: var(--text-primary);
 }
@@ -73,7 +73,7 @@ body {
 .ep-table td .ep-input { width: 100%; min-width: 150px; }
 .ep-col-check { width: 36px; }
 .ep-col-act { width: 90px; }
-.ep-ext { font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.ep-ext { font-family: 'Readex Pro', system-ui, sans-serif; font-weight: 800; font-size: 14px; white-space: nowrap; }
 .ep-name { color: var(--text-secondary); font-weight: 600; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .ep-input.is-locked { border-color: color-mix(in srgb, var(--ep-lock) 55%, var(--border-primary)); color: var(--ep-lock); }
 tr.is-dirty td:first-child { box-shadow: inset 3px 0 0 var(--ep-dirty); }
@@ -97,7 +97,7 @@ tr.is-dirty .ep-row-save { visibility: visible; }
 }
 .ep-savebar[hidden] { display: none; }
 .ep-savebar > span:first-child { margin-inline-end: auto; }
-.ep-status { font-size: 12px; font-weight: 700; color: #f87171; }
+.ep-status { font-size: 12px; font-weight: 700; color: #9b9b9b; }
 .ep-toast {
     position: fixed; bottom: 80px; inset-inline-end: 24px; z-index: 10;
     background: var(--bg-card); border: 1px solid var(--border-primary); border-radius: 10px;
@@ -131,11 +131,11 @@ select.ep-input { font-size: 13px !important; width: auto; }
     padding: 10px; font-size: 13px;
 }
 .ep-sms-pop[hidden] { display: none; }
-.ep-sms-title { font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 12px; margin-bottom: 2px; }
+.ep-sms-title { font-family: 'Readex Pro', system-ui, sans-serif; font-weight: 800; font-size: 12px; margin-bottom: 2px; }
 .ep-sms-hint { margin: 0 0 8px; font-size: 11px; color: var(--text-muted); line-height: 1.4; }
 .ep-sms-opt { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-radius: 6px; cursor: pointer; font-weight: 600; }
 .ep-sms-opt:hover { background: var(--bg-hover); }
 .ep-sms-opt input { width: 15px; height: 15px; accent-color: var(--accent-color); cursor: pointer; }
 .ep-sms-opt input:disabled { cursor: default; }
 .ep-sms-all { font-weight: 800; border-bottom: 1px solid var(--border-primary); border-radius: 6px 6px 0 0; margin-bottom: 4px; padding-bottom: 8px; }
-.ep-sms-list { max-height: 220px; overflow-y: auto; font-family: 'JetBrains Mono', monospace; }
+.ep-sms-list { max-height: 220px; overflow-y: auto; font-family: 'Readex Pro', system-ui, sans-serif; }

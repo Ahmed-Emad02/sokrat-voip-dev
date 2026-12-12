@@ -4,25 +4,25 @@
             --bg-card: #121215;
             --bg-hover: #27272a;
             --text-primary: #f4f4f5;
-            --text-secondary: #a1a1aa;
-            --text-muted: #71717a;
+            --text-secondary: #a2a2a2;
+            --text-muted: #727272;
             --border-primary: #27272a;
-            --accent-color: #dc2626;
-            --accent-hover: #b91c1c;
+            --accent-color: #727272;
+            --accent-hover: #5e5e5e;
         }
 
         html.light-theme, body.light-theme {
-            --bg-primary: #f8fafc !important;
+            --bg-primary: #fafafa !important;
             --bg-secondary: #ffffff !important;
             --bg-card: #ffffff !important;
-            --bg-hover: #f1f5f9 !important;
-            --text-primary: #0f172a !important;
-            --text-secondary: #334155 !important;
-            --text-muted: #64748b !important;
-            --border-primary: #e2e8f0 !important;
+            --bg-hover: #f4f4f4 !important;
+            --text-primary: #171717 !important;
+            --text-secondary: #404040 !important;
+            --text-muted: #737373 !important;
+            --border-primary: #e7e7e7 !important;
         }
 
-        body { font-family: 'JetBrains Mono', 'Cairo', monospace !important; background-color: var(--bg-primary); color: var(--text-primary); }
+        body { font-family: 'Readex Pro', system-ui, sans-serif !important; background-color: var(--bg-primary); color: var(--text-primary); }
 
         .panel-surface {
             background-color: var(--bg-secondary);
@@ -32,72 +32,72 @@
         /* Light Mode Overrides */
         html.light-theme .panel-surface {
             background-color: #ffffff !important;
-            border-color: #e2e8f0 !important;
+            border-color: #e7e7e7 !important;
         }
         html.light-theme .text-white {
-            color: #0f172a !important;
+            color: #171717 !important;
         }
         html.light-theme .text-zinc-400 {
-            color: #475569 !important;
+            color: #545454 !important;
         }
         html.light-theme .text-zinc-300 {
-            color: #334155 !important;
+            color: #404040 !important;
         }
         html.light-theme .text-zinc-200 {
-            color: #1e293b !important;
+            color: #292929 !important;
         }
         html.light-theme .bg-black\/40,
         html.light-theme .bg-black\/30 {
-            background-color: #f1f5f9 !important;
-            border-color: #cbd5e1 !important;
-            color: #0f172a !important;
+            background-color: #f4f4f4 !important;
+            border-color: #d4d4d4 !important;
+            color: #171717 !important;
         }
         html.light-theme .bg-zinc-800 {
-            background-color: #e2e8f0 !important;
-            color: #1e293b !important;
+            background-color: #e7e7e7 !important;
+            color: #292929 !important;
         }
         html.light-theme .bg-zinc-800:hover {
-            background-color: #cbd5e1 !important;
+            background-color: #d4d4d4 !important;
         }
         html.light-theme .bg-emerald-950\/60 {
-            background-color: #ecfdf5 !important;
-            border-color: #6ee7b7 !important;
-            color: #065f46 !important;
+            background-color: #f9f9f9 !important;
+            border-color: #d1d1d1 !important;
+            color: #535353 !important;
         }
         html.light-theme .bg-emerald-950\/60 h3,
         html.light-theme .bg-emerald-950\/60 p,
         html.light-theme .bg-emerald-950\/60 span {
-            color: #047857 !important;
+            color: #696969 !important;
         }
         html.light-theme .bg-amber-950\/60 {
-            background-color: #fffbeb !important;
-            border-color: #fcd34d !important;
-            color: #92400e !important;
+            background-color: #fbfbfb !important;
+            border-color: #d7d7d7 !important;
+            color: #585858 !important;
         }
         html.light-theme .bg-amber-950\/60 h3,
         html.light-theme .bg-amber-950\/60 p {
-            color: #b45309 !important;
+            color: #6f6f6f !important;
         }
         html.light-theme #configModal {
-            background-color: rgba(15, 23, 42, 0.5) !important;
+            background-color: rgba(23, 23, 23, 0.5) !important;
         }
         html.light-theme #configModal > div {
             background-color: #ffffff !important;
-            border-color: #cbd5e1 !important;
-            color: #0f172a !important;
+            border-color: #d4d4d4 !important;
+            color: #171717 !important;
         }
         html.light-theme input[type="url"],
         html.light-theme input[type="text"] {
-            background-color: #f8fafc !important;
-            color: #0f172a !important;
-            border-color: #cbd5e1 !important;
+            background-color: #fafafa !important;
+            color: #171717 !important;
+            border-color: #d4d4d4 !important;
         }
         html.light-theme input[type="url"]:focus,
         html.light-theme input[type="text"]:focus {
             border-color: var(--accent-color) !important;
         }
         html.light-theme table tbody tr:hover {
-            background-color: #f8fafc !important;
+            background-color: #fafafa !important;
         }
         html.light-theme .btn-primary {
             background-color: var(--accent-color) !important;
