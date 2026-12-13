@@ -27,7 +27,11 @@ const words = {
         saveSuccess: "Voicemail storage settings and Asterisk limits updated successfully.",
         saveSettings: "Save Settings",
         saving: "Saving...",
-        cancel: "Cancel"
+        cancel: "Cancel",
+        typeLabel: "Type", typeAll: "All calls", typeMessage: "Message left", typeNoMessage: "No message",
+        noMessageBadge: "No message", noMessageNote: "Caller hung up before the beep",
+        noMessageHelp: "The call reached voicemail, but the caller hung up before the beep or left a message too short to keep.",
+        reasonBusy: "Extension busy", reasonUnavailable: "No answer"
     },
     ar: {
         title: "البريد الصوتي", subtitle: "صندوق الوارد", desc: "استمع إلى رسائل البريد الصوتي وأدرها",
@@ -56,7 +60,11 @@ const words = {
         saveSuccess: "تم حفظ إعدادات التخزين وحدود أستريسك بنجاح.",
         saveSettings: "حفظ الإعدادات",
         saving: "جاري الحفظ...",
-        cancel: "إلغاء"
+        cancel: "إلغاء",
+        typeLabel: "النوع", typeAll: "كل المكالمات", typeMessage: "تم ترك رسالة", typeNoMessage: "بدون رسالة",
+        noMessageBadge: "بدون رسالة", noMessageNote: "أغلق المتصل قبل صوت التنبيه",
+        noMessageHelp: "وصلت المكالمة إلى البريد الصوتي، لكن المتصل أغلق قبل صوت التنبيه أو ترك رسالة أقصر من أن تُحفظ.",
+        reasonBusy: "التحويلة مشغولة", reasonUnavailable: "لم يتم الرد"
     }
 };
 const t = words[currentLang];
@@ -120,7 +128,7 @@ function fmtDur(s) {
             </div>
         </div>
 
-        <form id="vmFilterForm" action="/voicemails" method="GET" class="panel-surface p-4 rounded-xl mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <form id="vmFilterForm" action="/voicemails" method="GET" class="panel-surface p-4 rounded-xl mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
             <input type="hidden" name="lang" value="<%= currentLang %>">
             <input type="hidden" name="page" value="<%= filters.page %>">
             <input type="hidden" name="perPage" value="<%= filters.perPage %>">
@@ -131,6 +139,14 @@ function fmtDur(s) {
                     <% mailboxes.forEach(mb => { %>
                         <option value="<%= mb %>" <%= filters.searchMailbox === mb ? 'selected' : '' %>><%= mb %></option>
                     <% }) %>
+                </select>
+            </div>
+            <div>
+                <label for="vmEntryType" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.typeLabel %></label>
+                <select id="vmEntryType" name="type" class="w-full bg-[var(--bg-primary)] border border-[var(--border-primary)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-color)]">
+                    <option value="all" <%= filters.type === 'all' ? 'selected' : '' %>><%= t.typeAll %></option>
+                    <option value="message" <%= filters.type === 'message' ? 'selected' : '' %>><%= t.typeMessage %></option>
+                    <option value="no_message" <%= filters.type === 'no_message' ? 'selected' : '' %>><%= t.typeNoMessage %></option>
                 </select>
             </div>
             <div>
@@ -184,12 +200,30 @@ function fmtDur(s) {
                             <tr><td colspan="6" class="p-8 text-center text-zinc-500 font-mono"><%= t.noData %></td></tr>
                         <% } %>
                         <% messages.forEach(msg => { %>
-                            <tr class="hover:bg-zinc-900/60 transition">
+                            <% if (msg.kind === 'no_message') { %>
+                            <tr class="vm-row-no-message hover:bg-zinc-900/60 transition" data-vm-kind="no_message">
                                 <td class="p-4 text-slate-400"><%= msg.origtime ? moment(msg.origtime).format('YYYY-MM-DD HH:mm:ss') : '-' %></td>
                                 <td class="p-4 font-bold text-white"><%= msg.mailbox %></td>
                                 <td class="p-4 text-zinc-300"><bdi class="ltr-num" dir="ltr"><%= msg.callerid || '-' %></bdi></td>
                                 <td class="p-4 text-zinc-400"><%= fmtDur(msg.duration) %></td>
-                                <td class="p-4 text-zinc-500 text-[11px] font-mono"><%= msg.wavFile || '-' %></td>
+                                <td class="p-4">
+                                    <span class="vm-kind-pill vm-kind-pill--none" title="<%= t.noMessageHelp %>"><%= t.noMessageBadge %></span>
+                                    <% if (msg.reason) { %><span class="block mt-1 text-[10px] font-sans text-zinc-500"><%= msg.reason === 'busy' ? t.reasonBusy : t.reasonUnavailable %></span><% } %>
+                                </td>
+                                <td class="p-4 text-end min-w-[340px]">
+                                    <span class="text-xs font-sans font-semibold text-amber-400/80 select-none <%= isRtl ? 'pl-3' : 'pr-3' %>" title="<%= t.noMessageHelp %>"><%= t.noMessageNote %></span>
+                                </td>
+                            </tr>
+                            <% return; } %>
+                            <tr class="hover:bg-zinc-900/60 transition" data-vm-kind="message">
+                                <td class="p-4 text-slate-400"><%= msg.origtime ? moment(msg.origtime).format('YYYY-MM-DD HH:mm:ss') : '-' %></td>
+                                <td class="p-4 font-bold text-white"><%= msg.mailbox %></td>
+                                <td class="p-4 text-zinc-300"><bdi class="ltr-num" dir="ltr"><%= msg.callerid || '-' %></bdi></td>
+                                <td class="p-4 text-zinc-400"><%= fmtDur(msg.duration) %></td>
+                                <td class="p-4 text-zinc-500 text-[11px] font-mono">
+                                    <span class="vm-kind-pill vm-kind-pill--message"><%= t.typeMessage %></span>
+                                    <span class="block mt-1"><%= msg.wavFile || '-' %></span>
+                                </td>
                                 <td class="p-4 text-end min-w-[340px]">
                                     <% if (msg.wavFile && vmCan.listen) { %>
                                         <div class="audio-player flex items-center gap-1.5 min-w-[320px] max-w-[360px] <%= isRtl ? 'flex-row-reverse ml-auto' : 'ml-auto' %>">

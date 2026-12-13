@@ -10229,6 +10229,7 @@ app.get('/api/calls', requireAuth, requireCdrReadAccess, handleCdrRootQuery);
 
 // --- VOICEMAIL ---
 const VM_ROOT = '/var/spool/asterisk/voicemail/default';
+const voicemailCalls = require('./lib/voicemail-calls');
 
 function parseVmTxt(filePath) {
     try {
@@ -10336,6 +10337,46 @@ async function scanVoicemailsCached(maxAgeMs = VOICEMAIL_SCAN_TTL_MS) {
     return data;
 }
 
+// Calls that reached voicemail but left no message (caller hung up before
+// the beep). Looked back over the retention window, since older messages may
+// have been purged.
+let voicemailNoMessageCache = { at: 0, data: null };
+async function listVoicemailNoMessageCalls(maxAgeMs = VOICEMAIL_SCAN_TTL_MS) {
+    const now = Date.now();
+    if (voicemailNoMessageCache.data && (now - voicemailNoMessageCache.at) < maxAgeMs) {
+        return voicemailNoMessageCache.data;
+    }
+    let retentionDays = 90;
+    try {
+        const [rows] = await pool.query('SELECT retention_days FROM `asterisk`.`voicemail_storage_settings` WHERE id = 1');
+        if (rows && rows[0] && Number(rows[0].retention_days) > 0) retentionDays = Number(rows[0].retention_days);
+    } catch (_) {}
+    const sinceDate = moment().subtract(retentionDays, 'days').format('YYYY-MM-DD HH:mm:ss');
+    const data = await voicemailCalls.listNoMessageCalls(pool, { vmRoot: VM_ROOT, sinceDate });
+    voicemailNoMessageCache = { at: now, data };
+    return data;
+}
+
+// type: 'all' | 'message' | 'no_message'. Newest first.
+async function getVoicemailEntries(type) {
+    const messages = type === 'no_message' ? [] : (await scanVoicemailsCached()).map(m => ({ ...m, kind: 'message' }));
+    let noMessage = [];
+    if (type !== 'message') {
+        try { noMessage = await listVoicemailNoMessageCalls(); }
+        catch (err) { console.error('[Voicemail] No-message call lookup failed:', err.message); }
+    }
+    if (!noMessage.length) return messages;
+    return [...messages, ...noMessage].sort((a, b) => (b.origtime || 0) - (a.origtime || 0));
+}
+
+// Record call -> message matches regularly, so a message deleted later
+// (from a phone, or by the purge) never turns its call into "no message".
+setTimeout(() => {
+    const sync = () => listVoicemailNoMessageCalls(0).catch(err => console.warn('[Voicemail] Match sync failed:', err.message));
+    sync();
+    setInterval(sync, 5 * 60 * 1000).unref();
+}, 20000).unref();
+
 // Voicemail access. Seeing the page needs `voicemails` or any voicemail-*
 // action (as the tab middleware allows); every action has its own key.
 // `voicemails` alone still allows listening, as it did before the actions
@@ -10382,7 +10423,8 @@ function requireVoicemailAccess(...actions) {
 }
 
 app.get('/voicemails', async (req, res) => {
-    const allMsgs = await scanVoicemailsCached();
+    const entryType = voicemailCalls.normalizeEntryType(req.query.type) || 'all';
+    const allMsgs = await getVoicemailEntries(entryType);
     const searchTranscript = req.query.searchTranscript ? String(req.query.searchTranscript).trim() : '';
     const searchCallerid = req.query.searchCallerid || '';
     const searchMailbox = req.query.searchMailbox || '';
@@ -10414,7 +10456,7 @@ app.get('/voicemails', async (req, res) => {
     res.render('voicemails', {
         messages: paged, mailboxes, moment,
         vmAccess: getVoicemailAccess(req),
-        filters: { searchCallerid, searchMailbox, searchTranscript, startDate, endDate, page, perPage },
+        filters: { searchCallerid, searchMailbox, searchTranscript, startDate, endDate, page, perPage, type: entryType },
         pagination: { total, totalPages, page, perPage }
     });
 });
@@ -10425,7 +10467,9 @@ app.get('/voicemails-legacy', (req, res) => {
 });
 
 app.get('/api/voicemails', requireAuth, requireVoicemailAccess('view'), async (req, res) => {
-    const allMsgs = await scanVoicemailsCached();
+    // Messages only unless ?type=all|no_message, so existing clients see no change.
+    const entryType = voicemailCalls.normalizeEntryType(req.query.type) || 'message';
+    const allMsgs = await getVoicemailEntries(entryType);
     const searchTranscript = req.query.searchTranscript ? String(req.query.searchTranscript).trim() : '';
     const searchCallerid = req.query.searchCallerid || '';
     const searchMailbox = req.query.searchMailbox || '';
@@ -10451,7 +10495,7 @@ app.get('/api/voicemails', requireAuth, requireVoicemailAccess('view'), async (r
     const paged = filtered.slice((page - 1) * perPage, page * perPage);
     const mailboxes = getAllVoicemailMailboxes();
 
-    res.json({ messages: paged, mailboxes, filters: { startDate, endDate }, pagination: { total, totalPages, page, perPage } });
+    res.json({ messages: paged, mailboxes, filters: { startDate, endDate, type: entryType }, pagination: { total, totalPages, page, perPage } });
 });
 
 app.get('/vm-audio/:mailbox/:file', requireAuth, (req, res) => {
@@ -10492,7 +10536,8 @@ app.get('/vm-audio/:mailbox/:file', requireAuth, (req, res) => {
 });
 
 app.get('/vm-export', requireAuth, requireVoicemailAccess('export'), async (req, res) => {
-    const allMsgs = await scanVoicemailsCached();
+    const entryType = voicemailCalls.normalizeEntryType(req.query.type) || 'all';
+    const allMsgs = await getVoicemailEntries(entryType);
     const searchCallerid = req.query.searchCallerid || '';
     const searchMailbox = req.query.searchMailbox || '';
     const startDate = req.query.startDate ? moment(req.query.startDate).format('YYYY-MM-DD HH:mm:ss') : '';
@@ -10509,13 +10554,14 @@ app.get('/vm-export', requireAuth, requireVoicemailAccess('export'), async (req,
         filtered = filtered.filter(m => m.origtime && m.origtime <= endMs);
     }
     if (XLSX) {
-        const headers = ["Mailbox", "Caller ID", "Date", "Duration (Sec)", "Extension", "File"];
+        const headers = ["Mailbox", "Caller ID", "Date", "Type", "Duration (Sec)", "Extension", "File"];
         const dataRows = [headers];
         for (const m of filtered) {
             dataRows.push([
                 String(m.mailbox || ''),
                 String(m.callerid || ''),
                 m.origtime ? moment(m.origtime).format('YYYY-MM-DD HH:mm:ss') : '',
+                m.kind === 'no_message' ? 'No message' : 'Message',
                 Number(m.duration) || 0,
                 String(m.extension || ''),
                 String(m.wavFile || '')
@@ -10531,10 +10577,10 @@ app.get('/vm-export', requireAuth, requireVoicemailAccess('export'), async (req,
         return res.send(buffer);
     }
 
-    const csvHeaders = ["Mailbox", "Caller ID", "Date", "Duration (Sec)", "Extension", "File"];
+    const csvHeaders = ["Mailbox", "Caller ID", "Date", "Type", "Duration (Sec)", "Extension", "File"];
     let csv = "\ufeff" + csvHeaders.map(h => `"${h}"`).join(",") + "\n";
     for (const m of filtered) {
-        csv += [`"${m.mailbox}"`, `"${m.callerid}"`, `"${m.origtime ? moment(m.origtime).format('YYYY-MM-DD HH:mm:ss') : ''}"`, m.duration, `"${m.extension}"`, `"${m.wavFile || ''}"`].join(",") + "\n";
+        csv += [`"${m.mailbox}"`, `"${m.callerid}"`, `"${m.origtime ? moment(m.origtime).format('YYYY-MM-DD HH:mm:ss') : ''}"`, `"${m.kind === 'no_message' ? 'No message' : 'Message'}"`, m.duration, `"${m.extension || ''}"`, `"${m.wavFile || ''}"`].join(",") + "\n";
     }
     const filename = `voicemails_${moment().format('YYYYMMDD_HHmmss')}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
