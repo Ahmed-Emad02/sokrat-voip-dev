@@ -86,41 +86,99 @@ PJSIP/103-00000003!macro-dial-one!s!1!Ringing!AppDial!(Outgoing Line)!103!!3!2!(
     assert.strictEqual(res2.isBridged, false);
 });
 
-test('executeCallTransfer generates correct AMI Redirect packet', async () => {
-    let sentAmi = '';
-    const mockAmi = {
-        write: (msg) => { sentAmi += msg; }
+function fakeCli(responses) {
+    const calls = [];
+    const execFile = (bin, args, cb) => {
+        const command = args[1];
+        calls.push(command);
+        const key = Object.keys(responses).find(prefix => command.startsWith(prefix));
+        setImmediate(() => cb(null, key ? responses[key] : '', ''));
     };
+    return { calls, execFile };
+}
 
-    const activeCalls = {
-        '101': { channel: 'PJSIP/101-00000001', state: 'In Call' }
-    };
+// Real Asterisk 18 `core show channels concise` layout:
+// name!context!exten!prio!state!app!data!cid!acct!peeracct!amaflags!duration!bridgeid!uniqueid
+const AST18 = (...rows) => rows.map(r => r.join('!')).join('\n');
 
-    // Use /bin/echo to simulate asterisk CLI returning bridged channel output
-    const echoBin = '/bin/echo';
+test('executeCallTransfer redirects through the CLI and hangs up the agent leg after success', async () => {
+    const cli = fakeCli({
+        'channel redirect': "Channel 'Dongle/dongle0-0100000001' successfully redirected to from-internal,102,1",
+        'channel request hangup': "Requested Hangup on channel 'PJSIP/101-00000001'"
+    });
     const mockConcise = 'PJSIP/101-00000001!macro-dial-one!s!1!Up!AppDial!(Outgoing Line)!101!!3!45!Dongle/dongle0-0100000001!bridge-uuid-1\nDongle/dongle0-0100000001!from-trunk!101!1!Up!Dial!PJSIP/101!0501234567!!3!45!PJSIP/101-00000001!bridge-uuid-1';
-    const result = await executeCallTransfer(null, mockAmi, '/usr/sbin/asterisk', {
+    const result = await executeCallTransfer(null, null, '/usr/sbin/asterisk', {
         sourceExt: '101',
         destinationExt: '102',
-        activeCallsObj: activeCalls,
-        conciseOutput: mockConcise
+        activeCallsObj: { '101': { channel: 'PJSIP/101-00000001', state: 'In Call' } },
+        conciseOutput: mockConcise,
+        execFile: cli.execFile
     });
-        assert.strictEqual(result.success, true);
-        assert.strictEqual(result.sourceExtension, '101');
-        assert.strictEqual(result.destinationExtension, '102');
-        assert.strictEqual(result.redirectedChannel, 'Dongle/dongle0-0100000001');
-        assert.strictEqual(result.isBridged, true);
+    assert.strictEqual(result.success, true);
+    assert.strictEqual(result.redirectedChannel, 'Dongle/dongle0-0100000001');
+    assert.strictEqual(result.isBridged, true);
+    assert.deepStrictEqual(cli.calls, [
+        'channel redirect Dongle/dongle0-0100000001 from-internal,102,1',
+        'channel request hangup PJSIP/101-00000001'
+    ]);
+});
 
-        // Verify AMI Redirect packet
-        assert.match(sentAmi, /Action: Redirect/);
-        assert.match(sentAmi, /Channel: Dongle\/dongle0-0100000001/);
-        assert.match(sentAmi, /Context: from-internal/);
-        assert.match(sentAmi, /Exten: 102/);
-        assert.match(sentAmi, /Priority: 1/);
+test('executeCallTransfer reports a failed redirect and keeps the agent on the call', async () => {
+    const cli = fakeCli({ 'channel redirect': "Channel 'Dongle/dongle0-0100000001' not found\nCommand 'channel redirect ...' failed." });
+    await assert.rejects(
+        executeCallTransfer(null, null, '/usr/sbin/asterisk', {
+            sourceExt: '101',
+            destinationExt: '102',
+            activeCallsObj: { '101': { channel: 'PJSIP/101-00000001' } },
+            conciseOutput: AST18(
+                ['PJSIP/101-00000001', 'macro-dial-one', 's', '1', 'Up', 'AppDial', '(Outgoing Line)', '101', '', '', '3', '45', 'b-1', '1.1'],
+                ['Dongle/dongle0-0100000001', 'from-trunk', '101', '1', 'Up', 'Dial', 'PJSIP/101,15,tr', '0501234567', '', '', '3', '45', 'b-1', '1.2']),
+            execFile: cli.execFile
+        }),
+        /Transfer failed/
+    );
+    assert.ok(!cli.calls.some(c => c.startsWith('channel request hangup')), 'no hangup after a failed redirect');
+});
 
-        // Verify AMI Hangup packet for bridged source leg
-        assert.match(sentAmi, /Action: Hangup/);
-        assert.match(sentAmi, /Channel: PJSIP\/101-00000001/);
+test('Asterisk 18: a ringing call never treats the duration column as a channel', () => {
+    const dump = AST18(
+        ['Dongle/dongle3-0100000015', 'from-trunk', '102', '5', 'Ring', 'Dial', 'PJSIP/102,15,tr', '01037359433', '', '', '3', '7', '', '2.1'],
+        ['PJSIP/102-00000036', 'from-internal', '102', '1', 'Ringing', 'AppDial', '(Outgoing Line)', '102', '', '', '3', '7', '', '2.2']);
+    for (const known of ['PJSIP/102-00000036', '']) {
+        const res = resolveTransferChannels(dump, '102', known);
+        assert.strictEqual(res.sourceChan, 'PJSIP/102-00000036');
+        assert.strictEqual(res.channelToRedirect, 'Dongle/dongle3-0100000015');
+        assert.strictEqual(res.isBridged, false);
+    }
+});
+
+test('Asterisk 18: answered outbound call moves the far end even when it carries the agent caller ID', () => {
+    const dump = AST18(
+        ['Dongle/dongle3-0100000019', 'from-trunk', '', '1', 'Up', 'AppDial', '(Outgoing Line)', '102', '', '', '3', '20', 'b1f0', '1.2'],
+        ['PJSIP/102-0000003c', 'macro-dialout-trunk', 's', '24', 'Up', 'Dial', 'Dongle/dongle3/01062405934,300,T', '102', '', '', '3', '21', 'b1f0', '1.1']);
+    for (const known of ['PJSIP/102-0000003c', '', 'PJSIP/102-00000001']) {
+        const res = resolveTransferChannels(dump, '102', known);
+        assert.strictEqual(res.sourceChan, 'PJSIP/102-0000003c');
+        assert.strictEqual(res.channelToRedirect, 'Dongle/dongle3-0100000019');
+        assert.strictEqual(res.isBridged, true);
+    }
+});
+
+test('Asterisk 18: a barging supervisor line is never chosen as the party to transfer', () => {
+    const dump = AST18(
+        ['PJSIP/102-0000003d', 'from-internal', '102', '1', 'Up', 'AppDial', '(Outgoing Line)', '102', '', '', '3', '30', 'b-9', '1.1'],
+        ['PJSIP/sv62acb5a7-0000003e', 'from-sokrat-supervise-session', '102', '9', 'Up', 'BridgeAdd', 'PJSIP/102-0000003d', 'SUP1', '', '', '3', '4', 'b-9', '1.3'],
+        ['Dongle/dongle1-0100000007', 'from-trunk', '102', '1', 'Up', 'Dial', 'PJSIP/102,15,tr', '01281102350', '', '', '3', '30', 'b-9', '1.2']);
+    const res = resolveTransferChannels(dump, '102', 'PJSIP/102-0000003d');
+    assert.strictEqual(res.channelToRedirect, 'Dongle/dongle1-0100000007');
+});
+
+test('ringing lookup does not confuse extension 102 with 1020', () => {
+    const dump = AST18(
+        ['Dongle/dongle0-01', 'from-trunk', '1020', '5', 'Ring', 'Dial', 'PJSIP/1020,15,tr', '0100', '', '', '3', '3', '', '3.1'],
+        ['Dongle/dongle1-02', 'from-trunk', '102', '5', 'Ring', 'Dial', 'PJSIP/102,15,tr', '0200', '', '', '3', '2', '', '3.2'],
+        ['PJSIP/102-00000040', 'from-internal', '102', '1', 'Ringing', 'AppDial', '(Outgoing Line)', '102', '', '', '3', '2', '', '3.3']);
+    assert.strictEqual(resolveTransferChannels(dump, '102', '').channelToRedirect, 'Dongle/dongle1-02');
 });
 
 test('REST API /api/transfer parameter and permission requirements', async () => {
