@@ -373,9 +373,13 @@ const isRtl = activeLang === 'ar';
 
                             <!-- Allowed Dispositions -->
                             <div>
-                                <span class="block text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-1"><%= isRtl ? 'النتائج المسموحة لعرض النموذج (فارغ = جميع النتائج)' : 'Trigger Dispositions (empty = show for all dispositions)' %></span>
+                                <span class="block text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-1"><%= isRtl ? 'نتائج المكالمة المتاحة للموظف (فارغ = كل النتائج)' : 'Call results agents can choose (empty = all results)' %></span>
                                 <div id="fuDispositions" class="flex flex-wrap gap-1.5 p-2 bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-lg min-h-[36px]">
                                     <span class="text-xs text-[var(--text-muted)] italic"><%= isRtl ? 'جاري التحميل...' : 'Loading...' %></span>
+                                </div>
+                                <div class="flex gap-1.5 mt-1.5">
+                                    <input type="text" id="fuDispositionInput" maxlength="50" placeholder="<%= isRtl ? 'نتيجة جديدة...' : 'New result...' %>" class="config-input flex-1 py-1 text-xs" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addFollowupDisposition(); }">
+                                    <button type="button" onclick="addFollowupDisposition()" class="dialer-control dialer-control-info py-1 px-3 text-xs font-bold rounded-lg shrink-0"><%= isRtl ? 'إضافة' : 'Add' %></button>
                                 </div>
                             </div>
 
@@ -839,6 +843,37 @@ const isRtl = activeLang === 'ar';
             renderDispositionChoices();
         }
 
+        function followupDispositionChoiceNames() {
+            const names = [];
+            const seen = new Set();
+            const push = (raw) => {
+                const name = String(raw == null ? '' : raw).trim();
+                if (!name || seen.has(name)) return;
+                seen.add(name);
+                names.push(name);
+            };
+            cachedDispositions.forEach((disposition) => push(disposition && disposition.name));
+            const selected = Array.isArray(followupDraft.settings.dispositions) ? followupDraft.settings.dispositions : [];
+            selected.forEach((name) => push(name));
+            return names;
+        }
+
+        function addFollowupDisposition() {
+            const input = document.getElementById('fuDispositionInput');
+            if (!input) return;
+            const name = String(input.value || '').trim().slice(0, 50).trim();
+            input.value = '';
+            if (!name) return;
+            const selected = Array.isArray(followupDraft.settings.dispositions) ? followupDraft.settings.dispositions : [];
+            const duplicate = followupDispositionChoiceNames().some((option) => option.toLowerCase() === name.toLowerCase());
+            if (duplicate || selected.length >= 100) {
+                renderDispositionChoices();
+                return;
+            }
+            followupDraft.settings.dispositions = selected.concat(name);
+            renderDispositionChoices();
+        }
+
         function renderDispositionChoices() {
             const container = document.getElementById('fuDispositions');
             if (!container) return;
@@ -846,13 +881,14 @@ const isRtl = activeLang === 'ar';
                 container.innerHTML = `<span class="text-xs text-[var(--text-muted)] italic">${isRtl ? 'جاري التحميل...' : 'Loading...'}</span>`;
                 return;
             }
-            if (cachedDispositions.length === 0) {
-                container.innerHTML = `<span class="text-xs text-[var(--text-muted)] italic">${isRtl ? 'لا توجد نتائج معرفة على السنترال' : 'No dispositions defined on the PBX'}</span>`;
+            const names = followupDispositionChoiceNames();
+            if (names.length === 0) {
+                container.innerHTML = `<span class="text-xs text-[var(--text-muted)] italic">${isRtl ? 'لا توجد نتائج مكالمة معرفة بعد' : 'No call results defined yet'}</span>`;
                 return;
             }
-            container.innerHTML = cachedDispositions.map((disposition, dIdx) => {
-                const name = String(disposition.name || '');
-                const checked = followupDraft.settings.dispositions.includes(name) ? 'checked' : '';
+            const selected = new Set(Array.isArray(followupDraft.settings.dispositions) ? followupDraft.settings.dispositions : []);
+            container.innerHTML = names.map((name, dIdx) => {
+                const checked = selected.has(name) ? 'checked' : '';
                 return `<label class="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[var(--border-primary)] bg-[var(--bg-secondary)] text-[11px] cursor-pointer select-none">
                     <input type="checkbox" name="fu_disposition[]" id="fu_disp_${dIdx}" class="w-3.5 h-3.5 accent-red-500 cursor-pointer" data-disposition="${fuEscape(name)}" ${checked}>
                     <span>${fuEscape(name)}</span>
