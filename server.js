@@ -61,6 +61,7 @@ const { parseCallStateLines, getEndpointExtensionFromChannel, readEndpointCallSn
 const { normalizeAmiChannelRow, selectDeflectChannels, buildViaDongle, buildVoicemailRedirect, normalizeSimNumber } = require('./lib/call-deflect');
 const { APP_FEATURES, hasVoicemail } = require('./lib/app-features');
 const { AppPresenceService } = require('./lib/app-presence');
+const { createDndWatcher } = require('./lib/dnd-watcher');
 const {
     findDongle,
     evaluateRestartHealth,
@@ -3367,6 +3368,8 @@ let sipPresence = {};
 let pjsipPresence = {};
 let iaxPresence = {};
 let peerStatus = {};
+// Live Panel DND tags: pushed to every socket whenever the AstDB set changes.
+let dndWatcher = null;
 let peerIPs = {};
 let pjsipContactState = {};
 let sipSnapshotStartTime = 0;
@@ -3712,6 +3715,12 @@ try {
 } catch (err) {
     console.error('[app-presence] init:', err.message);
 }
+dndWatcher = createDndWatcher({
+    execFileAsync,
+    asteriskBin: ASTERISK_BIN,
+    broadcast: (list) => io.emit('dndStatus', list),
+});
+dndWatcher.start();
 // DND/agent-status changes can happen without an AMI event we track; refresh
 // the computed state periodically so the desktop app still converges.
 setInterval(() => {
@@ -3725,6 +3734,7 @@ app.use('/api/extension-agent-status/v1', createExtensionAgentStatusRouter(pool,
     onStatusChanged: (payload) => {
         cachedAgentStatusTimestamp = 0;
         try { io.emit('agentStatus:changed', payload); } catch (_) {}
+        if (dndWatcher) dndWatcher.refreshSoon();
         try { notifyCrmLiveBroadcaster(); } catch (_) {}
         if (appPresenceService) appPresenceService.scheduleBroadcast();
     }
@@ -4777,6 +4787,7 @@ const agentStatusAutomation = createAgentStatusAutomation({
         cachedAgentStatusTimestamp = 0;
         io.emit('agentStatus:changed', payload);
         notifyCrmLiveBroadcaster();
+        if (dndWatcher) dndWatcher.refreshSoon();
         if (appPresenceService) appPresenceService.scheduleBroadcast();
     },
 });
@@ -5415,6 +5426,7 @@ io.on('connection', async (socket) => {
     socket.emit('initialState', clean);
     socket.emit('peerStatus', peerStatus);
     socket.emit('peerIPs', peerIPs);
+    if (dndWatcher) socket.emit('dndStatus', dndWatcher.snapshot());
     socket.emit('initialTrunks', await getTrunkStatusMap());
 
     let ttyProcess = null;
@@ -12875,6 +12887,7 @@ app.get('/operator', (req, res) => {
             moment,
             canViewOperatorQueues: canViewOperatorQueues(req),
             canManageAgentStatusAutomation: canManageAgentStatusAutomation(req),
+            dndExtensions: dndWatcher ? dndWatcher.snapshot() : [],
         });
     } catch (error) { res.status(500).send("Operator Panel Engine Error: " + error.message); }
 });

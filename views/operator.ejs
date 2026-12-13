@@ -620,6 +620,11 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
                                         <span class="text-base font-bold text-white truncate" title="<%= emp.name %>"><%= emp.name %></span>
                                         <span class="extension-number ltr-num text-xs font-mono font-black text-[var(--accent-color)] shrink-0" dir="ltr"><%= emp.isRemote ? emp.dialAlias : emp.extension %></span>
                                         <% } %>
+                                        <% if (!emp.isRemote) { %>
+                                        <span class="dnd-tag <%= (typeof dndExtensions !== 'undefined' && Array.isArray(dndExtensions) && dndExtensions.includes(String(emp.extension))) ? '' : 'hidden' %>"
+                                              data-dnd-ext="<%= emp.extension %>"
+                                              title="<%= isRtl ? 'عدم الإزعاج مفعّل: لن تصل المكالمات لهذه التحويلة' : 'Do Not Disturb is on: calls will not ring this extension' %>"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><rect x="6.5" y="10.5" width="11" height="3" rx="1" fill="#fff"/></svg><%= isRtl ? 'عدم الإزعاج' : 'DND' %></span>
+                                        <% } %>
                                         <% if (hasConnectedPbxs) { %>
                                         <span class="fed-server-pill <%= emp.isRemote ? 'is-remote' : 'is-local' %> px-1.5 py-0.5 rounded text-[9px] font-mono font-bold">
                                             <%= fedRangeMode ? emp.nodeName : '#' + emp.siteCode %>
@@ -1108,6 +1113,14 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
                         if (window.refreshTransferRosterIfOpen) window.refreshTransferRosterIfOpen();
                     });
                 }
+            });
+
+            // DND tags: the server sends the full list of extensions with DND on.
+            socket.on('dndStatus', (list) => {
+                const on = new Set(Array.isArray(list) ? list.map(String) : []);
+                document.querySelectorAll('.dnd-tag[data-dnd-ext]').forEach((tag) => {
+                    tag.classList.toggle('hidden', !on.has(tag.getAttribute('data-dnd-ext')));
+                });
             });
 
             socket.on('peerIPs', (ipMap) => {

@@ -684,3 +684,28 @@
                 animation: none !important;
             }
         }
+
+        /* DND tag. Card fills change with call state (crimson idle, purple
+           ringing, green in call), so the tag is a solid white pill with red
+           text: it reads on every fill and in both themes. */
+        #switchboardGrid .dnd-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 1px 6px 1px 4px;
+            border-radius: 999px;
+            background: #ffffff;
+            color: #dc2626;
+            border: 1px solid #dc2626;
+            font-size: 9px;
+            font-weight: 900;
+            letter-spacing: 0.04em;
+            line-height: 14px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            cursor: help;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        }
+        #switchboardGrid .dnd-tag.hidden { display: none; }
+        #switchboardGrid .dnd-tag svg { width: 11px; height: 11px; flex-shrink: 0; }
+        [dir="rtl"] #switchboardGrid .dnd-tag { padding: 1px 4px 1px 6px; letter-spacing: 0; }
