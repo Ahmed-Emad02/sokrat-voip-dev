@@ -10441,7 +10441,7 @@ app.get('/voicemails', async (req, res) => {
         filtered = filtered.filter(m => m.origtime && m.origtime >= startMs);
     }
     if (endDate) {
-        const endMs = moment(endDate).valueOf();
+        const endMs = moment(endDate).endOf('minute').valueOf();
         filtered = filtered.filter(m => m.origtime && m.origtime <= endMs);
     }
 
@@ -10486,7 +10486,7 @@ app.get('/api/voicemails', requireAuth, requireVoicemailAccess('view'), async (r
         filtered = filtered.filter(m => m.origtime && m.origtime >= startMs);
     }
     if (endDate) {
-        const endMs = moment(endDate).valueOf();
+        const endMs = moment(endDate).endOf('minute').valueOf();
         filtered = filtered.filter(m => m.origtime && m.origtime <= endMs);
     }
 
@@ -10550,7 +10550,7 @@ app.get('/vm-export', requireAuth, requireVoicemailAccess('export'), async (req,
         filtered = filtered.filter(m => m.origtime && m.origtime >= startMs);
     }
     if (endDate) {
-        const endMs = moment(endDate).valueOf();
+        const endMs = moment(endDate).endOf('minute').valueOf();
         filtered = filtered.filter(m => m.origtime && m.origtime <= endMs);
     }
     if (XLSX) {

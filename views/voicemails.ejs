@@ -130,7 +130,7 @@ function fmtDur(s) {
 
         <form id="vmFilterForm" action="/voicemails" method="GET" class="panel-surface p-4 rounded-xl mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
             <input type="hidden" name="lang" value="<%= currentLang %>">
-            <input type="hidden" name="page" value="<%= filters.page %>">
+            <input type="hidden" name="page" value="1">
             <input type="hidden" name="perPage" value="<%= filters.perPage %>">
             <div>
                 <label for="searchMailbox" class="block text-[11px] font-bold uppercase text-[var(--text-secondary)] mb-1 tracking-wider"><%= t.thMailbox %></label>
@@ -578,9 +578,13 @@ function fmtDur(s) {
                     });
                 }
             });
-            flatpickr("input[name='startDate'], input[name='endDate']", {
+            // Picking only a day must mean the whole day: start at 00:00 and
+            // end at 23:59, not flatpickr's 12:00 default for both.
+            const vmPickerOptions = (defaultHour, defaultMinute) => ({
                 enableTime: true,
-                dateFormat: "Y-m-d H:i:S",
+                defaultHour,
+                defaultMinute,
+                dateFormat: "Y-m-d\\TH:i",
                 altInput: true,
                 altFormat: "m/d/Y h:i K",
                 time_24hr: false,
@@ -601,6 +605,8 @@ function fmtDur(s) {
                     }
                 }
             });
+            flatpickr("input[name='startDate']", vmPickerOptions(0, 0));
+            flatpickr("input[name='endDate']", vmPickerOptions(23, 59));
         });
     </script>
     <script>

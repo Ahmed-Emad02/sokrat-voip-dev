@@ -110,3 +110,13 @@ test('voicemail tab, API and export use the combined entries', () => {
     assert.match(view, /msg\.kind === 'no_message'/);
     assert.match(view, /أغلق المتصل قبل صوت التنبيه/);
 });
+
+test('voicemail time filters: whole-day defaults, inclusive end minute, new search on page 1', () => {
+    assert.match(view, /flatpickr\("input\[name='startDate'\]", vmPickerOptions\(0, 0\)\)/);
+    assert.match(view, /flatpickr\("input\[name='endDate'\]", vmPickerOptions\(23, 59\)\)/);
+    assert.match(view, /dateFormat: "Y-m-d\\\\TH:i"/, 'picker format matches the value the page renders');
+    assert.match(view, /<input type="hidden" name="page" value="1">/);
+    assert.doesNotMatch(view, /name="page" value="<%= filters\.page %>"/);
+    assert.equal((server.match(/const endMs = moment\(endDate\)\.endOf\('minute'\)\.valueOf\(\);/g) || []).length, 3);
+    assert.doesNotMatch(server, /const endMs = moment\(endDate\)\.valueOf\(\);/);
+});
