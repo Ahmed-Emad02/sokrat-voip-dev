@@ -56,6 +56,10 @@ if [ -f /etc/systemd/system/sokrat-watchdog.service ]; then
     systemctl daemon-reload
 fi
 echo "  Sokrat watchdog service stopped and unit file removed."
+systemctl disable --now sokrat-healthlog 2>/dev/null || true
+rm -f /etc/systemd/system/sokrat-healthlog.service /etc/systemd/journald.conf.d/sokrat-persistent.conf
+systemctl daemon-reload 2>/dev/null || true
+echo "  Sokrat health logger removed (its log in /var/log/sokrat/health is kept)."
 if systemctl is-active webmin &>/dev/null || systemctl is-enabled webmin &>/dev/null; then
     systemctl stop webmin 2>/dev/null || true
     systemctl disable webmin 2>/dev/null || true

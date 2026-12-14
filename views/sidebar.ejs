@@ -106,6 +106,17 @@ function can(tab) {
     })();
 </script>
 <style>
+    /* SysMon link: unacknowledged health-logger faults. Sits on the icon so it
+       stays visible when the sidebar is collapsed. */
+    .sidebar-health-dot {
+        position: absolute; top: 9px; inset-inline-start: 26px;
+        width: 9px; height: 9px; border-radius: 50%;
+        background: #ef4444; box-shadow: 0 0 0 2px var(--sidebar-bg, #000);
+        pointer-events: none;
+    }
+    .sidebar-health-dot.is-warning { background: #f59e0b; }
+    .sidebar-health-dot.hidden { display: none; }
+
     @keyframes topBarLaser {
         0% { transform: translateX(-100%); }
         50% { transform: translateX(25%); }
@@ -582,7 +593,30 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                     <line x1="6" y1="18" x2="6.01" y2="18"/>
                 </svg>
                 <span class="sidebar-text"><%= sbT.storageLink %></span>
+                <%# Unacknowledged hardware faults / crashes from the health logger. %>
+                <span id="sidebarHealthDot" class="sidebar-health-dot hidden" aria-hidden="true"></span>
             </a>
+            <script>
+            (function () {
+                var dot = document.getElementById('sidebarHealthDot');
+                if (!dot || !window.fetch) return;
+                var label = <%- JSON.stringify(isRtl ? 'أعطال عتاد أو انهيارات غير مؤكدة' : 'Unacknowledged hardware faults or crashes') %>;
+                function refresh() {
+                    fetch('/api/health-log/summary', { cache: 'no-store' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (d) {
+                            if (!d || !d.success) return;
+                            var c = d.unacked.critical, w = d.unacked.warning;
+                            dot.classList.toggle('hidden', !(c + w));
+                            dot.classList.toggle('is-warning', !c && w > 0);
+                            dot.parentNode.setAttribute('title', <%- JSON.stringify(sbT.storageLink) %> + (c + w ? ' · ' + label + ': ' + (c + w) : ''));
+                        })
+                        .catch(function () {});
+                }
+                refresh();
+                setInterval(refresh, 120000);
+            })();
+            </script>
             <% } %>
 
             <!-- 10. Configuration -->

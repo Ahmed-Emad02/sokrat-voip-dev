@@ -3643,6 +3643,11 @@ else
     echo "  Warning: recording normalizer units missing; skipped"
 fi
 
+# Provision the observe-only health logger (hardware faults and crashes,
+# kept across reboots; shown in SysMon > Hardware & Crashes).
+echo "  Provisioning Sokrat health logger..."
+bash "$INSTALL_DIR/scripts/install-health-logger.sh" "$INSTALL_DIR" || echo "  Warning: health logger setup failed"
+
 # Provision Sokrat System Watchdog & Alert Daemon
 echo "  Provisioning Sokrat System Watchdog & Alert Daemon..."
 cat > /etc/systemd/system/sokrat-watchdog.service << 'UNIT'

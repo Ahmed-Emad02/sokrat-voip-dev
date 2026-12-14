@@ -5,6 +5,7 @@ const words = {
         tabResources: "Resources & Telemetry",
         tabServices: "Core Services",
         tabStorage: "Storage & Backups",
+        tabHealth: "Hardware & Crashes",
         cpuOverview: "CPU & System Load",
         ramOverview: "RAM & Memory Usage",
         diskOverview: "Server Storage Overview",
@@ -80,6 +81,7 @@ const words = {
         tabResources: "مراقبة الموارد والأداء",
         tabServices: "إدارة الخدمات الأساسية",
         tabStorage: "التخزين والنسخ الاحتياطي",
+        tabHealth: "أعطال العتاد والانهيارات",
         cpuOverview: "المعالج وحمل النظام",
         ramOverview: "الذاكرة العشوائية RAM",
         diskOverview: "نظرة عامة على مساحة التخزين",
@@ -317,6 +319,11 @@ const isRtl = currentLang === 'ar';
             <button type="button" onclick="switchStorageTab('storage')" id="tab-btn-storage" class="storage-tab-btn">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span><%= t.tabStorage %></span>
+            </button>
+            <button type="button" onclick="switchStorageTab('health')" id="tab-btn-health" class="storage-tab-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span><%= t.tabHealth %></span>
+                <span id="healthTabBadge" class="health-tab-badge hidden"></span>
             </button>
         </div>
 
@@ -741,6 +748,109 @@ const isRtl = currentLang === 'ar';
 
         </div>
 
+        <!-- ============================================================= -->
+        <!-- TAB 4: HARDWARE FAULTS & CRASHES (health logger)              -->
+        <!-- ============================================================= -->
+        <%
+        const hlT = isRtl ? {
+            title: 'أعطال العتاد والانهيارات',
+            subtitle: 'سجل دائم لأعطال الأقراص والذاكرة والمعالج والحرارة ووحدات USB، وانهيارات الخدمات، وإعادة التشغيل غير المتوقعة. يبقى السجل بعد إعادة التشغيل.',
+            running: 'المراقبة تعمل', notRunning: 'المراقبة متوقفة', notInstalled: 'المراقبة غير مثبتة',
+            lastBeat: 'آخر نبضة', refresh: 'تحديث', ackAll: 'تأكيد الاطلاع على الكل', exportCsv: 'تصدير CSV',
+            critical: 'حرج', warning: 'تحذير', info: 'معلومة', unacked: 'غير مؤكدة',
+            range: 'الفترة', last24h: 'آخر 24 ساعة', last7d: 'آخر 7 أيام', last30d: 'آخر 30 يومًا', last90d: 'آخر 90 يومًا',
+            severity: 'الخطورة', allSeverities: 'كل المستويات', category: 'الفئة', allCategories: 'كل الفئات',
+            unackedOnly: 'غير المؤكدة فقط', ack: 'تم الاطلاع', acked: 'تم الاطلاع',
+            emptyTitle: 'لا توجد أعطال مسجلة', emptyText: 'لم يتم تسجيل أي عطل في العتاد أو انهيار في هذه الفترة.',
+            loading: 'جارٍ التحميل…', loadFailed: 'تعذّر تحميل السجل.', times: 'مرات', details: 'التفاصيل', source: 'المصدر',
+            notRunningHelp: 'لا يتم تسجيل الأعطال الجديدة. شغّل: systemctl enable --now sokrat-healthlog',
+            showing: 'عرض', of: 'من',
+            categories: { disk: 'الأقراص', filesystem: 'نظام الملفات', memory: 'الذاكرة', cpu: 'المعالج', pcie: 'ناقل PCIe', kernel: 'النواة', crash: 'انهيار', service: 'خدمة', temperature: 'الحرارة', power: 'الطاقة / إعادة التشغيل', usb: 'USB / الشرائح', network: 'الشبكة', database: 'قاعدة البيانات', clock: 'الساعة', system: 'النظام' }
+        } : {
+            title: 'Hardware & Crashes',
+            subtitle: 'Permanent record of disk, memory, CPU, temperature and USB faults, service crashes and unexpected restarts. Kept across reboots.',
+            running: 'Monitoring active', notRunning: 'Monitoring stopped', notInstalled: 'Monitoring not installed',
+            lastBeat: 'Last heartbeat', refresh: 'Refresh', ackAll: 'Acknowledge all', exportCsv: 'Export CSV',
+            critical: 'Critical', warning: 'Warning', info: 'Info', unacked: 'unacknowledged',
+            range: 'Range', last24h: 'Last 24 hours', last7d: 'Last 7 days', last30d: 'Last 30 days', last90d: 'Last 90 days',
+            severity: 'Severity', allSeverities: 'All severities', category: 'Category', allCategories: 'All categories',
+            unackedOnly: 'Unacknowledged only', ack: 'Acknowledge', acked: 'Acknowledged',
+            emptyTitle: 'No faults recorded', emptyText: 'No hardware faults or crashes were recorded in this period.',
+            loading: 'Loading…', loadFailed: 'Could not load the health log.', times: 'times', details: 'Details', source: 'Source',
+            notRunningHelp: 'New faults are not being recorded. Run: systemctl enable --now sokrat-healthlog',
+            showing: 'Showing', of: 'of',
+            categories: { disk: 'Disks', filesystem: 'Filesystem', memory: 'Memory', cpu: 'CPU', pcie: 'PCIe bus', kernel: 'Kernel', crash: 'Crash', service: 'Service', temperature: 'Temperature', power: 'Power / reboot', usb: 'USB / dongles', network: 'Network', database: 'Database', clock: 'Clock', system: 'System' }
+        };
+        %>
+        <div id="panel-health" class="hidden flex flex-col gap-5" data-health-strings="<%= JSON.stringify(hlT) %>">
+            <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                <div class="min-w-0">
+                    <h3 class="text-lg font-bold text-white"><%= hlT.title %></h3>
+                    <p class="text-xs text-[var(--text-muted)] max-w-3xl"><%= hlT.subtitle %></p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap shrink-0">
+                    <span id="healthLoggerStatus" class="health-status-pill"></span>
+                    <button type="button" id="healthRefreshBtn" class="panel-surface hover:bg-[var(--bg-hover)] text-white border border-[var(--border-primary)] rounded-xl px-3 py-1.5 text-xs font-bold flex items-center gap-2 cursor-pointer transition">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                        <span><%= hlT.refresh %></span>
+                    </button>
+                    <button type="button" id="healthAckAllBtn" class="panel-surface hover:bg-[var(--bg-hover)] text-white border border-[var(--border-primary)] rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition"><%= hlT.ackAll %></button>
+                    <a id="healthExportBtn" href="/api/health-log/export.csv?days=7" class="panel-surface hover:bg-[var(--bg-hover)] text-white border border-[var(--border-primary)] rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition"><%= hlT.exportCsv %></a>
+                </div>
+            </div>
+
+            <div id="healthLoggerWarning" class="health-logger-warning hidden" role="status"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <button type="button" class="health-count-card is-critical" data-health-severity="critical">
+                    <span class="health-count-value" id="healthCountCritical">0</span>
+                    <span class="health-count-label"><%= hlT.critical %> <span class="opacity-70">· <%= hlT.unacked %></span></span>
+                </button>
+                <button type="button" class="health-count-card is-warning" data-health-severity="warning">
+                    <span class="health-count-value" id="healthCountWarning">0</span>
+                    <span class="health-count-label"><%= hlT.warning %> <span class="opacity-70">· <%= hlT.unacked %></span></span>
+                </button>
+                <button type="button" class="health-count-card is-info" data-health-severity="info">
+                    <span class="health-count-value" id="healthCountInfo">0</span>
+                    <span class="health-count-label"><%= hlT.info %> <span class="opacity-70">· <%= hlT.unacked %></span></span>
+                </button>
+            </div>
+
+            <div class="panel-surface rounded-2xl p-4 flex flex-wrap items-end gap-3">
+                <label class="health-filter">
+                    <span><%= hlT.range %></span>
+                    <select id="healthRange">
+                        <option value="1"><%= hlT.last24h %></option>
+                        <option value="7" selected><%= hlT.last7d %></option>
+                        <option value="30"><%= hlT.last30d %></option>
+                        <option value="90"><%= hlT.last90d %></option>
+                    </select>
+                </label>
+                <label class="health-filter">
+                    <span><%= hlT.severity %></span>
+                    <select id="healthSeverity">
+                        <option value=""><%= hlT.allSeverities %></option>
+                        <option value="critical"><%= hlT.critical %></option>
+                        <option value="warning"><%= hlT.warning %></option>
+                        <option value="info"><%= hlT.info %></option>
+                    </select>
+                </label>
+                <label class="health-filter">
+                    <span><%= hlT.category %></span>
+                    <select id="healthCategory">
+                        <option value=""><%= hlT.allCategories %></option>
+                    </select>
+                </label>
+                <label class="health-filter-check">
+                    <input type="checkbox" id="healthUnackedOnly">
+                    <span><%= hlT.unackedOnly %></span>
+                </label>
+                <span id="healthShowing" class="text-[11px] text-[var(--text-muted)] ms-auto"></span>
+            </div>
+
+            <div id="healthEventList" class="flex flex-col gap-2" aria-live="polite"></div>
+        </div>
+
     </div>
 
     <!-- ============================================================= -->
@@ -1053,7 +1163,7 @@ const isRtl = currentLang === 'ar';
 
         // Tab Switching Handler
         function switchStorageTab(tabId) {
-            const tabs = ['resources', 'services', 'storage'];
+            const tabs = ['resources', 'services', 'storage', 'health'];
             if (!tabs.includes(tabId)) tabId = 'resources';
 
             localStorage.setItem('activeStorageTab', tabId);
@@ -1079,6 +1189,9 @@ const isRtl = currentLang === 'ar';
             }
             if (tabId === 'services') {
                 fetchServicesStatus();
+            }
+            if (tabId === 'health' && window.sokratHealthLog) {
+                window.sokratHealthLog.load();
             }
         }
 
@@ -1975,5 +2088,6 @@ const isRtl = currentLang === 'ar';
                 });
         }
     </script>
+    <script src="/js/views/health-log.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
 </body>
 </html>

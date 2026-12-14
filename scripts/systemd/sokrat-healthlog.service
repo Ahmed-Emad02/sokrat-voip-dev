@@ -1,0 +1,22 @@
+[Unit]
+Description=Sokrat Health Logger (hardware faults and crashes, observe-only)
+Documentation=file:///opt/sokrat-voip/docs/health-logger.md
+# Ordered after the services it watches so it stops after them at shutdown
+# and can still record their crashes.
+After=systemd-journald.service local-fs.target asterisk.service mariadb.service mysqld.service httpd.service sokrat-voip.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sokrat-voip
+ExecStart=/usr/bin/node scripts/health-logger.js
+Restart=always
+RestartSec=5
+User=root
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=200M
+TimeoutStopSec=10
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

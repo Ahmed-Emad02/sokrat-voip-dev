@@ -2230,6 +2230,11 @@ if [ -f "$INSTALL_DIR/scripts/systemd/sokrat-recording-normalize.service" ] && \
     echo "  Recording loudness normalizer refreshed"
 fi
 
+# Provision/refresh the observe-only health logger.
+if [ -f "$INSTALL_DIR/scripts/install-health-logger.sh" ]; then
+    bash "$INSTALL_DIR/scripts/install-health-logger.sh" "$INSTALL_DIR" || echo "  Warning: health logger refresh failed"
+fi
+
 # Ensure existing trunks prefer carrier early media; new trunks get this from
 # the application defaults. This only changes future outbound calls.
 if command -v asterisk >/dev/null 2>&1; then

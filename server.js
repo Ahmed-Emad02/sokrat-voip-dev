@@ -16959,6 +16959,10 @@ app.get('/storage', requireAuth, async (req, res) => {
 });
 
 // 2. GET /api/storage/info - Disk usage, recordings size, CDR db metrics & settings
+// Hardware faults and crashes recorded by the observe-only health logger
+// (scripts/health-logger.js); shown on the SysMon tab.
+app.use('/api/health-log', requireAuth, requireTabPermission('storage'), require('./routes/health-log').createHealthLogRouter());
+
 app.get('/api/storage/info', requireAuth, requireTabPermission('storage'), async (req, res) => {
     try {
         const { execSync } = require('child_process');
