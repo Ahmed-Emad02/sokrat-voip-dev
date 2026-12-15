@@ -44,6 +44,13 @@ const { annotateUsbLinkWarnings } = require('./lib/dongle-usb-link');
 const { readLifecyclePolicy, autoProvisionAllowed, recoveryBackoffMs } = require('./lib/dongle-lifecycle-policy');
 const { findVacantSlots: findVacantSlotsShared } = require('./lib/dongle-vacancy');
 const { validateMembers: validateRingGroupMembers } = require('./lib/ring-group-members');
+const {
+    EXT_MOH_INCLUDE_FILE,
+    EXT_MOH_OVERRIDE_FILE,
+    normalizeMohClass: normalizeMohClassShared,
+    buildExtensionMohDialplan,
+    ensureExtensionMohInclude
+} = require('./lib/moh-config');
 const DONGLE_CONF_PATH = '/etc/asterisk/dongle.conf';
 
 let XLSX = null;
@@ -1222,6 +1229,19 @@ async function initAuthDb() {
             await conn.execute('INSERT IGNORE INTO dashboard_settings (setting_key, setting_value) VALUES (?, ?)', [k, v]);
         } catch (_) {}
     }
+    // The legacy users.mohclass column was never applied by the generated
+    // dialplan. Normalize it once to Ring (normal ringback) now that it is an
+    // active per-extension setting, without re-running for future saves of the
+    // explicit "default" MoH category.
+    try {
+        const [extMohMigrated] = await conn.execute("SELECT setting_value FROM dashboard_settings WHERE setting_key = 'ext_mohclass_v2' LIMIT 1");
+        if (!extMohMigrated.length) {
+            await conn.execute("UPDATE `asterisk`.`users` SET mohclass = 'Ring' WHERE mohclass IS NULL OR mohclass = '' OR mohclass = 'default'");
+            await conn.execute("INSERT INTO dashboard_settings (setting_key, setting_value) VALUES ('ext_mohclass_v2', '1')");
+        }
+    } catch (e) {
+        console.error('Extension MoH migration error:', e.message);
+    }
     await conn.execute(`
         CREATE TABLE IF NOT EXISTS dashboard_groups (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -2020,6 +2040,7 @@ async function initAuthDb() {
     }
     await conn.end();
     await syncAllExtensionsAstdb();
+    await syncExtensionMohRoutes({ reload: true });
     await upgradeWebrtcLineOptions();
     await syncWebrtcLineDevices();
     setInterval(() => { syncWebrtcLineDevices(); }, 60 * 1000).unref();
@@ -19629,7 +19650,7 @@ function applyVoicemailState(extNum, displayName, vmVal) {
 }
 
 // Helper function to sync extension astdb recording & user settings
-async function setExtensionAstdbDefaults(extNum, displayName, vmVal = 'novm', tech = 'sip', denoiseVal = 'off', vadGateVal = '0', vadDbVal = 'off', customDial = null, agcVal = 'off', reloadVoicemail = true, jitterBuffer = null) {
+async function setExtensionAstdbDefaults(extNum, displayName, vmVal = 'novm', tech = 'sip', denoiseVal = 'off', vadGateVal = '0', vadDbVal = 'off', customDial = null, agcVal = 'off', reloadVoicemail = true, jitterBuffer = null, mohClassVal = 'Ring') {
     let techUpper = (tech || 'sip').toUpperCase();
     let techLower = (tech || 'sip').toLowerCase();
     let dialTarget = customDial && String(customDial).trim() ? String(customDial).trim() : `${techUpper}/${extNum}`;
@@ -19644,6 +19665,8 @@ async function setExtensionAstdbDefaults(extNum, displayName, vmVal = 'novm', te
     const validVadGate = (vadGateVal === undefined || vadGateVal === null || vadGateVal === '' || vadGateVal === '0' || vadGateVal === 0 || vadGateVal === false) ? '0' : '1';
     const validVadDb = (vadDbVal !== undefined && vadDbVal !== null) ? String(vadDbVal).trim() : 'off';
     const validAgc = (agcVal !== undefined && agcVal !== null && String(agcVal).trim() !== '') ? String(agcVal).trim() : 'off';
+    const requestedMoh = (mohClassVal === undefined || mohClassVal === null || String(mohClassVal).trim() === '') ? 'Ring' : String(mohClassVal).trim();
+    const validMoh = /^[A-Za-z0-9_-]+$/.test(requestedMoh) ? requestedMoh : 'Ring';
     const commands = [
         `database put AMPUSER ${extNum}/answermode disabled`,
         `database put AMPUSER ${extNum}/cfringtimer 0`,
@@ -19663,6 +19686,7 @@ async function setExtensionAstdbDefaults(extNum, displayName, vmVal = 'novm', te
         `database put AMPUSER ${extNum}/vad_gate ${validVadGate}`,
         `database put AMPUSER ${extNum}/vad_db ${validVadDb}`,
         `database put AMPUSER ${extNum}/agc ${validAgc}`,
+        `database put AMPUSER ${extNum}/mohclass ${validMoh}`,
         `database put DEVICE/${extNum} default_user "${extNum}"`,
         `database put DEVICE/${extNum} dial "${dialTarget}"`,
         `database put DEVICE/${extNum} tech "${techLower}"`,
@@ -19722,15 +19746,56 @@ async function upgradeWebrtcLineOptions() {
     }
 }
 
+async function syncExtensionMohRoutes({ reload = true } = {}) {
+    try {
+        const [rows] = await pool.query("SELECT extension, COALESCE(NULLIF(mohclass, ''), 'Ring') AS mohclass FROM `asterisk`.`users` ORDER BY CAST(extension AS UNSIGNED) ASC");
+        let rgRows = [];
+        try {
+            const [rgs] = await pool.query("SELECT grpnum FROM `asterisk`.`ringgroups` ORDER BY CAST(grpnum AS UNSIGNED) ASC");
+            rgRows = rgs;
+        } catch (_) {}
+
+        const { content, activeCount } = buildExtensionMohDialplan(rows, rgRows);
+        let includeChanged = false;
+        try {
+            const includeRes = ensureExtensionMohInclude(EXT_MOH_OVERRIDE_FILE);
+            includeChanged = Boolean(includeRes.changed);
+        } catch (err) {
+            console.error('ensureExtensionMohInclude error:', err.message);
+        }
+
+        let changed = true;
+        try {
+            changed = !fs.existsSync(EXT_MOH_INCLUDE_FILE) || fs.readFileSync(EXT_MOH_INCLUDE_FILE, 'utf8') !== content;
+        } catch (_) {}
+        if (changed || !fs.existsSync(EXT_MOH_INCLUDE_FILE)) {
+            const tmp = `${EXT_MOH_INCLUDE_FILE}.tmp-${process.pid}`;
+            fs.writeFileSync(tmp, content, 'utf8');
+            try { fs.chmodSync(tmp, 0o644); } catch (_) {}
+            fs.renameSync(tmp, EXT_MOH_INCLUDE_FILE);
+        }
+        if (reload && (changed || includeChanged)) {
+            await execFileAsync(ASTERISK_BIN, ['-rx', 'dialplan reload']).catch((err) => {
+                console.error('Extension MoH dialplan reload error:', err.message);
+            });
+        }
+        return activeCount;
+    } catch (err) {
+        console.error('syncExtensionMohRoutes error:', err.message);
+        return 0;
+    }
+}
+
 async function syncAllExtensionsAstdb() {
     try {
         const [extensions] = await pool.query(`
-            SELECT u.extension, u.name, u.voicemail, COALESCE(d.tech, 'sip') AS tech, d.dial
+            SELECT u.extension, u.name, u.voicemail, COALESCE(NULLIF(u.mohclass, ''), 'Ring') AS mohclass,
+                   COALESCE(d.tech, 'sip') AS tech, d.dial
             FROM \`asterisk\`.\`users\` u
             LEFT JOIN \`asterisk\`.\`devices\` d ON d.id = u.extension
         `);
         for (const ext of extensions) {
-            await setExtensionAstdbDefaults(ext.extension, ext.name || ext.extension, ext.voicemail || 'novm', ext.tech || 'sip', undefined, undefined, undefined, ext.dial);
+            await setExtensionAstdbDefaults(ext.extension, ext.name || ext.extension, ext.voicemail || 'novm', ext.tech || 'sip', undefined, undefined, undefined, ext.dial, undefined, true, null, ext.mohclass || 'Ring');
         }
         console.log(`AstDB sync complete for ${extensions.length} extension(s).`);
     } catch (err) {
@@ -20068,6 +20133,7 @@ app.get('/api/config/extensions', requireConfigPermission('extensions'), async (
     try {
         const [extensions] = await pool.query(`
             SELECT u.extension, u.name, u.outboundcid, u.recording, u.voicemail,
+                   COALESCE(NULLIF(u.mohclass, ''), 'Ring') AS mohclass,
                    s_secret.data AS secret, s_context.data AS context, s_nat.data AS nat,
                    COALESCE(d.tech, 'sip') AS tech,
                    ee.photo, ee.title, ee.emp_group, ee.is_group_admin,
@@ -20323,7 +20389,7 @@ async function provisionExtension(payload = {}, options = {}) {
         err.statusCode = statusCode;
         return err;
     };
-    const { extension, name, secret, voicemail, tech, denoise, vad_gate, vadGate, vad_db, vadDb, agc } = payload;
+    const { extension, name, secret, voicemail, tech, denoise, vad_gate, vadGate, vad_db, vadDb, agc, mohclass } = payload;
     const jitterBuffer = normalizeJitterBuffer(payload);
     if (!extension || !/^\d+$/.test(String(extension))) {
         throw validationError('Valid numeric Extension number is required.');
@@ -20342,6 +20408,10 @@ async function provisionExtension(payload = {}, options = {}) {
     }
     const extSecret = String(secret).trim();
     const vmVal = (voicemail === 'default' || voicemail === 'enabled' || voicemail === true) ? 'default' : 'novm';
+    const mohClassVal = normalizeMohClass(mohclass, { allowRing: true, fallback: 'Ring' });
+    if (mohClassVal === null) {
+        throw validationError('Invalid Music On Hold class.');
+    }
     const extContext = 'from-internal';
     const isWebRTC = tech === 'webrtc' || tech === 'pjsip';
     const devTech = isWebRTC ? 'pjsip' : 'sip';
@@ -20366,8 +20436,8 @@ async function provisionExtension(payload = {}, options = {}) {
     try {
     await pool.query(`
         INSERT INTO \`asterisk\`.\`users\` (extension, password, name, voicemail, ringtimer, noanswer, recording, outboundcid, sipname, mohclass)
-        VALUES (?, '', ?, ?, 0, '', 'out=always|in=always', '', '', 'default')
-    `, [extNum, displayName, vmVal]);
+        VALUES (?, '', ?, ?, 0, '', 'out=always|in=always', '', '', ?)
+    `, [extNum, displayName, vmVal, mohClassVal]);
 
     await pool.query(`
         INSERT INTO \`asterisk\`.\`devices\` (id, tech, dial, devicetype, user, description, emergency_cid)
@@ -20436,7 +20506,8 @@ async function provisionExtension(payload = {}, options = {}) {
         devDial,
         agcVal,
         options.reloadVoicemail !== false,
-        jitterBuffer
+        jitterBuffer,
+        mohClassVal
     );
 
     if (payload.is_group_admin !== undefined || payload.isGroupAdmin !== undefined || payload.emp_group !== undefined) {
@@ -20467,12 +20538,15 @@ async function provisionExtension(payload = {}, options = {}) {
 
     io.emit('extensionPolicyUpdate', { extension: extNum, auto_answer: autoAnswerVal, dnd: dndVal, disable_outbound_ringing_cancel: disableCancelVal, show_dongle_number: showDongleNumberVal });
 
+    if (typeof syncExtensionMohRoutes === 'function') {
+        await syncExtensionMohRoutes({ reload: false });
+    }
     if (options.reload !== false) {
         await reloadPbxConfigPromise();
         syncExtensionCallPickupGroups().catch(() => {});
     }
 
-    return { extension: extNum, name: displayName, secret: extSecret, tech: devTech, isWebRTC, jitter_buffer: effectiveJitterBufferFields(jitterBuffer) };
+    return { extension: extNum, name: displayName, secret: extSecret, tech: devTech, isWebRTC, mohclass: mohClassVal, jitter_buffer: effectiveJitterBufferFields(jitterBuffer) };
     } catch (error) {
         try {
             await pool.query(`DELETE FROM \`asterisk\`.\`extension_policies\` WHERE extension = ?`, [extNum]);
@@ -20612,6 +20686,13 @@ app.put('/api/config/extensions/:extension', async (req, res) => {
         if (agc !== undefined && !agcAllowed.has(String(agc).trim() || 'off')) {
             return res.status(400).json({ success: false, error: 'Invalid AGC value.' });
         }
+        let requestedMohClass = null;
+        if (req.body && req.body.mohclass !== undefined && req.body.mohclass !== null && String(req.body.mohclass).trim() !== '') {
+            requestedMohClass = normalizeMohClass(req.body.mohclass, { allowRing: true, fallback: 'Ring' });
+            if (requestedMohClass === null) {
+                return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+            }
+        }
         const vmVal = (voicemail === 'default' || voicemail === 'enabled' || voicemail === true) ? 'default' : 'novm';
 
         const [devRows] = await pool.query('SELECT tech FROM `asterisk`.`devices` WHERE id = ?', [extNum]);
@@ -20674,6 +20755,10 @@ app.put('/api/config/extensions/:extension', async (req, res) => {
             await pool.query('UPDATE `asterisk`.`users` SET name = ? WHERE extension = ?', [displayName, extNum]);
         }
         await pool.query('UPDATE `asterisk`.`users` SET voicemail = ?, recording = "out=always|in=always" WHERE extension = ?', [effectiveVm, extNum]);
+        if (requestedMohClass !== null) {
+            await pool.query('UPDATE `asterisk`.`users` SET mohclass = ? WHERE extension = ?', [requestedMohClass, extNum]);
+            await execFileAsync(ASTERISK_BIN, ['-rx', `database put AMPUSER ${extNum}/mohclass ${requestedMohClass}`]);
+        }
         // Provision the live PBX too, otherwise the new state only exists in
         // the database until the service is restarted.
         applyVoicemailState(extNum, displayName || extNum, effectiveVm);
@@ -20783,6 +20868,9 @@ app.put('/api/config/extensions/:extension', async (req, res) => {
             io.emit('extensionPolicyUpdate', { extension: extNum, auto_answer: finalAuto, dnd: finalDnd, disable_outbound_ringing_cancel: finalCancel, show_dongle_number: finalDongleNumber });
         }
 
+        if (requestedMohClass !== null && typeof syncExtensionMohRoutes === 'function') {
+            await syncExtensionMohRoutes({ reload: false });
+        }
         await reloadPbxConfigPromise();
         syncExtensionCallPickupGroups().catch(() => {});
         res.json({
@@ -20824,6 +20912,9 @@ app.delete('/api/config/extensions/:extension', async (req, res) => {
             if (err) console.error(`AstDB DEVICE deltree error for ${extNum}:`, err.message);
         });
         updateVoicemailConf(extNum, '', 'novm');
+        if (typeof syncExtensionMohRoutes === 'function') {
+            await syncExtensionMohRoutes({ reload: false });
+        }
         await reloadPbxConfigPromise();
         syncExtensionCallPickupGroups().catch(() => {});
 
@@ -21429,7 +21520,10 @@ app.post('/api/config/ringgroups', async (req, res) => {
         // Preserve the operator's explicit destination, including a ring group
         // that intentionally points back to itself to re-ring after its timeout.
         const postDest = (postdest && postdest.trim()) ? postdest.trim() : 'app-blackhole,hangup,1';
-        const mohRinging = (ringing && String(ringing).trim()) ? String(ringing).trim() : 'Ring';
+        const mohRinging = normalizeMohClass(ringing, { allowRing: true, fallback: 'Ring' });
+        if (mohRinging === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+        }
 
         const collisionError = await checkNumberCollision(num, 'ringgroup');
         if (collisionError) {
@@ -21443,6 +21537,9 @@ app.post('/api/config/ringgroups', async (req, res) => {
             VALUES (?, ?, ?, '', ?, ?, ?, ?, '', 0, '', 0, ?, 'CHECKED', '', '', 'always')
         `, [num, ringStrategy, ringTime, extListFormatted, annMsgId, postDest, desc, mohRinging]);
 
+        if (typeof syncExtensionMohRoutes === 'function') {
+            await syncExtensionMohRoutes({ reload: false });
+        }
         const reloadRes = await reloadPbxConfigPromise();
         cachedBaseRoster = null;
         res.json({
@@ -21501,7 +21598,14 @@ app.put('/api/config/ringgroups/:grpnum', async (req, res) => {
         const postDest = (postdest !== undefined && String(postdest).trim())
             ? String(postdest).trim()
             : String(current.postdest || 'app-blackhole,hangup,1');
-        const mohRinging = (ringing !== undefined && String(ringing).trim()) ? String(ringing).trim() : (current.ringing || 'Ring');
+        let mohRinging = current.ringing || 'Ring';
+        if (ringing !== undefined && ringing !== null && String(ringing).trim() !== '') {
+            const normalizedRinging = normalizeMohClass(ringing, { allowRing: true, fallback: 'Ring' });
+            if (normalizedRinging === null) {
+                return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+            }
+            mohRinging = normalizedRinging;
+        }
 
         await pool.query(`
             UPDATE \`asterisk\`.\`ringgroups\`
@@ -21530,6 +21634,9 @@ app.delete('/api/config/ringgroups/:grpnum', async (req, res) => {
     try {
         const num = String(req.params.grpnum).trim();
         await pool.query('DELETE FROM `asterisk`.`ringgroups` WHERE grpnum = ?', [num]);
+        if (typeof syncExtensionMohRoutes === 'function') {
+            await syncExtensionMohRoutes({ reload: false });
+        }
         const reloadRes = await reloadPbxConfigPromise();
         cachedBaseRoster = null;
         res.json({
@@ -21910,7 +22017,10 @@ app.post('/api/config/queues', async (req, res) => {
         const ringInUseVal = skipBusy === 'yes' ? 'no' : 'yes';
         const isRecording = recording === 'no' ? 'no' : 'yes';
         const monitorTypeVal = isRecording === 'yes' ? 'bgrnd' : '';
-        const mohClass = musicclass || 'default';
+        const mohClass = normalizeMohClass(musicclass, { fallback: 'default' });
+        if (mohClass === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+        }
         const annId = parseInt(joinannounce_id, 10) || 0;
         const maxWaitVal = (maxwait !== undefined && maxwait !== null && String(maxwait).trim() !== '' && String(maxwait).trim() !== '0') ? String(maxwait).trim() : '';
         const agentTimeoutVal = String(timeout || '15');
@@ -22016,7 +22126,10 @@ app.put('/api/config/queues/:extension', async (req, res) => {
         const ringInUseVal = skipBusy === 'yes' ? 'no' : 'yes';
         const isRecording = recording === 'no' ? 'no' : 'yes';
         const monitorTypeVal = isRecording === 'yes' ? 'bgrnd' : '';
-        const mohClass = musicclass || 'default';
+        const mohClass = normalizeMohClass(musicclass, { fallback: 'default' });
+        if (mohClass === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+        }
         const annId = parseInt(joinannounce_id, 10) || 0;
         const maxWaitVal = (maxwait !== undefined && maxwait !== null && String(maxwait).trim() !== '' && String(maxwait).trim() !== '0') ? String(maxwait).trim() : '';
         const agentTimeoutVal = String(timeout || '15');
@@ -23666,7 +23779,9 @@ function normalizeCidNumber(raw) {
 app.get('/api/config/routes/inbound', async (req, res) => {
     try {
         const [routes] = await pool.query(`
-            SELECT cidnum, extension, destination, description, alertinfo, ringing, mohclass, grppre, delay_answer, pricid
+            SELECT cidnum, extension, destination, description, alertinfo, ringing,
+                   COALESCE(NULLIF(mohclass, ''), 'default') AS mohclass,
+                   grppre, delay_answer, pricid
             FROM \`asterisk\`.\`incoming\`
             ORDER BY extension ASC, cidnum ASC
         `);
@@ -23679,7 +23794,7 @@ app.get('/api/config/routes/inbound', async (req, res) => {
 // POST /api/config/routes/inbound - Create Inbound Route
 app.post('/api/config/routes/inbound', async (req, res) => {
     try {
-        const { description, extension, destination, cidnum, alertinfo, ringing, grppre, pricid, delay_answer } = req.body;
+        const { description, extension, destination, cidnum, alertinfo, ringing, grppre, pricid, delay_answer, mohclass } = req.body;
         if (!destination || !destination.trim()) {
             return res.status(400).json({ success: false, error: 'Destination is required.' });
         }
@@ -23695,6 +23810,11 @@ app.post('/api/config/routes/inbound', async (req, res) => {
         const grpPreVal = String(grppre || '').trim();
         const priCidVal = String(pricid || '').trim();
         const delayAnswerVal = parseInt(delay_answer, 10) || 0;
+        const mohProvided = mohclass !== undefined && mohclass !== null && String(mohclass).trim() !== '';
+        const mohVal = mohProvided ? normalizeMohClass(mohclass, { fallback: 'default' }) : null;
+        if (mohProvided && mohVal === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+        }
 
         let warningMessage = null;
         const [otherDid] = await pool.query(
@@ -23712,15 +23832,16 @@ app.post('/api/config/routes/inbound', async (req, res) => {
             if (existing.length > 0) {
                 await conn.query(`
                     UPDATE \`asterisk\`.\`incoming\`
-                    SET destination = ?, description = ?, alertinfo = ?, ringing = ?, grppre = ?, pricid = ?, delay_answer = ?
+                    SET destination = ?, description = ?, alertinfo = ?, ringing = ?, grppre = ?, pricid = ?, delay_answer = ?,
+                        mohclass = COALESCE(?, mohclass)
                     WHERE extension = ? AND cidnum = ?
-                `, [dest, desc, alertInfoVal, ringingVal, grpPreVal, priCidVal, delayAnswerVal, ext, cid]);
+                `, [dest, desc, alertInfoVal, ringingVal, grpPreVal, priCidVal, delayAnswerVal, mohVal, ext, cid]);
             } else {
                 await conn.query(`
                     INSERT INTO \`asterisk\`.\`incoming\`
                     (cidnum, extension, destination, privacyman, pmmaxretries, pmminlength, alertinfo, ringing, mohclass, description, grppre, delay_answer, pricid)
-                    VALUES (?, ?, ?, 0, '3', '10', ?, ?, 'default', ?, ?, ?, ?)
-                `, [cid, ext, dest, alertInfoVal, ringingVal, desc, grpPreVal, delayAnswerVal, priCidVal]);
+                    VALUES (?, ?, ?, 0, '3', '10', ?, ?, ?, ?, ?, ?, ?)
+                `, [cid, ext, dest, alertInfoVal, ringingVal, mohProvided ? mohVal : 'default', desc, grpPreVal, delayAnswerVal, priCidVal]);
             }
 
             // Universal call recording: this route always records (product policy).
@@ -23756,7 +23877,7 @@ app.put('/api/config/routes/inbound', async (req, res) => {
     try {
         const {
             originalExtension, originalCidnum, originalDescription, originalDestination,
-            description, extension, destination, cidnum, alertinfo, ringing, grppre, pricid, delay_answer
+            description, extension, destination, cidnum, alertinfo, ringing, grppre, pricid, delay_answer, mohclass
         } = req.body;
         if (!destination || !destination.trim()) {
             return res.status(400).json({ success: false, error: 'Destination is required.' });
@@ -23777,6 +23898,11 @@ app.put('/api/config/routes/inbound', async (req, res) => {
         const grpPreVal = String(grppre || '').trim();
         const priCidVal = String(pricid || '').trim();
         const delayAnswerVal = parseInt(delay_answer, 10) || 0;
+        const mohProvided = mohclass !== undefined && mohclass !== null && String(mohclass).trim() !== '';
+        const mohVal = mohProvided ? normalizeMohClass(mohclass, { fallback: 'default' }) : null;
+        if (mohProvided && mohVal === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
+        }
 
         // If composite key (ext, cid) is changing, check if destination key already exists
         if ((ext !== origExt && ext !== rawOrigExt) || (cid !== origCid && cid !== rawOrigCid)) {
@@ -23797,7 +23923,8 @@ app.put('/api/config/routes/inbound', async (req, res) => {
             UPDATE \`asterisk\`.\`incoming\`
             SET description = ?, extension = ?, cidnum = ?, destination = ?,
                 alertinfo = ?, ringing = ?, grppre = ?, pricid = ?,
-                delay_answer = COALESCE(?, delay_answer)
+                delay_answer = COALESCE(?, delay_answer),
+                mohclass = COALESCE(?, mohclass)
             WHERE (extension = ? OR extension = ? OR (extension IS NULL AND ? = ''))
               AND (cidnum = ? OR cidnum = ? OR (cidnum IS NULL AND ? = ''))
             LIMIT 1
@@ -23805,6 +23932,7 @@ app.put('/api/config/routes/inbound', async (req, res) => {
             desc, ext, cid, dest,
             alertInfoVal, ringingVal, grpPreVal, priCidVal,
             (delay_answer !== undefined && delay_answer !== null && String(delay_answer).trim() !== '') ? delayAnswerVal : null,
+            mohProvided ? mohVal : null,
             origExt, rawOrigExt, origExt,
             origCid, rawOrigCid, origCid
         ]);
@@ -24105,10 +24233,11 @@ app.delete('/api/config/ivrs/:id', async (req, res) => {
 app.get('/api/config/routes/outbound', async (req, res) => {
     try {
         const [routesRows] = await pool.query(`
-            SELECT r.route_id, r.name, r.outcid, r.outcid_mode, COALESCE(MIN(s.seq), 9999) AS seq
+            SELECT r.route_id, r.name, r.outcid, r.outcid_mode, COALESCE(NULLIF(r.mohclass, ''), 'default') AS mohclass,
+                   COALESCE(MIN(s.seq), 9999) AS seq
             FROM \`asterisk\`.\`outbound_routes\` r
             LEFT JOIN \`asterisk\`.\`outbound_route_sequence\` s ON s.route_id = r.route_id
-            GROUP BY r.route_id, r.name
+            GROUP BY r.route_id, r.name, r.mohclass
             ORDER BY seq ASC, r.route_id ASC /* ORDER BY COALESCE(s.seq, 9999) ASC */
         `);
         const [patternsRows] = await pool.query(`
@@ -24146,6 +24275,7 @@ app.get('/api/config/routes/outbound', async (req, res) => {
                 name: r.name,
                 outcid: r.outcid || '',
                 outcid_mode: r.outcid_mode || '',
+                mohclass: r.mohclass || 'default',
                 seq: r.seq,
                 patterns,
                 trunks
@@ -24209,9 +24339,13 @@ app.post('/api/config/routes/outbound/reorder', async (req, res) => {
 // POST /api/config/routes/outbound - Create Outbound Route
 app.post('/api/config/routes/outbound', async (req, res) => {
     try {
-        const { name, outcid, outcid_mode, patterns, trunks } = req.body;
+        const { name, outcid, outcid_mode, patterns, trunks, mohclass } = req.body;
         if (!name || !name.trim()) {
             return res.status(400).json({ success: false, error: 'Route Name is required.' });
+        }
+        const mohVal = normalizeMohClass(mohclass, { fallback: 'default' });
+        if (mohVal === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
         }
         if (!trunks || !Array.isArray(trunks) || trunks.length === 0) {
             return res.status(400).json({ success: false, error: 'At least one Trunk in sequence is required.' });
@@ -24255,8 +24389,8 @@ app.post('/api/config/routes/outbound', async (req, res) => {
 
             const [rResult] = await conn.query(`
                 INSERT INTO \`asterisk\`.\`outbound_routes\` (name, outcid, outcid_mode, password, emergency_route, intracompany_route, mohclass)
-                VALUES (?, ?, ?, '', '', '', 'default')
-            `, [routeName, routeCid, routeCidMode]);
+                VALUES (?, ?, ?, '', '', '', ?)
+            `, [routeName, routeCid, routeCidMode, mohVal]);
             routeId = rResult.insertId;
 
             for (const p of cleanedPatterns) {
@@ -24305,9 +24439,14 @@ app.post('/api/config/routes/outbound', async (req, res) => {
 app.put('/api/config/routes/outbound/:route_id', async (req, res) => {
     try {
         const routeId = parseInt(req.params.route_id, 10);
-        const { name, outcid, outcid_mode, patterns, trunks } = req.body;
+        const { name, outcid, outcid_mode, patterns, trunks, mohclass } = req.body;
         if (!name || !name.trim()) {
             return res.status(400).json({ success: false, error: 'Route Name is required.' });
+        }
+        const mohProvided = mohclass !== undefined && mohclass !== null && String(mohclass).trim() !== '';
+        const mohVal = mohProvided ? normalizeMohClass(mohclass, { fallback: 'default' }) : null;
+        if (mohProvided && mohVal === null) {
+            return res.status(400).json({ success: false, error: 'Invalid Music On Hold class.' });
         }
         if (!patterns || !Array.isArray(patterns) || patterns.length === 0) {
             return res.status(400).json({ success: false, error: 'At least one Dial Pattern is required.' });
@@ -24354,9 +24493,9 @@ app.put('/api/config/routes/outbound/:route_id', async (req, res) => {
             }
             await conn.query(`
                 UPDATE \`asterisk\`.\`outbound_routes\`
-                SET name = ?, outcid = ?, outcid_mode = ?
+                SET name = ?, outcid = ?, outcid_mode = ?, mohclass = COALESCE(?, mohclass)
                 WHERE route_id = ?
-            `, [routeName, routeCid, routeCidMode, routeId]);
+            `, [routeName, routeCid, routeCidMode, mohProvided ? mohVal : null, routeId]);
 
             await conn.query('DELETE FROM `asterisk`.`outbound_route_patterns` WHERE route_id = ?', [routeId]);
             for (const p of cleanedPatterns) {
@@ -26030,6 +26169,14 @@ app.post('/api/config/modem/reset', async (req, res) => {
 const MOH_ROOT = '/var/lib/asterisk/moh';
 const MOH_CONF_FILE = '/etc/asterisk/musiconhold_additional.conf';
 
+function normalizeMohClass(value, { allowRing = false, fallback = 'default' } = {}) {
+    let categories = ['default', 'none'];
+    try {
+        categories = parseMohConf().map(c => c.name);
+    } catch (_) {}
+    return normalizeMohClassShared(value, categories, { allowRing, fallback });
+}
+
 function parseMohConf() {
     const categories = [];
     if (!fs.existsSync(MOH_CONF_FILE)) {
@@ -26298,8 +26445,42 @@ app.delete('/api/config/moh/category/:name', requireAuth, async (req, res) => {
             try { fs.rmSync(catDir, { recursive: true, force: true }); } catch (_) {}
         }
 
+        // Reset any PBX references pointing to the deleted MoH category so
+        // Asterisk and future edits do not encounter a dangling class name.
+        let resetCount = 0;
+        try {
+            const [affectedExts] = await pool.query('SELECT extension FROM `asterisk`.`users` WHERE mohclass = ?', [catName]);
+            if (affectedExts.length) {
+                await pool.query("UPDATE `asterisk`.`users` SET mohclass = 'Ring' WHERE mohclass = ?", [catName]);
+                for (const row of affectedExts) {
+                    const extNum = String(row.extension || '').trim();
+                    if (/^\d+$/.test(extNum)) {
+                        await execFileAsync(ASTERISK_BIN, ['-rx', `database put AMPUSER ${extNum}/mohclass Ring`]).catch(() => {});
+                    }
+                }
+                resetCount += affectedExts.length;
+            }
+            const [inRes] = await pool.query("UPDATE `asterisk`.`incoming` SET mohclass = 'default' WHERE mohclass = ?", [catName]);
+            resetCount += inRes.affectedRows || 0;
+            const [outRes] = await pool.query("UPDATE `asterisk`.`outbound_routes` SET mohclass = 'default' WHERE mohclass = ?", [catName]);
+            resetCount += outRes.affectedRows || 0;
+            const [rgRes] = await pool.query("UPDATE `asterisk`.`ringgroups` SET ringing = 'Ring' WHERE ringing = ?", [catName]);
+            resetCount += rgRes.affectedRows || 0;
+            const [qRes] = await pool.query("UPDATE `asterisk`.`queues_details` SET data = 'default' WHERE keyword IN ('music', 'musicclass') AND data = ?", [catName]);
+            resetCount += qRes.affectedRows || 0;
+        } catch (cleanupErr) {
+            console.error(`MoH category '${catName}' reference cleanup error:`, cleanupErr.message);
+        }
+
         try { execSync(`${ASTERISK_BIN} -rx "moh reload"`); } catch (_) {}
-        res.json({ success: true, message: `MoH Category '${catName}' deleted successfully.` });
+        if (resetCount > 0) {
+            if (typeof syncExtensionMohRoutes === 'function') {
+                await syncExtensionMohRoutes({ reload: false });
+            }
+            await reloadPbxConfigPromise();
+        }
+        const suffix = resetCount > 0 ? ` ${resetCount} reference(s) reset to default.` : '';
+        res.json({ success: true, resetCount, message: `MoH Category '${catName}' deleted successfully.${suffix}` });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }

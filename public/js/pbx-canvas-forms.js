@@ -146,6 +146,7 @@
                 dnd: text(data.dnd || 'user_choice'),
                 disable_outbound_ringing_cancel: text(data.disable_outbound_ringing_cancel || '0'),
                 show_dongle_number: text(data.show_dongle_number || '0'),
+                mohclass: text(data.mohclass || 'Ring'),
                 is_group_admin: Boolean(data.is_group_admin),
                 title: text(data.title),
                 emp_group: text(data.emp_group),
@@ -163,6 +164,10 @@
                     { name: 'voicemail', label: 'Voicemail option', type: 'select', options: [
                         { value: 'novm', label: 'Disabled (No voicemail)' },
                         { value: 'default', label: 'Enabled (Voicemail active)' }
+                    ] },
+                    { name: 'mohclass', label: 'Music on hold / ringing', type: 'select', wide: true, options: [
+                        { value: 'Ring', label: 'Ring (default ringtone)' },
+                        ...mohOptions(ctx, data.mohclass && data.mohclass !== 'Ring' ? data.mohclass : '')
                     ] }
                 ] },
                 { title: 'AI voice processing & audio DSP', fields: [
@@ -207,7 +212,7 @@
                 extension: text(v.extension), name: text(v.name), secret: text(v.secret), tech: v.tech,
                 voicemail: v.voicemail, denoise: v.denoise, vad_gate: v.vad_gate, vad_db: v.vad_db, agc: v.agc,
                 auto_answer: v.auto_answer, dnd: v.dnd, disable_outbound_ringing_cancel: v.disable_outbound_ringing_cancel,
-                show_dongle_number: v.show_dongle_number,
+                show_dongle_number: v.show_dongle_number, mohclass: v.mohclass,
                 is_group_admin: Boolean(v.is_group_admin), title: text(v.title), emp_group: text(v.emp_group), photo: text(v.photo)
             });
             validate = v => {
@@ -223,7 +228,7 @@
             values = {
                 description: text(data.description), extension: text(data.extension), cidnum: text(data.cidnum),
                 destination: text(data.destination) || 'app-blackhole,hangup,1',
-                alertinfo: text(data.alertinfo), ringing: text(data.ringing),
+                alertinfo: text(data.alertinfo), ringing: text(data.ringing), mohclass: text(data.mohclass || 'default'),
                 grppre: text(data.grppre), pricid: text(data.pricid), delay_answer: text(data.delay_answer || 0)
             };
             sections = [
@@ -238,6 +243,7 @@
                 { title: 'Advanced routing options', fields: [
                     { name: 'alertinfo', label: 'Alert info', type: 'text' },
                     { name: 'ringing', label: 'Ringing', type: 'text' },
+                    { name: 'mohclass', label: 'Music on hold', type: 'select', options: mohOptions(ctx, data.mohclass) },
                     { name: 'grppre', label: 'Group prefix', type: 'text' },
                     { name: 'pricid', label: 'Private caller ID', type: 'text' },
                     { name: 'delay_answer', label: 'Answer delay (seconds)', type: 'number', min: 0 }
@@ -251,6 +257,7 @@
                 } : {}),
                 description: text(v.description), extension: text(v.extension), cidnum: text(v.cidnum),
                 destination: text(v.destination), alertinfo: text(v.alertinfo), ringing: text(v.ringing),
+                mohclass: text(v.mohclass || 'default'),
                 grppre: text(v.grppre), pricid: text(v.pricid), delay_answer: text(v.delay_answer || 0)
             });
             validate = v => !text(v.destination) ? 'Destination is required.' : '';
@@ -260,6 +267,7 @@
         if (type === 'outbound') {
             values = {
                 name: text(data.name), outcid: text(data.outcid), outcid_mode: text(data.outcid_mode),
+                mohclass: text(data.mohclass || 'default'),
                 patterns: Array.isArray(data.patterns) && data.patterns.length
                     ? data.patterns.map(p => ({ prefix: p.prefix || '', pattern: p.pattern || '', cid: p.cid || '', prepend: p.prepend || '' }))
                     : [{ prefix: '', pattern: 'X.', cid: '', prepend: '' }],
@@ -271,7 +279,8 @@
                     { name: 'outcid', label: 'Route CID (optional)', type: 'text' },
                     { name: 'outcid_mode', label: 'Route CID behavior', type: 'select', options: [
                         { value: '', label: 'Use extension caller ID' }, { value: 'override_extension', label: 'Override extension caller ID' }
-                    ] }
+                    ] },
+                    { name: 'mohclass', label: 'Music on hold', type: 'select', options: mohOptions(ctx, data.mohclass) }
                 ] },
                 { title: 'Dial patterns & prefix rules', fields: [
                     { name: 'patterns', label: 'Dial patterns', type: 'patterns', required: true }
@@ -284,7 +293,7 @@
                 ? { method: 'PUT', url: `/api/config/routes/outbound/${encodeURIComponent(data.route_id || node.refId)}` }
                 : { method: 'POST', url: '/api/config/routes/outbound' };
             payload = v => ({
-                name: text(v.name), outcid: text(v.outcid), outcid_mode: text(v.outcid_mode),
+                name: text(v.name), outcid: text(v.outcid), outcid_mode: text(v.outcid_mode), mohclass: v.mohclass,
                 patterns: (v.patterns || []).filter(p => text(p.pattern)), trunks: (v.trunks || []).map(Number).filter(Number.isFinite)
             });
             validate = v => {

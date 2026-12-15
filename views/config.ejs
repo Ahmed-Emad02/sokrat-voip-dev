@@ -2158,6 +2158,13 @@ function isTabAllowed(tabName) {
                                 </select>
                             </div>
                         </div>
+                        <div class="pt-1">
+                            <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="extMohclass"><%= isRtl ? 'الموسيقى أثناء الانتظار / الرنين' : 'Music on Hold / Ringing' %></label>
+                            <select id="extMohclass" class="config-input w-full text-xs font-semibold">
+                                <option value="Ring" selected><%= isRtl ? 'نغمة الرنين (افتراضي)' : 'Ring (Default Ringtone)' %></option>
+                            </select>
+                            <p class="mt-1 text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'عند اختيار فئة موسيقى يسمعها المتصل أثناء رنين هذه التحويلة أو انتظاره لها بدلاً من نغمة الرنين.' : 'When set to a MoH category, callers hear that music instead of ringback while this extension rings or holds them.' %></p>
+                        </div>
 
                         <!-- Audio DSP & AI Noise Suppression Controls Sub-Card -->
                         <div class="mt-3.5 pt-3.5 border-t border-cyan-500/20">
@@ -3268,6 +3275,13 @@ function isTabAllowed(tabName) {
                             <div id="inDestComponentContainer"></div>
                             <input type="hidden" id="inDestination" required>
                         </div>
+                        <div class="pt-1">
+                            <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="inMohclass"><%= isRtl ? 'الموسيقى أثناء الانتظار (Music On Hold)' : 'Music on Hold' %></label>
+                            <select id="inMohclass" class="config-input w-full text-xs font-semibold">
+                                <option value="default" selected><%= isRtl ? 'default (الموسيقى الافتراضية)' : 'default (Default MoH)' %></option>
+                            </select>
+                            <p class="mt-1 text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'فئة الموسيقى التي يسمعها المتصل عند وضعه في الانتظار أو أثناء التحويل لهذا المسار.' : 'Music played to callers from this inbound route while they are on hold or being transferred.' %></p>
+                        </div>
                     </div>
 
                 </div>
@@ -3331,6 +3345,13 @@ function isTabAllowed(tabName) {
                                 </label>
                                 <p class="text-[9px] text-[var(--text-muted)] mt-0.5"><%= isRtl ? 'تجاهل هوية التحويلة وفرض هوية المسار أعلاه' : 'Ignore extension CID in favor of this Route CID' %></p>
                             </div>
+                        </div>
+                        <div class="pt-1">
+                            <label class="block text-[11px] font-bold text-[var(--text-secondary)] uppercase mb-1" for="outMohclass"><%= isRtl ? 'الموسيقى أثناء الانتظار (Music On Hold)' : 'Music on Hold' %></label>
+                            <select id="outMohclass" class="config-input w-full text-xs font-semibold">
+                                <option value="default" selected><%= isRtl ? 'default (الموسيقى الافتراضية)' : 'default (Default MoH)' %></option>
+                            </select>
+                            <p class="mt-1 text-[10px] text-[var(--text-muted)]"><%= isRtl ? 'فئة الموسيقى التي يسمعها الطرف الآخر عند وضعه في الانتظار أثناء المكالمات الصادرة عبر هذا المسار.' : 'Music played to the remote party when placed on hold during calls made through this outbound route.' %></p>
                         </div>
                     </div>
 

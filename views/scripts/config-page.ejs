@@ -1708,7 +1708,7 @@
                             </td>
                         `;
                         tr.querySelector('[data-action="edit"]').addEventListener('click', () => {
-                            editExtension(ext.extension, ext.name, ext.secret, ext.voicemail, ext.tech, ext.denoise, ext.vad_gate, ext.vad_db, ext.agc, ext.jb_mode, ext.jb_max_ms, ext.jb_resync_ms, ext.jb_target_extra_ms, ext.auto_answer, ext.dnd, ext.disable_outbound_ringing_cancel);
+                            editExtension(ext.extension, ext.name, ext.secret, ext.voicemail, ext.tech, ext.denoise, ext.vad_gate, ext.vad_db, ext.agc, ext.jb_mode, ext.jb_max_ms, ext.jb_resync_ms, ext.jb_target_extra_ms, ext.auto_answer, ext.dnd, ext.disable_outbound_ringing_cancel, ext.mohclass);
                         });
                         tr.querySelector('[data-action="delete"]').addEventListener('click', () => {
                             deleteExtension(ext.extension);
@@ -1963,6 +1963,7 @@
             document.getElementById('extJbResync').value = '1000';
             document.getElementById('extJbTarget').value = '40';
             updateJitterBufferUi();
+            populateExtensionMohDropdown('Ring');
             resetEmployeeProfileFields();
             try {
                 await loadEmployeeGroups();
@@ -1970,9 +1971,12 @@
                 showToast(error.message, 'error');
             }
             openModal('extensionModal');
+            if (typeof ensureAllConfigListsLoaded === 'function') {
+                ensureAllConfigListsLoaded().then(() => populateExtensionMohDropdown(document.getElementById('extMohclass')?.value || 'Ring')).catch(() => {});
+            }
         }
 
-        async function editExtension(extNum, name, secret, voicemail, tech, denoise, vadGate, vadDb, agc, jbMode, jbMax, jbResync, jbTarget, autoAnswer, dnd, disableCancel) {
+        async function editExtension(extNum, name, secret, voicemail, tech, denoise, vadGate, vadDb, agc, jbMode, jbMax, jbResync, jbTarget, autoAnswer, dnd, disableCancel, mohclass) {
             document.getElementById('extModalTitle').textContent = (isRtl ? 'تعديل التحويلة ' : 'Edit Extension ') + extNum;
             document.getElementById('extEditMode').value = 'true';
             document.getElementById('extNum').value = extNum;
@@ -1993,6 +1997,8 @@
             if (document.getElementById('extAutoAnswer')) document.getElementById('extAutoAnswer').value = ['user_choice', 'force_on', 'force_off'].includes(autoAnswer) ? autoAnswer : 'user_choice';
             if (document.getElementById('extDnd')) document.getElementById('extDnd').value = ['user_choice', 'force_on', 'force_off'].includes(dnd) ? dnd : 'user_choice';
             if (document.getElementById('extCancel')) document.getElementById('extCancel').value = (disableCancel === '1' || disableCancel === 1 || disableCancel === true) ? '1' : '0';
+            const selectedMohclass = mohclass || 'Ring';
+            populateExtensionMohDropdown(selectedMohclass);
             document.getElementById('extVoicemail').dispatchEvent(new Event('change', { bubbles: true }));
             document.getElementById('extTech').dispatchEvent(new Event('change', { bubbles: true }));
             document.getElementById('extDenoise').dispatchEvent(new Event('change', { bubbles: true }));
@@ -2030,6 +2036,9 @@
                 showToast(error.message, 'error');
             }
             openModal('extensionModal');
+            if (typeof ensureAllConfigListsLoaded === 'function') {
+                ensureAllConfigListsLoaded().then(() => populateExtensionMohDropdown(document.getElementById('extMohclass')?.value || selectedMohclass)).catch(() => {});
+            }
         }
 
         async function saveExtension(event) {
@@ -2047,6 +2056,7 @@
             const autoAnswer = document.getElementById('extAutoAnswer')?.value || 'user_choice';
             const dnd = document.getElementById('extDnd')?.value || 'user_choice';
             const disableCancel = document.getElementById('extCancel')?.value || '0';
+            const mohclass = document.getElementById('extMohclass')?.value || 'Ring';
             const saveButton = document.getElementById('extSaveBtn');
             let extensionCreated = false;
 
@@ -2086,7 +2096,8 @@
                         jb_target_extra_ms: parseInt(document.getElementById('extJbTarget').value, 10),
                         auto_answer: autoAnswer,
                         dnd: dnd,
-                        disable_outbound_ringing_cancel: parseInt(disableCancel, 10)
+                        disable_outbound_ringing_cancel: parseInt(disableCancel, 10),
+                        mohclass
                     })
                 });
                 const data = await response.json();
@@ -2569,19 +2580,80 @@
             });
         }
 
-        function populateMohRingGroupDropdown() {
-            const sel = document.getElementById('rgRinging');
+        function mohCategoryList() {
+            const cats = typeof loadedMohCategories !== 'undefined' && Array.isArray(loadedMohCategories) ? loadedMohCategories : [];
+            const list = cats.map(cat => {
+                if (typeof cat === 'string') return { name: cat, fileCount: undefined };
+                if (!cat || !cat.name) return null;
+                return { name: cat.name, fileCount: cat.fileCount };
+            }).filter(Boolean);
+            if (!list.some(c => c.name === 'default')) list.unshift({ name: 'default', fileCount: undefined });
+            if (!list.some(c => c.name === 'none')) list.push({ name: 'none', fileCount: undefined });
+            return list;
+        }
+
+        function populateMohSelect(selectId, selected, includeRing = false) {
+            const sel = document.getElementById(selectId);
             if (!sel) return;
-            const currentVal = sel.value || 'Ring';
-            sel.innerHTML = `<option value="Ring">${isRtl ? 'نغمة الرنين (افتراضي)' : 'Ring (Default Ringtone)'}</option>`;
-            const mohList = typeof loadedMohCategories !== 'undefined' ? loadedMohCategories : [];
-            mohList.forEach(cat => {
+            const current = selected !== undefined ? selected : (sel.value || (includeRing ? 'Ring' : 'default'));
+            const wanted = current !== undefined && current !== null && String(current).trim() !== ''
+                ? String(current).trim()
+                : (includeRing ? 'Ring' : 'default');
+            const options = [];
+            if (includeRing) {
+                options.push({ value: 'Ring', label: isRtl ? 'نغمة الرنين (افتراضي)' : 'Ring (Default Ringtone)' });
+            }
+            mohCategoryList().forEach(cat => {
+                const count = cat.fileCount !== undefined ? ` (${cat.fileCount} ${isRtl ? 'مقاطع' : 'tracks'})` : '';
+                options.push({
+                    value: cat.name,
+                    label: `${isRtl ? 'موسيقى الانتظار:' : 'Music on Hold:'} ${cat.name}${count}`
+                });
+            });
+            if (wanted && !options.some(o => o.value === wanted)) {
+                options.push({ value: wanted, label: wanted });
+            }
+            sel.innerHTML = '';
+            options.forEach(o => {
                 const opt = document.createElement('option');
-                opt.value = cat.name;
-                opt.textContent = `${isRtl ? 'موسيقى الانتظار:' : 'Music on Hold:'} ${cat.name}${cat.fileCount !== undefined ? ` (${cat.fileCount} ${isRtl ? 'مقاطع' : 'tracks'})` : ''}`;
+                opt.value = o.value;
+                opt.textContent = o.label;
                 sel.appendChild(opt);
             });
-            sel.value = currentVal;
+            sel.value = wanted;
+            if (typeof window.syncConfigDropdownTrigger === 'function') {
+                window.syncConfigDropdownTrigger(sel);
+            }
+        }
+
+        function populateMohRingGroupDropdown(selected) {
+            const sel = document.getElementById('rgRinging');
+            const desired = selected !== undefined ? selected : (sel ? (sel.value || 'Ring') : 'Ring');
+            populateMohSelect('rgRinging', desired, true);
+        }
+
+        function populateQueueMohDropdown(selected) {
+            const sel = document.getElementById('queueMoh');
+            const desired = selected !== undefined ? selected : (sel ? (sel.value || 'default') : 'default');
+            populateMohSelect('queueMoh', desired, false);
+        }
+
+        function populateInboundMohDropdown(selected) {
+            const sel = document.getElementById('inMohclass');
+            const desired = selected !== undefined ? selected : (sel ? (sel.value || 'default') : 'default');
+            populateMohSelect('inMohclass', desired, false);
+        }
+
+        function populateExtensionMohDropdown(selected) {
+            const sel = document.getElementById('extMohclass');
+            const desired = selected !== undefined ? selected : (sel ? (sel.value || 'Ring') : 'Ring');
+            populateMohSelect('extMohclass', desired, true);
+        }
+
+        function populateOutboundMohDropdown(selected) {
+            const sel = document.getElementById('outMohclass');
+            const desired = selected !== undefined ? selected : (sel ? (sel.value || 'default') : 'default');
+            populateMohSelect('outMohclass', desired, false);
         }
 
         function fetchRingGroups() {
@@ -3068,7 +3140,7 @@
             document.getElementById('queueNum').disabled = false;
             document.getElementById('queueForm').reset();
             document.getElementById('queueStrategy').value = 'rrmemory';
-            document.getElementById('queueMoh').value = 'default';
+            populateQueueMohDropdown('default');
             document.getElementById('queueAnnMsg').value = '0';
             document.getElementById('queueRecording').value = 'yes';
             document.getElementById('queueMaxWait').value = '0';
@@ -3117,7 +3189,7 @@
             document.getElementById('queueNum').disabled = true;
             document.getElementById('queueDesc').value = q.descr || '';
             document.getElementById('queueStrategy').value = q.strategy || 'rrmemory';
-            document.getElementById('queueMoh').value = q.musicclass || 'default';
+            populateQueueMohDropdown(q.musicclass || 'default');
             document.getElementById('queueRecording').value = (q.monitor_type === 'bgrnd' || q.monitor_type === 'yes') ? 'yes' : (q.monitor_type === '' ? 'no' : 'yes');
             document.getElementById('queueMaxWait').value = q.maxwait || 0;
             document.getElementById('queueAgentTimeout').value = q.timeout || 15;
@@ -5096,7 +5168,7 @@
         function editInboundRouteByIndex(idx) {
             const r = (loadedInboundRoutesList || [])[idx];
             if (r) {
-                editInboundRoute(r.extension || '', r.cidnum || '', r.description || '', r.destination || '');
+                editInboundRoute(r.extension || '', r.cidnum || '', r.description || '', r.destination || '', r.mohclass || 'default');
             } else {
                 openInboundModal();
             }
@@ -5132,10 +5204,12 @@
                 if (inDesc) inDesc.value = "";
                 const inDest = document.getElementById('inDestination');
                 if (inDest) inDest.value = "app-blackhole,hangup,1";
+                populateInboundMohDropdown('default');
                 initDestinationSelectInstances();
                 if (inboundDestSelectInstance) inboundDestSelectInstance.setDialplan('app-blackhole,hangup,1');
                 if (typeof ensureAllConfigListsLoaded === 'function') {
                     ensureAllConfigListsLoaded().then(() => {
+                        populateInboundMohDropdown(document.getElementById('inMohclass')?.value || 'default');
                         if (inboundDestSelectInstance) inboundDestSelectInstance.setDialplan('app-blackhole,hangup,1');
                     }).catch(() => {});
                 }
@@ -5145,7 +5219,7 @@
             }
         }
 
-        function editInboundRoute(extension, cidnum, description, destination) {
+        function editInboundRoute(extension, cidnum, description, destination, mohclass) {
             try {
                 openModal('inboundModal');
                 const title = document.getElementById('inboundModalTitle');
@@ -5169,10 +5243,13 @@
                 const inDest = document.getElementById('inDestination');
                 const targetDest = destination || 'app-blackhole,hangup,1';
                 if (inDest) inDest.value = targetDest;
+                const targetMoh = mohclass || 'default';
+                populateInboundMohDropdown(targetMoh);
                 initDestinationSelectInstances();
                 if (inboundDestSelectInstance) inboundDestSelectInstance.setDialplan(targetDest);
                 if (typeof ensureAllConfigListsLoaded === 'function') {
                     ensureAllConfigListsLoaded().then(() => {
+                        populateInboundMohDropdown(document.getElementById('inMohclass')?.value || targetMoh);
                         if (inboundDestSelectInstance) inboundDestSelectInstance.setDialplan(targetDest);
                     }).catch(() => {});
                 }
@@ -5193,6 +5270,7 @@
             const extension = document.getElementById('inExtension').value.trim();
             const cidnum = document.getElementById('inCidNum') ? document.getElementById('inCidNum').value.trim() : '';
             const destination = document.getElementById('inDestination').value.trim();
+            const mohclass = document.getElementById('inMohclass') ? document.getElementById('inMohclass').value.trim() || 'default' : 'default';
 
             if (!destination) {
                 showToast(isRtl ? 'يرجى اختيار الوجهة.' : 'Please select a destination.', 'error');
@@ -5223,7 +5301,7 @@
             const url = '/api/config/routes/inbound';
             const method = isEdit ? 'PUT' : 'POST';
 
-            const bodyData = { description, extension, cidnum, destination };
+            const bodyData = { description, extension, cidnum, destination, mohclass };
             if (method === 'PUT') {
                 bodyData.originalExtension = editExt;
                 bodyData.originalCidnum = editCid;
@@ -5688,7 +5766,7 @@
         function editOutboundRouteByIndex(idx) {
             const r = (loadedOutboundRoutesList || [])[idx] || (loadedOutboundRoutesList || []).find(x => String(x.route_id) === String(idx));
             if (r) {
-                editOutboundRoute(r.route_id, r.name, r.patterns, r.trunks, r.outcid, r.outcid_mode);
+                editOutboundRoute(r.route_id, r.name, r.patterns, r.trunks, r.outcid, r.outcid_mode, r.mohclass || 'default');
             } else {
                 openOutboundModal();
             }
@@ -5715,6 +5793,7 @@
             document.getElementById('outboundForm').reset();
             if (document.getElementById('outCid')) document.getElementById('outCid').value = '';
             if (document.getElementById('outCidOverride')) document.getElementById('outCidOverride').checked = false;
+            populateOutboundMohDropdown('default');
             // New routes start with the standard Egyptian patterns; the user can edit/remove them.
             modalPatternsList = (Array.isArray(DEFAULT_OUTBOUND_DIAL_PATTERNS) ? DEFAULT_OUTBOUND_DIAL_PATTERNS : [])
                 .map(p => ({ ...p }));
@@ -5728,15 +5807,20 @@
 
             renderModalPatterns();
             renderModalTrunksSequence();
+            if (typeof ensureAllConfigListsLoaded === 'function') {
+                ensureAllConfigListsLoaded().then(() => populateOutboundMohDropdown(document.getElementById('outMohclass')?.value || 'default')).catch(() => {});
+            }
         }
 
-        function editOutboundRoute(routeId, name, patterns, trunks, outcid = '', outcid_mode = '') {
+        function editOutboundRoute(routeId, name, patterns, trunks, outcid = '', outcid_mode = '', mohclass = 'default') {
             openModal('outboundModal');
             document.getElementById('outboundModalTitle').textContent = (isRtl ? 'تعديل المسار الصادر ' : 'Edit Outbound Route ') + (name || '');
             document.getElementById('outboundEditId').value = routeId;
             document.getElementById('outName').value = name || '';
             if (document.getElementById('outCid')) document.getElementById('outCid').value = outcid || '';
             if (document.getElementById('outCidOverride')) document.getElementById('outCidOverride').checked = (outcid_mode === 'override_extension');
+            const selectedOutMoh = mohclass || 'default';
+            populateOutboundMohDropdown(selectedOutMoh);
             editingPatternIndex = -1;
 
             const btn = document.getElementById('addPatternBtn');
@@ -5762,6 +5846,9 @@
 
             renderModalPatterns();
             renderModalTrunksSequence();
+            if (typeof ensureAllConfigListsLoaded === 'function') {
+                ensureAllConfigListsLoaded().then(() => populateOutboundMohDropdown(document.getElementById('outMohclass')?.value || selectedOutMoh)).catch(() => {});
+            }
         }
 
         function saveOutboundRoute(e) {
@@ -5791,6 +5878,7 @@
 
             const outcid = document.getElementById('outCid') ? document.getElementById('outCid').value.trim() : '';
             const outcid_mode = (document.getElementById('outCidOverride') && document.getElementById('outCidOverride').checked) ? 'override_extension' : '';
+            const mohclass = document.getElementById('outMohclass') ? document.getElementById('outMohclass').value : 'default';
 
             fetch(url, {
                 method,
@@ -5799,6 +5887,7 @@
                     name,
                     outcid,
                     outcid_mode,
+                    mohclass,
                     patterns: modalPatternsList,
                     trunks: modalTrunksSequence
                 })
@@ -6207,21 +6296,21 @@
                     const ext = (loadedExtensionsList || []).find(item => String(item.extension) === String(editId));
                     if (ext) {
                         cleanParams();
-                        editExtension(ext.extension, ext.name, ext.secret, ext.voicemail, ext.tech, ext.denoise, ext.vad_gate, ext.vad_db, ext.agc, ext.jb_mode, ext.jb_max_ms, ext.jb_resync_ms, ext.jb_target_extra_ms, ext.auto_answer, ext.dnd, ext.disable_outbound_ringing_cancel);
+                        editExtension(ext.extension, ext.name, ext.secret, ext.voicemail, ext.tech, ext.denoise, ext.vad_gate, ext.vad_db, ext.agc, ext.jb_mode, ext.jb_max_ms, ext.jb_resync_ms, ext.jb_target_extra_ms, ext.auto_answer, ext.dnd, ext.disable_outbound_ringing_cancel, ext.mohclass);
                         return true;
                     }
                 } else if (editType === 'inbound') {
                     const route = (loadedInboundRoutesList || []).find(item => String(item.extension || '') === String(editId) && String(item.cidnum || '') === String(editCid));
                     if (route) {
                         cleanParams();
-                        editInboundRoute(route.extension, route.cidnum, route.description, route.destination);
+                        editInboundRoute(route.extension, route.cidnum, route.description, route.destination, route.mohclass || 'default');
                         return true;
                     }
                 } else if (editType === 'outbound') {
                     const route = (loadedOutboundRoutesList || []).find(item => String(item.route_id) === String(editId));
                     if (route) {
                         cleanParams();
-                        editOutboundRoute(route.route_id, route.name, route.patterns || [], route.trunks || [], route.outcid || '', route.outcid_mode || '');
+                        editOutboundRoute(route.route_id, route.name, route.patterns || [], route.trunks || [], route.outcid || '', route.outcid_mode || '', route.mohclass || 'default');
                         return true;
                     }
                 } else if (editType === 'trunk') {
@@ -9180,6 +9269,10 @@
                     populateMohCategorySelect();
                     renderMohFilesTable();
                     if (typeof populateMohRingGroupDropdown === 'function') populateMohRingGroupDropdown();
+                    if (typeof populateInboundMohDropdown === 'function') populateInboundMohDropdown();
+                    if (typeof populateExtensionMohDropdown === 'function') populateExtensionMohDropdown();
+                    if (typeof populateQueueMohDropdown === 'function') populateQueueMohDropdown();
+                    if (typeof populateOutboundMohDropdown === 'function') populateOutboundMohDropdown();
                 })
                 .catch(err => {
                     showToast('Failed to load Music on Hold data: ' + err.message, 'error');
