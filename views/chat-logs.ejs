@@ -286,7 +286,7 @@ const canExportLogs = typeof canExport !== 'undefined' && canExport;
         }
         document.addEventListener('DOMContentLoaded', () => {
             loadConversations();
-            setInterval(loadConversations, 15000);
+            setInterval(() => { if (!document.hidden) loadConversations(); }, 15000);
         });
     </script>
 </body>

@@ -37,12 +37,15 @@ test('queue join announcement survives the modal repopulation', () => {
     const view = read('views/config.ejs') + read('views/scripts/config-page.ejs');
 
     const populate = view.match(/function populateQueueAnnouncementsDropdown\(([^)]*)\)\s*\{[\s\S]*?\n        \}/);
+    const shared = view.match(/function populateAnnouncementSelect\(([^)]*)\)\s*\{[\s\S]*?\n        \}/);
     assert.ok(populate, 'populateQueueAnnouncementsDropdown must exist');
-    assert.match(populate[0], /desiredValue/, 'it must accept the value to preserve');
-    assert.match(populate[0], /const keep =/, 'it must capture the value before rebuilding options');
-    assert.match(populate[0], /sel\.value = keep/, 'it must restore the value after rebuilding options');
-    assert.match(populate[0], /Missing recording/, 'a deleted recording must stay visible, not silently reset');
-    assert.match(populate[0], /syncConfigDropdownTrigger/, 'the custom dropdown label must be refreshed');
+    assert.ok(shared, 'populateAnnouncementSelect must exist');
+    assert.match(populate[0], /populateAnnouncementSelect\('queueAnnMsg',\s*desiredValue\)/, 'it must delegate desiredValue to shared helper');
+    assert.match(shared[0], /desiredValue/, 'it must accept the value to preserve');
+    assert.match(shared[0], /const keep =/, 'it must capture the value before rebuilding options');
+    assert.match(shared[0], /sel\.value = keep/, 'it must restore the value after rebuilding options');
+    assert.match(shared[0], /Missing recording/, 'a deleted recording must stay visible, not silently reset');
+    assert.match(shared[0], /syncConfigDropdownTrigger/, 'the custom dropdown label must be refreshed');
 
     // Edit must pass the saved id to every repopulation (sync and async).
     const edit = view.match(/function editQueue\(extNum\)\s*\{[\s\S]*?\n        \}/);

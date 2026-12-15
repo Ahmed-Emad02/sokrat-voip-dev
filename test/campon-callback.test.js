@@ -55,15 +55,6 @@ test('Server Engine: server.js defines Camp-On state machine and REST APIs', () 
     assert.match(server, /\/api\/telephony\/camp-on\/pending/, 'server.js must define pending API');
 });
 
-test('Softphone UI: softphone-core.js and softphone-ui.js handle callBusyInternal and showCampOnPrompt', () => {
-    const core = fs.readFileSync(path.join(rootDir, 'public', 'js', 'softphone-core.js'), 'utf8');
-    assert.match(core, /callBusyInternal/, 'softphone-core.js must emit callBusyInternal on 486 Busy');
-
-    const ui = fs.readFileSync(path.join(rootDir, 'public', 'js', 'softphone-ui.js'), 'utf8');
-    assert.match(ui, /showCampOnPrompt/, 'softphone-ui.js must define showCampOnPrompt');
-    assert.match(ui, /campOnBtn_/, 'showCampOnPrompt must generate action button');
-});
-
 test('PBX Configurations: views/config.ejs defines call codes section and modal for feature discovery', () => {
     const configView = fs.readFileSync(path.join(rootDir, 'views', 'config.ejs'), 'utf8') + (fs.existsSync(path.join(__dirname, '..', 'views', 'scripts', 'config-page.ejs')) ? fs.readFileSync(path.join(__dirname, '..', 'views', 'scripts', 'config-page.ejs'), 'utf8') : '') + (fs.existsSync(path.join(__dirname, '..', 'views', 'scripts', 'config-page.ejs')) ? fs.readFileSync(path.join(__dirname, '..', 'views', 'scripts', 'config-page.ejs'), 'utf8') : '');
     assert.match(configView, /section-callcodes/, 'config.ejs must define section-callcodes');

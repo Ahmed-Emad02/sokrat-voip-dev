@@ -99,7 +99,7 @@ const { TenantCallService, normalizeOrigin } = require('./lib/tenant-calls');
 const { SupervisorLineService, normalizeMode: normalizeSuperviseMode, isValidExtension: isValidSuperviseExtension } = require('./lib/supervisor-lines');
 const createCustomersRouter = require('./routes/customers');
 const { CustomerService } = require('./lib/customers');
-const { isRootSession, isAiCampaignRow, canAccessAiCampaign } = require('./lib/ai/access');
+const { isRootSession, isAiCampaignRow } = require('./lib/ai/access');
 const elevenLabsUsage = require('./lib/ai/elevenlabs-usage');
 const agentStatusService = require('./lib/agent-status');
 const { createAgentStatusAutomationRules } = require('./lib/agent-status-automation-rules');
@@ -110,7 +110,7 @@ const { attachChatSocket } = require('./lib/chat/socket');
 const helpRequestsLib = require('./lib/help-requests');
 const chatStore = require('./lib/chat/store');
 const registerCrmLiveSocket = require('./socket/crm-live');
-const { getPhoneVariants, cleanPhoneString } = require('./lib/phone-normalization');
+const { getPhoneVariants, cleanPhoneString, maskPhoneNumber, normalizeDidNumber, normalizeCidNumber } = require('./lib/phone-normalization');
 const { loadContactsCached } = require('./lib/contacts');
 const { MAX_BULK_EXTENSIONS, buildExtensionRange } = require('./lib/extension-bulk');
 const {
@@ -137,7 +137,7 @@ const {
     reconcileWebrtcDevices
 } = require('./lib/webrtc-dial');
 const dialerFollowup = require('./lib/dialer-followup');
-const { resolveRecordingPath, streamRecordingFile, createMediaId } = require('./lib/recordings');
+const { resolveRecordingPath, streamRecordingFile } = require('./lib/recordings');
 const extensionRecordings = require('./lib/extension-recordings');
 const smsHidden = require('./lib/sms-hidden');
 const { attachHistoryRecordings, historyRecordingUrl, lookupSiteRecordings } = require('./lib/cdr-recordings');
@@ -169,11 +169,7 @@ const {
 } = require('./lib/integration-auth');
 const {
     initFederationDb,
-    generateIaxConfig,
-    generateDialplanConfig,
-    ensureAsteriskIncludes,
-    syncFederationAsteriskConfig,
-    formatRemoteDestination
+    syncFederationAsteriskConfig
 } = require('./lib/federation-engine');
 const {
     normalizeNumberingMode,
@@ -203,7 +199,7 @@ const { federationAuthMiddleware, normalizeFederationBaseUrl, API_VERSION: FEDER
 const APP_VERSION = require('./package.json').version;
 let federationHub = null;
 const { syncFeatureCodeHandOff } = require('./lib/feature-code-hand-off');
-const { STATUS_PALETTE, STATUS_ORDER, getStatusStyle, statusTextClass, statusChipClass } = require('./lib/status-palette');
+const { STATUS_PALETTE, STATUS_ORDER, statusTextClass, statusChipClass } = require('./lib/status-palette');
 const { ensureUserActionAudit, createUserActionAudit, listUserActionAudit } = require('./lib/user-action-audit');
 const { canViewUserActionAudit, createUserActionAuditPage } = require('./lib/user-action-audit-page');
 const { capturePbxAuditSnapshot } = require('./lib/pbx-audit-snapshots');
@@ -213,7 +209,6 @@ const { enrichQueueSnapshot } = require('./lib/operator-queue-callers');
 const { parseDongleDevicesOutput } = require('./lib/dongle-devices-output');
 const { deliver: deliverWebhook, resolveSavedSecret } = require('./lib/webhook-delivery');
 const {
-    DEFAULT_CALL_CODES,
     initSokratCallCodes,
     getCallCodes,
     applyCallCodeBackendUpdate,
@@ -362,11 +357,6 @@ const tables = {
     extensionStatusLogs: tableName(ASTERISK_DB, 'extension_status_logs')
 };
 
-function isInternalChannel(channel) {
-    const value = String(channel || '').toUpperCase();
-    return value.startsWith('SIP/') || value.startsWith('PJSIP/') || value.startsWith('IAX2/');
-}
-
 function isTrunkChannel(channel) {
     const value = String(channel || '').toUpperCase();
     return value.startsWith('DONGLE/') || value.startsWith('DAHDI/');
@@ -403,18 +393,6 @@ function classifyCdr(row) {
 
     // 3. Otherwise, Internal
     return { direction: 'INTERNAL', call_scope: 'INTERNAL' };
-}
-
-function isOutboundCdr(row) {
-    return classifyCdr(row).direction === 'OUTBOUND';
-}
-
-function isInboundCdr(row) {
-    return classifyCdr(row).direction === 'INBOUND';
-}
-
-function isInternalCdr(row) {
-    return classifyCdr(row).direction === 'INTERNAL';
 }
 
 // External destination test: any numeric/+ number of 7+ digits.
@@ -456,7 +434,6 @@ const CDR_CALL_SCOPE_CASE = `
 `;
 
 const {
-    CDR_SUPERVISION_SQL,
     CDR_SUPERVISION_MODE_SQL,
     CDR_DISPOSITION_SQL,
     createCdrHistoryFiltersBuilder
@@ -616,6 +593,9 @@ function buildCdrSource(scope, options = {}) {
     };
 }
 app.set('view engine', 'ejs');
+if (process.env.NODE_ENV !== 'development') {
+    app.set('view cache', true);
+}
 app.use((req, res, next) => { res.locals.assetVersion = ASSET_VERSION; next(); });
 
 // Serve pre-compressed JS/CSS from /js and /css. express.static streams files and
@@ -630,6 +610,7 @@ app.use((req, res, next) => {
     const useGzip = !useBrotli && /\bgzip\b/.test(accept);
     if (!useBrotli && !useGzip) return next();
     const urlPath = String(req.path || '').split('?')[0];
+    if (urlPath === '/js/config-page.js') return next();
     if (!urlPath.startsWith('/js/') && !urlPath.startsWith('/css/')) return next();
     if (!STATIC_COMPRESS_RE.test(urlPath)) return next();
     let filePath;
@@ -637,7 +618,16 @@ app.use((req, res, next) => {
         filePath = path.join(__dirname, 'public', decodeURIComponent(urlPath));
         const stat = fs.statSync(filePath);
         if (!stat.isFile()) return next();
-        const key = `${filePath}:${stat.mtimeMs}:${useBrotli ? 'br' : 'gzip'}`;
+        const encoding = useBrotli ? 'br' : 'gzip';
+        const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}-${encoding}"`;
+        const isVersioned = Boolean(req.query && req.query.v && String(req.query.v) === String(ASSET_VERSION));
+        res.setHeader('ETag', etag);
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Cache-Control', isVersioned ? 'public, max-age=31536000, immutable' : 'public, max-age=604800');
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end();
+        }
+        const key = `${filePath}:${stat.mtimeMs}:${encoding}`;
         let compressed = staticCompressCache.get(key);
         if (!compressed) {
             const raw = fs.readFileSync(filePath);
@@ -650,9 +640,7 @@ app.use((req, res, next) => {
         if (!compressed || compressed.length >= stat.size) return next();
         const ext = path.extname(filePath).toLowerCase();
         res.setHeader('Content-Type', ext === '.css' ? 'text/css; charset=utf-8' : ext === '.svg' ? 'image/svg+xml' : 'application/javascript; charset=utf-8');
-        res.setHeader('Content-Encoding', useBrotli ? 'br' : 'gzip');
-        res.setHeader('Vary', 'Accept-Encoding');
-        res.setHeader('Cache-Control', 'public, max-age=604800');
+        res.setHeader('Content-Encoding', encoding);
         res.setHeader('Content-Length', compressed.length);
         return res.end(req.method === 'HEAD' ? undefined : compressed);
     } catch (_) {
@@ -2178,12 +2166,6 @@ function getUserScopedExtensions(req) {
     return parts.length > 0 ? parts : null;
 }
 
-function getUserScopedExtension(req) {
-    const exts = getUserScopedExtensions(req);
-    if (!exts || exts.length === 0) return null;
-    return exts[0];
-}
-
 function getFirstAllowedRoute(perms) {
 if (!perms || !Array.isArray(perms) || perms.length === 0) return null;
 const tabToRoute = {
@@ -2630,18 +2612,6 @@ function normalizeDongleIdentity(value) {
 function normalizeConfiguredDid(value) {
     const did = String(value || '').trim();
     return /^\+?\d{3,30}$/.test(did) ? did : '';
-}
-
-async function deleteAstDbKey(family, key) {
-    const safeKey = normalizeDongleMappingKey(key);
-    if (!safeKey) return;
-    await execFileAsync(ASTERISK_BIN, ['-rx', `database del ${family} ${safeKey}`]);
-}
-
-async function syncDongleDynamicSetting(dongleName, enabled) {
-    const safeDongleName = normalizeDongleMappingKey(dongleName);
-    if (!safeDongleName) return;
-    await execFileAsync(ASTERISK_BIN, ['-rx', `database put DONGLE_SETTINGS ${safeDongleName} ${enabled ? '1' : '0'}`]);
 }
 
 async function setDongleMappingOverride(dongleName, override) {
@@ -3967,14 +3937,6 @@ app.get('/api/extension/v1/presence', requireExtensionSignature(pool), async (re
         return res.status(503).json({ success: false, code: 'presence_unavailable' });
     }
 });
-
-// Root-only configuration for the desktop app features.
-function requireRootApi(req, res, next) {
-    if (!isRootSession(req)) {
-        return res.status(403).json({ success: false, error: 'Root access required.', code: 'root_required' });
-    }
-    return next();
-}
 
 // AI call-quality evaluation and configuration.
 app.use('/api/ai', createAiEvaluationRouter({
@@ -5908,7 +5870,108 @@ function invalidateFederationShellCache() {
     cachedFedRemoteExts = [];
 }
 
+let baseRosterInFlight = null;
+async function loadBaseRosterFresh() {
+    if (baseRosterInFlight) return baseRosterInFlight;
+    baseRosterInFlight = (async () => {
+        const [usersRes, devicesRes, sipRes, psRes, rgRes] = await Promise.all([
+            pool.query(`
+                SELECT u.extension, u.name, ee.photo, ee.title, ee.emp_group, ee.is_group_admin
+                FROM ${tables.users} u
+                LEFT JOIN ${tables.employeeExtras} ee ON u.extension = ee.extension
+            `),
+            pool.query(`SELECT id as extension, tech, dial, description as name FROM ${tables.devices}`).catch(() => [[]]),
+            pool.query(`SELECT DISTINCT id as extension FROM ${tables.sip} WHERE keyword = 'secret' AND id REGEXP '^[0-9]{2,5}$'`).catch(() => [[]]),
+            pool.query(`SELECT DISTINCT id as extension FROM ${tables.psEndpoints} WHERE id REGEXP '^[0-9]{2,5}$'`).catch(() => [[]]),
+            pool.query('SELECT grpnum, description, grplist FROM `asterisk`.`ringgroups`').catch(() => [[]])
+        ]);
+
+        const users = usersRes[0] || [];
+        const devices = devicesRes[0] || [];
+        const sipExts = sipRes[0] || [];
+        const psExts = psRes[0] || [];
+        const rgRows = rgRes[0] || [];
+
+        const deviceTechMap = new Map();
+        devices.forEach(d => {
+            if (d.extension) deviceTechMap.set(String(d.extension), String(d.tech || '').toLowerCase());
+        });
+        psExts.forEach(p => {
+            if (p.extension) deviceTechMap.set(String(p.extension), 'pjsip');
+        });
+
+        const extMap = new Map();
+        users.forEach(u => {
+            if (u.extension && /^\d+$/.test(u.extension)) {
+                const extStr = String(u.extension);
+                const tech = deviceTechMap.get(extStr) || 'sip';
+                const isPjsip = agentStatusService.isPjsipTech(tech);
+                extMap.set(u.extension, {
+                    extension: u.extension,
+                    name: u.name || u.extension,
+                    photo: u.photo,
+                    title: u.title,
+                    emp_group: u.emp_group,
+                    is_group_admin: Boolean(u.is_group_admin === 1 || u.is_group_admin === true || u.is_group_admin === '1'),
+                    tech: tech,
+                    isPjsip: isPjsip
+                });
+            }
+        });
+
+        devices.forEach(d => {
+            if (d.extension && /^\d+$/.test(d.extension) && !extMap.has(d.extension)) {
+                const extStr = String(d.extension);
+                const tech = deviceTechMap.get(extStr) || 'sip';
+                const isPjsip = agentStatusService.isPjsipTech(tech);
+                extMap.set(d.extension, { extension: d.extension, name: d.name || d.extension, photo: null, title: null, emp_group: null, tech: tech, isPjsip: isPjsip });
+            }
+        });
+
+        sipExts.forEach(s => {
+            if (s.extension && /^\d+$/.test(s.extension) && !extMap.has(s.extension)) {
+                extMap.set(s.extension, { extension: s.extension, name: 'Extension ' + s.extension, photo: null, title: null, emp_group: null });
+            }
+        });
+
+        psExts.forEach(p => {
+            if (p.extension && /^\d+$/.test(p.extension) && !extMap.has(p.extension)) {
+                extMap.set(p.extension, { extension: p.extension, name: 'Extension ' + p.extension, photo: null, title: null, emp_group: null });
+            }
+        });
+
+        const ringGroupMap = {};
+        if (rgRows.length) {
+            rgRows.forEach(rg => {
+                const list = String(rg.grplist || '').split(/[-#\s\n,]+/).map(s => s.trim()).filter(Boolean);
+                list.forEach(ext => {
+                    if (!ringGroupMap[ext]) ringGroupMap[ext] = [];
+                    ringGroupMap[ext].push({
+                        grpnum: String(rg.grpnum),
+                        description: String(rg.description || rg.grpnum)
+                    });
+                });
+            });
+        }
+
+        extMap.forEach(emp => {
+            emp.ring_groups = ringGroupMap[emp.extension] || [];
+        });
+
+        const roster = Array.from(extMap.values()).sort((a, b) => parseInt(a.extension, 10) - parseInt(b.extension, 10));
+        cachedBaseRoster = roster;
+        cachedBaseRosterTimestamp = Date.now();
+        return roster;
+    })().finally(() => {
+        baseRosterInFlight = null;
+    });
+    return baseRosterInFlight;
+}
+
 app.use(async (req, res, next) => {
+    if (req.path === '/js/config-page.js') {
+        return next();
+    }
     if (req.path.startsWith('/api/') || req.xhr) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     } else {
@@ -5920,102 +5983,7 @@ app.use(async (req, res, next) => {
         const now = Date.now();
         let roster = cachedBaseRoster;
         if (!roster || (now - cachedBaseRosterTimestamp > 15000)) {
-            const [users] = await pool.query(`
-                SELECT u.extension, u.name, ee.photo, ee.title, ee.emp_group, ee.is_group_admin
-                FROM ${tables.users} u
-                LEFT JOIN ${tables.employeeExtras} ee ON u.extension = ee.extension
-            `);
-
-            let devices = [];
-            const deviceTechMap = new Map();
-            try {
-                const [devRows] = await pool.query(`SELECT id as extension, tech, dial, description as name FROM ${tables.devices}`);
-                devices = devRows;
-                devRows.forEach(d => {
-                    if (d.extension) deviceTechMap.set(String(d.extension), String(d.tech || '').toLowerCase());
-                });
-            } catch (_) {}
-
-            let sipExts = [];
-            try {
-                const [sRows] = await pool.query(`SELECT DISTINCT id as extension FROM ${tables.sip} WHERE keyword = 'secret' AND id REGEXP '^[0-9]{2,5}$'`);
-                sipExts = sRows;
-            } catch (_) {}
-
-            let psExts = [];
-            try {
-                const [psRows] = await pool.query(`SELECT DISTINCT id as extension FROM ${tables.psEndpoints} WHERE id REGEXP '^[0-9]{2,5}$'`);
-                psExts = psRows;
-                psRows.forEach(p => {
-                    if (p.extension) deviceTechMap.set(String(p.extension), 'pjsip');
-                });
-            } catch (_) {}
-
-            const extMap = new Map();
-
-            users.forEach(u => {
-                if (u.extension && /^\d+$/.test(u.extension)) {
-                    const extStr = String(u.extension);
-                    const tech = deviceTechMap.get(extStr) || 'sip';
-                    const isPjsip = agentStatusService.isPjsipTech(tech);
-                    extMap.set(u.extension, {
-                        extension: u.extension,
-                        name: u.name || u.extension,
-                        photo: u.photo,
-                        title: u.title,
-                        emp_group: u.emp_group,
-                        is_group_admin: Boolean(u.is_group_admin === 1 || u.is_group_admin === true || u.is_group_admin === '1'),
-                        tech: tech,
-                        isPjsip: isPjsip
-                    });
-                }
-            });
-
-            devices.forEach(d => {
-                if (d.extension && /^\d+$/.test(d.extension) && !extMap.has(d.extension)) {
-                    const extStr = String(d.extension);
-                    const tech = deviceTechMap.get(extStr) || 'sip';
-                    const isPjsip = agentStatusService.isPjsipTech(tech);
-                    extMap.set(d.extension, { extension: d.extension, name: d.name || d.extension, photo: null, title: null, emp_group: null, tech: tech, isPjsip: isPjsip });
-                }
-            });
-
-            sipExts.forEach(s => {
-                if (s.extension && /^\d+$/.test(s.extension) && !extMap.has(s.extension)) {
-                    extMap.set(s.extension, { extension: s.extension, name: 'Extension ' + s.extension, photo: null, title: null, emp_group: null });
-                }
-            });
-
-            psExts.forEach(p => {
-                if (p.extension && /^\d+$/.test(p.extension) && !extMap.has(p.extension)) {
-                    extMap.set(p.extension, { extension: p.extension, name: 'Extension ' + p.extension, photo: null, title: null, emp_group: null });
-                }
-            });
-
-            let ringGroupMap = {};
-            try {
-                const [rgRows] = await pool.query('SELECT grpnum, description, grplist FROM `asterisk`.`ringgroups`');
-                if (rgRows && rgRows.length) {
-                    rgRows.forEach(rg => {
-                        const list = String(rg.grplist || '').split(/[-#\s\n,]+/).map(s => s.trim()).filter(Boolean);
-                        list.forEach(ext => {
-                            if (!ringGroupMap[ext]) ringGroupMap[ext] = [];
-                            ringGroupMap[ext].push({
-                                grpnum: String(rg.grpnum),
-                                description: String(rg.description || rg.grpnum)
-                            });
-                        });
-                    });
-                }
-            } catch (_) {}
-
-            extMap.forEach(emp => {
-                emp.ring_groups = ringGroupMap[emp.extension] || [];
-            });
-
-            roster = Array.from(extMap.values()).sort((a, b) => parseInt(a.extension, 10) - parseInt(b.extension, 10));
-            cachedBaseRoster = roster;
-            cachedBaseRosterTimestamp = now;
+            roster = await loadBaseRosterFresh();
         }
         let onlineMap = {};
         for (let e of roster) {
@@ -7786,7 +7754,6 @@ app.post('/api/settings/webhook/test', requireAuth, async (req, res) => {
 
 // ── Sokrat Gateway Reverse TLS Tunnel Management (Root Only) ───────────────
 const FRP_CONFIG_PATH = '/etc/frp/frpc.toml';
-const FRP_SERVICE_PATH = '/etc/systemd/system/frpc.service';
 const FRP_BINARY_PATH = '/usr/local/bin/frpc';
 function getFrpTunnelStatus() {
     const fs = require('fs');
@@ -10392,12 +10359,16 @@ async function listVoicemailNoMessageCalls(maxAgeMs = VOICEMAIL_SCAN_TTL_MS) {
 
 // type: 'all' | 'message' | 'no_message'. Newest first.
 async function getVoicemailEntries(type) {
-    const messages = type === 'no_message' ? [] : (await scanVoicemailsCached()).map(m => ({ ...m, kind: 'message' }));
-    let noMessage = [];
-    if (type !== 'message') {
-        try { noMessage = await listVoicemailNoMessageCalls(); }
-        catch (err) { console.error('[Voicemail] No-message call lookup failed:', err.message); }
-    }
+    const [rawMessages, noMessage] = await Promise.all([
+        type === 'no_message' ? Promise.resolve([]) : scanVoicemailsCached(),
+        type === 'message'
+            ? Promise.resolve([])
+            : listVoicemailNoMessageCalls().catch(err => {
+                console.error('[Voicemail] No-message call lookup failed:', err.message);
+                return [];
+            })
+    ]);
+    const messages = rawMessages.map(m => ({ ...m, kind: 'message' }));
     if (!noMessage.length) return messages;
     return [...messages, ...noMessage].sort((a, b) => (b.origtime || 0) - (a.origtime || 0));
 }
@@ -11843,15 +11814,6 @@ app.post('/api/hangup/:extension', requireAuth, requireActionPermission('operato
     }
 });
 
-// POST /api/spy - Originate call spy session (Listen, Whisper, Barge) to supervisor extension
-async function resolveDeviceChannel(ext) {
-    try {
-        const [rows] = await pool.query('SELECT dial, tech FROM `asterisk`.`devices` WHERE id = ?', [ext]);
-        if (rows.length && rows[0].dial) return rows[0].dial;
-    } catch (e) { /* fall back to PJSIP/ */ }
-    return `PJSIP/${ext}`;
-}
-
 // Helper functions for dongle.conf gain management (Modem Conf)
 function parseDongleConfGain() {
     const confPath = '/etc/asterisk/dongle.conf';
@@ -12963,44 +12925,6 @@ function saveSimMappings(mappings) {
     }
 }
 
-// Helper to read all configured numbers from /etc/asterisk/dongle.conf
-function getConfiguredDongleNumbers() {
-    const fs = require('fs');
-    const filePath = '/etc/asterisk/dongle.conf';
-    const numbers = {};
-    if (!fs.existsSync(filePath)) return numbers;
-
-    try {
-        const content = fs.readFileSync(filePath, 'utf8');
-        const lines = content.split(/\r?\n/);
-        let currentDongle = null;
-
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith(';')) continue;
-
-            const sectionMatch = trimmed.match(/^\[(dongle\d+)\]$/i);
-            if (sectionMatch) {
-                currentDongle = sectionMatch[1].toLowerCase();
-                continue;
-            }
-
-            if (currentDongle && (trimmed.toLowerCase().startsWith('number=') || trimmed.toLowerCase().startsWith('exten='))) {
-                const parts = trimmed.split('=');
-                if (parts.length >= 2) {
-                    const num = parts.slice(1).join('=').split(';')[0].trim();
-                    if (num) {
-                        numbers[currentDongle] = num;
-                    }
-                }
-            }
-        }
-    } catch (err) {
-        console.error("GSM MONITOR: Error reading config for numbers:", err);
-    }
-    return numbers;
-}
-
 // Cache IMEI-linked custom trunks and their outbound routes alongside the one-second device cache.
 const DONGLE_ROUTING_CACHE_TTL = 1000;
 let cachedDongleRoutingRows = [];
@@ -13095,60 +13019,6 @@ async function enrichDongleRouting(devices) {
     }
 
     return devices;
-}
-
-async function getDonglesForExtension(extension) {
-    if (!extension) return null;
-    try {
-        const [patterns] = await pool.query(`
-            SELECT p.route_id, p.match_cid
-            FROM \`asterisk\`.\`outbound_route_patterns\` p
-            JOIN \`asterisk\`.\`outbound_routes\` r ON r.route_id = p.route_id
-            LEFT JOIN \`asterisk\`.\`outbound_route_sequence\` s ON s.route_id = r.route_id
-            GROUP BY p.route_id, p.match_cid
-            ORDER BY COALESCE(MIN(s.seq), 9999) ASC, r.route_id ASC
-        `);
-
-        const specificRouteIds = patterns
-            .filter(p => p.match_cid && String(p.match_cid).trim() === String(extension).trim())
-            .map(p => p.route_id);
-
-        let targetRouteIds = [];
-        if (specificRouteIds.length > 0) {
-            targetRouteIds = [...new Set(specificRouteIds)];
-        } else {
-            const genericRouteIds = patterns
-                .filter(p => !p.match_cid || String(p.match_cid).trim() === '')
-                .map(p => p.route_id);
-            targetRouteIds = [...new Set(genericRouteIds)];
-        }
-
-        if (targetRouteIds.length === 0) {
-            return [];
-        }
-
-        const [trunks] = await pool.query(`
-            SELECT t.trunkid, t.name, t.channelid
-            FROM \`asterisk\`.\`outbound_route_trunks\` rt
-            JOIN \`asterisk\`.\`trunks\` t ON t.trunkid = rt.trunk_id
-            WHERE rt.route_id IN (?)
-            ORDER BY rt.seq ASC
-        `, [targetRouteIds]);
-
-        const allowedDongleIdentifiers = new Set();
-        for (const t of trunks) {
-            const str = `${t.channelid || ''} ${t.name || ''}`;
-            const dongleNameMatches = str.match(/dongle\d+/gi) || [];
-            dongleNameMatches.forEach(d => allowedDongleIdentifiers.add(d.toLowerCase()));
-            const imeiMatches = str.match(/\b\d{14,16}\b/g) || [];
-            imeiMatches.forEach(imei => allowedDongleIdentifiers.add(imei));
-        }
-
-        return Array.from(allowedDongleIdentifiers);
-    } catch (err) {
-        console.error('getDonglesForExtension error:', err.message);
-        return [];
-    }
 }
 
 function isDeviceAllowedForDongles(device, allowedDongleIdentifiers) {
@@ -14495,7 +14365,6 @@ async function applyProvisionedSlots(slots, source, authority = {}, options = {}
 // Config reloads never unload the driver, and failed slots roll back only their
 // own fields while successful, unrelated assignments are retained.
 const DONGLE_AUTO_ADOPT_FILE = '/etc/sokrat/dongle-auto-adopt.json';
-const AUTO_ADOPT_SETTLE_MS = 45000;
 const DONGLE_APPLY_SETTLE_MS = 90000;
 
 // Slots whose automatic change was rolled back. An autonomous pass leaves
@@ -16959,20 +16828,6 @@ app.get('/api/gsm-dongles/logs/recent', requireAuth, (req, res) => {
 app.get('/storage', requireAuth, async (req, res) => {
     try {
         const [roster] = await pool.query('SELECT extension, name FROM `asterisk`.`users` ORDER BY CAST(extension AS UNSIGNED) ASC');
-
-        // The desktop app and Chrome extension let an agent go Offline or set
-        // a break status (synq_agent_status), and the admin can force DND
-        // (extension_policies). Both clients reject calls in those states, so
-        // the pacer must not reserve those agents in the first place.
-        const unavailableAgents = new Set();
-        try {
-            const [statusRows] = await pool.query("SELECT extension, status FROM `asterisk`.`synq_agent_status` WHERE status <> 'available'");
-            for (const r of statusRows || []) unavailableAgents.add(String(r.extension).trim());
-        } catch (_) {}
-        try {
-            const [dndRows] = await pool.query("SELECT extension FROM `asterisk`.`extension_policies` WHERE dnd = 'force_on'");
-            for (const r of dndRows || []) unavailableAgents.add(String(r.extension).trim());
-        } catch (_) {}
         res.render('storage', { roster, moment });
     } catch (error) {
         res.status(500).send("Storage System Error: " + error.message);
@@ -16984,52 +16839,53 @@ app.get('/storage', requireAuth, async (req, res) => {
 // (scripts/health-logger.js); shown on the SysMon tab.
 app.use('/api/health-log', requireAuth, requireTabPermission('storage'), require('./routes/health-log').createHealthLogRouter());
 
+async function getRootDiskUsageAsync() {
+    const disk = { totalGb: 0, usedGb: 0, freeGb: 0, usedPct: 0 };
+    try {
+        const dfOut = await execFileAsync('df', ['-k', '/'], { timeout: 3000 });
+        const lines = String(dfOut || '').trim().split('\n');
+        const last = lines[lines.length - 1] || '';
+        const parts = last.trim().split(/\s+/);
+        if (parts.length >= 5) {
+            const totalKb = parseInt(parts[1], 10) || 0;
+            const usedKb = parseInt(parts[2], 10) || 0;
+            const freeKb = parseInt(parts[3], 10) || 0;
+            disk.totalGb = (totalKb / 1024 / 1024).toFixed(1);
+            disk.usedGb = (usedKb / 1024 / 1024).toFixed(1);
+            disk.freeGb = (freeKb / 1024 / 1024).toFixed(1);
+            disk.usedPct = parseInt(parts[4].replace('%', ''), 10) || (totalKb > 0 ? Math.round((usedKb / totalKb) * 100) : 0);
+        }
+    } catch (_) {}
+    return disk;
+}
+
 app.get('/api/storage/info', requireAuth, requireTabPermission('storage'), async (req, res) => {
     try {
-        const { execSync } = require('child_process');
-
-        let disk = { totalGb: 0, usedGb: 0, freeGb: 0, usedPct: 0 };
-        try {
-            const dfOut = execSync('df -k / | tail -n 1', { encoding: 'utf8' }).trim();
-            const parts = dfOut.split(/\s+/);
-            if (parts.length >= 5) {
-                const totalKb = parseInt(parts[1], 10) || 0;
-                const usedKb = parseInt(parts[2], 10) || 0;
-                const freeKb = parseInt(parts[3], 10) || 0;
-                disk.totalGb = (totalKb / 1024 / 1024).toFixed(1);
-                disk.usedGb = (usedKb / 1024 / 1024).toFixed(1);
-                disk.freeGb = (freeKb / 1024 / 1024).toFixed(1);
-                disk.usedPct = parseInt(parts[4].replace('%', ''), 10) || Math.round((usedKb / totalKb) * 100);
-            }
-        } catch (_) {}
-
-        let recordings = { sizeMb: 0, count: 0 };
-        try {
-            const duOut = execSync('du -sb /var/spool/asterisk/monitor/ 2>/dev/null | cut -f1', { encoding: 'utf8' }).trim();
-            const bytes = parseInt(duOut, 10) || 0;
-            recordings.sizeMb = (bytes / 1024 / 1024).toFixed(1);
-
-            const countOut = execSync('find /var/spool/asterisk/monitor/ -type f \\( -name "*.wav" -o -name "*.gsm" -o -name "*.mp3" \\) 2>/dev/null | wc -l', { encoding: 'utf8' }).trim();
-            recordings.count = parseInt(countOut, 10) || 0;
-        } catch (_) {}
-
-        let db = { totalRows: 0, dbSizeMb: 0 };
-        try {
-            const [rowsCount] = await pool.query('SELECT COUNT(*) AS totalRows FROM `asteriskcdrdb`.`cdr`');
-            db.totalRows = rowsCount[0] ? rowsCount[0].totalRows : 0;
-            const [dbSize] = await pool.query(`
+        const defaultSettings = { auto_purge_days: 90, gdrive_enabled: 0, gdrive_folder_name: 'Sokrat-VoIP-Backups', auto_backup_schedule: 'daily' };
+        const [disk, duOut, findOut, rowsCountRes, dbSizeRes, settingsRes] = await Promise.all([
+            getRootDiskUsageAsync(),
+            execFileAsync('du', ['-sb', '/var/spool/asterisk/monitor/'], { timeout: 5000 }).catch(() => ''),
+            execFileAsync('find', ['/var/spool/asterisk/monitor/', '-type', 'f', '(', '-name', '*.wav', '-o', '-name', '*.gsm', '-o', '-name', '*.mp3', ')'], { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }).catch(() => ''),
+            pool.query('SELECT COUNT(*) AS totalRows FROM `asteriskcdrdb`.`cdr`').catch(() => [[]]),
+            pool.query(`
                 SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) AS dbSizeMb
                 FROM information_schema.tables
                 WHERE table_schema = 'asteriskcdrdb' AND table_name = 'cdr'
-            `);
-            db.dbSizeMb = dbSize[0] ? dbSize[0].dbSizeMb : 0;
-        } catch (_) {}
+            `).catch(() => [[]]),
+            pool.query('SELECT * FROM `asterisk`.`storage_settings` WHERE id = 1').catch(() => [[]])
+        ]);
 
-        let settings = { auto_purge_days: 90, gdrive_enabled: 0, gdrive_folder_name: 'Sokrat-VoIP-Backups', auto_backup_schedule: 'daily' };
-        try {
-            const [sRows] = await pool.query('SELECT * FROM `asterisk`.`storage_settings` WHERE id = 1');
-            if (sRows.length > 0) settings = sRows[0];
-        } catch (_) {}
+        const bytes = parseInt(String(duOut || '').trim().split(/\s+/)[0], 10) || 0;
+        const trimmedFind = String(findOut || '').trim();
+        const recordings = {
+            sizeMb: (bytes / 1024 / 1024).toFixed(1),
+            count: trimmedFind ? trimmedFind.split('\n').length : 0
+        };
+        const db = {
+            totalRows: rowsCountRes[0]?.[0] ? rowsCountRes[0][0].totalRows : 0,
+            dbSizeMb: dbSizeRes[0]?.[0] ? dbSizeRes[0][0].dbSizeMb : 0
+        };
+        const settings = (settingsRes[0] && settingsRes[0].length > 0) ? settingsRes[0][0] : defaultSettings;
 
         const cpu = getSystemCpuMetrics();
         const memory = getSystemMemoryMetrics();
@@ -17154,15 +17010,14 @@ function saveTelemetryHistoryDebounced() {
     if (telemetrySaveDebounceTimer) return;
     telemetrySaveDebounceTimer = setTimeout(() => {
         telemetrySaveDebounceTimer = null;
-        try {
-            fs.writeFileSync(TELEMETRY_HISTORY_FILE, JSON.stringify(telemetryHistory), 'utf8');
-        } catch (err) {
+        fs.promises.writeFile(TELEMETRY_HISTORY_FILE, JSON.stringify(telemetryHistory), 'utf8').catch((err) => {
             console.warn('TELEMETRY: Error saving telemetry_history.json:', err.message);
-        }
+        });
     }, 15000);
+    if (telemetrySaveDebounceTimer.unref) telemetrySaveDebounceTimer.unref();
 }
 
-function recordTelemetrySample(force = false) {
+async function recordTelemetrySample(force = false, precomputed = null) {
     const now = Date.now();
     if (!force && (now - lastTelemetrySampleTime < 10000)) {
         return;
@@ -17170,10 +17025,10 @@ function recordTelemetrySample(force = false) {
     lastTelemetrySampleTime = now;
 
     try {
-        const cpu = getSystemCpuMetrics();
-        const memory = getSystemMemoryMetrics();
-        const network = getSystemNetworkMetrics();
-        const asterisk = getAsteriskMetrics();
+        const cpu = precomputed?.cpu || getSystemCpuMetrics();
+        const memory = precomputed?.memory || getSystemMemoryMetrics();
+        const network = precomputed?.network || getSystemNetworkMetrics();
+        const asterisk = precomputed?.asterisk || await getAsteriskMetricsAsync();
 
         const rxKb = network ? Math.round(network.rxBytesPerSec / 1024) : 0;
         const txKb = network ? Math.round(network.txBytesPerSec / 1024) : 0;
@@ -17201,8 +17056,8 @@ function recordTelemetrySample(force = false) {
 }
 
 loadTelemetryHistory();
-recordTelemetrySample(true);
-setInterval(() => recordTelemetrySample(false), 30000);
+recordTelemetrySample(true).catch(() => {});
+setInterval(() => { recordTelemetrySample(false).catch(() => {}); }, 30000).unref();
 function getSystemCpuMetrics() {
     let idle = 0;
     let total = 0;
@@ -17314,48 +17169,75 @@ function getSystemNetworkMetrics() {
     };
 }
 
-function getAsteriskMetrics() {
-    let status = 'offline';
-    let uptime = 'Unknown';
-    let version = 'Unknown';
-    let activeChannels = 0;
-    let activeCalls = 0;
-    let callsProcessed = 0;
+let cachedAsteriskMetrics = null;
+let cachedAsteriskMetricsAt = 0;
+let asteriskMetricsInFlight = null;
 
-    try {
-        const chOut = execSync('asterisk -rx "core show channels count" 2>/dev/null', { encoding: 'utf8', timeout: 4000 });
-        status = 'online';
-        const chM = chOut.match(/(\d+)\s+active\s+channel/i);
-        if (chM) activeChannels = parseInt(chM[1], 10);
-        const caM = chOut.match(/(\d+)\s+active\s+call/i);
-        if (caM) activeCalls = parseInt(caM[1], 10);
-        const cpM = chOut.match(/(\d+)\s+call.*processed/i);
-        if (cpM) callsProcessed = parseInt(cpM[1], 10);
-    } catch (_) {}
+async function getAsteriskMetricsAsync() {
+    const now = Date.now();
+    if (cachedAsteriskMetrics && (now - cachedAsteriskMetricsAt) < 3000) {
+        return cachedAsteriskMetrics;
+    }
+    if (asteriskMetricsInFlight) return asteriskMetricsInFlight;
+    asteriskMetricsInFlight = (async () => {
+        let status = 'offline';
+        let uptime = 'Unknown';
+        let version = 'Unknown';
+        let activeChannels = 0;
+        let activeCalls = 0;
+        let callsProcessed = 0;
 
-    try {
-        const upOut = execSync('asterisk -rx "core show uptime" 2>/dev/null', { encoding: 'utf8', timeout: 4000 });
-        const upM = upOut.match(/System uptime:\s+(.+)/i);
-        if (upM) uptime = upM[1].trim();
-    } catch (_) {}
+        const [chOut, upOut, vOut] = await Promise.all([
+            execFileAsync(ASTERISK_BIN, ['-rx', 'core show channels count'], { timeout: 4000 }).catch(() => null),
+            execFileAsync(ASTERISK_BIN, ['-rx', 'core show uptime'], { timeout: 4000 }).catch(() => null),
+            execFileAsync(ASTERISK_BIN, ['-rx', 'core show version'], { timeout: 4000 }).catch(() => null)
+        ]);
 
-    try {
-        const vOut = execSync('asterisk -rx "core show version" 2>/dev/null', { encoding: 'utf8', timeout: 4000 });
-        const vM = vOut.match(/Asterisk\s+([0-9\.\-]+[a-zA-Z0-9_\-]*)/i);
-        if (vM) version = vM[1];
-    } catch (_) {}
+        if (chOut !== null) {
+            status = 'online';
+            const chM = chOut.match(/(\d+)\s+active\s+channel/i);
+            if (chM) activeChannels = parseInt(chM[1], 10);
+            const caM = chOut.match(/(\d+)\s+active\s+call/i);
+            if (caM) activeCalls = parseInt(caM[1], 10);
+            const cpM = chOut.match(/(\d+)\s+call.*processed/i);
+            if (cpM) callsProcessed = parseInt(cpM[1], 10);
+        }
+        if (upOut !== null) {
+            const upM = upOut.match(/System uptime:\s+(.+)/i);
+            if (upM) uptime = upM[1].trim();
+        }
+        if (vOut !== null) {
+            const vM = vOut.match(/Asterisk\s+([0-9\.\-]+[a-zA-Z0-9_\-]*)/i);
+            if (vM) version = vM[1];
+        }
 
-    return {
-        status,
-        uptime,
-        version,
-        activeChannels,
-        activeCalls,
-        callsProcessed
-    };
+        const result = {
+            status,
+            uptime,
+            version,
+            activeChannels,
+            activeCalls,
+            callsProcessed
+        };
+        cachedAsteriskMetrics = result;
+        cachedAsteriskMetricsAt = Date.now();
+        return result;
+    })().finally(() => {
+        asteriskMetricsInFlight = null;
+    });
+    return asteriskMetricsInFlight;
 }
 
-function getCoreServicesStatus() {
+function parseSystemctlProps(out) {
+    const props = {};
+    for (const line of String(out || '').trim().split('\n')) {
+        const [k, ...v] = line.split('=');
+        if (k) props[k.trim()] = v.join('=').trim();
+    }
+    return props;
+}
+
+async function getCoreServicesStatusAsync() {
     const services = [
         { id: 'asterisk', name: 'Asterisk PBX Core', unit: 'asterisk.service', desc: 'Core Telephony, SIP/PJSIP & GSM Drivers' },
         { id: 'sokrat-voip', name: 'Sokrat VoIP Dashboard', unit: 'sokrat-voip.service', desc: 'Real-Time Softphone & Admin Engine' },
@@ -17364,22 +17246,15 @@ function getCoreServicesStatus() {
         { id: 'stt-worker', name: 'STT AI Worker', unit: 'sokrat-stt.service', desc: 'Background Audio Transcription' }
     ];
 
-    return services.map(s => {
+    return Promise.all(services.map(async (s) => {
         let activeUnit = s.unit;
         let props = {};
         try {
-            let out = execSync(`systemctl show ${s.unit} --property=ActiveState,SubState,MainPID,ActiveEnterTimestamp,MemoryCurrent 2>/dev/null`, { encoding: 'utf8', timeout: 3000 });
-            for (const line of out.trim().split('\n')) {
-                const [k, ...v] = line.split('=');
-                if (k) props[k.trim()] = v.join('=').trim();
-            }
+            const out = await execFileAsync('systemctl', ['show', s.unit, '--property=ActiveState,SubState,MainPID,ActiveEnterTimestamp,MemoryCurrent'], { timeout: 3000 });
+            props = parseSystemctlProps(out);
             if (props.ActiveState === 'inactive' && s.fallbackUnit) {
-                const fbOut = execSync(`systemctl show ${s.fallbackUnit} --property=ActiveState,SubState,MainPID,ActiveEnterTimestamp,MemoryCurrent 2>/dev/null`, { encoding: 'utf8', timeout: 3000 });
-                const fbProps = {};
-                for (const line of fbOut.trim().split('\n')) {
-                    const [k, ...v] = line.split('=');
-                    if (k) fbProps[k.trim()] = v.join('=').trim();
-                }
+                const fbOut = await execFileAsync('systemctl', ['show', s.fallbackUnit, '--property=ActiveState,SubState,MainPID,ActiveEnterTimestamp,MemoryCurrent'], { timeout: 3000 }).catch(() => '');
+                const fbProps = parseSystemctlProps(fbOut);
                 if (fbProps.ActiveState === 'active') {
                     activeUnit = s.fallbackUnit;
                     props = fbProps;
@@ -17402,13 +17277,20 @@ function getCoreServicesStatus() {
             activeSince: props.ActiveEnterTimestamp || null,
             memoryMb
         };
-    });
+    }));
 }
-function getUsbHardwareDetails() {
+
+let cachedPciUsbControllers = null;
+let cachedPciUsbControllersAt = 0;
+async function getPciUsbControllersAsync() {
+    const now = Date.now();
+    if (cachedPciUsbControllers && (now - cachedPciUsbControllersAt) < 60000) {
+        return cachedPciUsbControllers;
+    }
     const pciControllers = [];
     try {
-        const lspciOut = execSync('lspci -v -nn 2>/dev/null', { encoding: 'utf8', timeout: 3000 });
-        const blocks = lspciOut.split(/\n(?=[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F])/);
+        const lspciOut = await execFileAsync('lspci', ['-v', '-nn'], { timeout: 3000, maxBuffer: 4 * 1024 * 1024 });
+        const blocks = String(lspciOut || '').split(/\n(?=[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F])/);
         for (const block of blocks) {
             if (/usb/i.test(block)) {
                 const lines = block.trim().split('\n');
@@ -17445,6 +17327,13 @@ function getUsbHardwareDetails() {
             }
         }
     } catch (_) {}
+    cachedPciUsbControllers = pciControllers;
+    cachedPciUsbControllersAt = Date.now();
+    return pciControllers;
+}
+
+async function getUsbHardwareDetailsAsync() {
+    const pciControllers = await getPciUsbControllersAsync();
 
     const devices = [];
     const rootHubs = [];
@@ -17540,23 +17429,11 @@ app.get('/api/system/resources', requireAuth, requireTabPermission('storage'), a
         const cpu = getSystemCpuMetrics();
         const memory = getSystemMemoryMetrics();
         const network = getSystemNetworkMetrics();
-        const asterisk = getAsteriskMetrics();
-        const usb = getUsbHardwareDetails();
-
-        let disk = { totalGb: 0, usedGb: 0, freeGb: 0, usedPct: 0 };
-        try {
-            const dfOut = execSync('df -k / | tail -n 1', { encoding: 'utf8' }).trim();
-            const parts = dfOut.split(/\s+/);
-            if (parts.length >= 5) {
-                const totalKb = parseInt(parts[1], 10) || 0;
-                const usedKb = parseInt(parts[2], 10) || 0;
-                const freeKb = parseInt(parts[3], 10) || 0;
-                disk.totalGb = (totalKb / 1024 / 1024).toFixed(1);
-                disk.usedGb = (usedKb / 1024 / 1024).toFixed(1);
-                disk.freeGb = (freeKb / 1024 / 1024).toFixed(1);
-                disk.usedPct = parseInt(parts[4].replace('%', ''), 10) || Math.round((usedKb / totalKb) * 100);
-            }
-        } catch (_) {}
+        const [asterisk, usb, disk] = await Promise.all([
+            getAsteriskMetricsAsync(),
+            getUsbHardwareDetailsAsync(),
+            getRootDiskUsageAsync()
+        ]);
 
         const nodeMem = process.memoryUsage();
         const node = {
@@ -17567,7 +17444,7 @@ app.get('/api/system/resources', requireAuth, requireTabPermission('storage'), a
             uptimeSec: Math.round(process.uptime())
         };
 
-        recordTelemetrySample();
+        await recordTelemetrySample(false, { cpu, memory, network, asterisk });
         const localPayload = {
             success: true,
             cpu,
@@ -17679,7 +17556,7 @@ app.get('/api/system/resources/history', requireAuth, requireTabPermission('stor
 // GET /api/system/services - Query system services lifecycle status
 app.get('/api/system/services', requireAuth, requireTabPermission('storage'), async (req, res) => {
     try {
-        const services = getCoreServicesStatus();
+        const services = await getCoreServicesStatusAsync();
         if (isFederationTrusted(req)) {
             return res.json({ success: true, services });
         }
@@ -18919,15 +18796,6 @@ app.post('/api/gsm-dongles/send-sms', requireAuth, requireActionPermission('gsm-
         res.status(500).json({ success: false, error: err.message });
     }
 });
-app.post('/api/gsm-dongles/clear-sms', requireAuth, requireActionPermission('gsm-sms-send'), (req, res) => {
-    try {
-        saveSmsInbox([]);
-        io.emit('smsCleared');
-        res.json({ success: true, message: 'SMS inbox cleared.' });
-    } catch (error) {
-        res.status(500).json({ success: false, error: error.message });
-    }
-});
 
 // Endpoint to delete a specific SMS conversation thread
 app.post('/api/gsm-dongles/delete-thread', requireAuth, requireActionPermission('gsm-sms-send'), (req, res) => {
@@ -19406,20 +19274,51 @@ app.post('/api/blacklist/sync', async (req, res) => {
 // once per language keeps 700 KB of JavaScript out of the HTML and lets the
 // browser cache it across navigations.
 const configPageBundleCache = new Map();
+function buildConfigPageBundleEntry(js) {
+    const raw = Buffer.from(js, 'utf8');
+    const br = zlib.brotliCompressSync(raw, {
+        params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length
+        }
+    });
+    const gz = zlib.gzipSync(raw, { level: 6 });
+    const etag = `W/"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"`;
+    return { raw, br, gz, etag };
+}
+
+function sendConfigPageBundle(req, res, entry) {
+    const accept = req.headers['accept-encoding'] || '';
+    const useBrotli = /\bbr\b/.test(accept);
+    const useGzip = !useBrotli && /\bgzip\b/.test(accept);
+    const encoding = useBrotli ? 'br' : (useGzip ? 'gzip' : 'identity');
+    const etag = `${entry.etag.slice(0, -1)}-${encoding}"`;
+    const isVersioned = Boolean(req.query && req.query.v && String(req.query.v) === String(ASSET_VERSION));
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', isVersioned ? 'private, max-age=31536000, immutable' : 'private, max-age=86400, must-revalidate');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('ETag', etag);
+    if (req.headers['if-none-match'] === etag) {
+        return res.status(304).end();
+    }
+    const payload = useBrotli ? entry.br : (useGzip ? entry.gz : entry.raw);
+    if (encoding !== 'identity') res.setHeader('Content-Encoding', encoding);
+    res.setHeader('Content-Length', payload.length);
+    return res.end(req.method === 'HEAD' ? undefined : payload);
+}
+
 app.get('/js/config-page.js', requireAuth, (req, res) => {
     const lang = String(req.query.lang || '').toLowerCase() === 'ar' ? 'ar' : 'en';
-    res.type('application/javascript; charset=utf-8');
-    res.setHeader('Cache-Control', 'private, max-age=86400, must-revalidate');
-    res.setHeader('Vary', 'Accept-Encoding');
     const cached = configPageBundleCache.get(lang);
-    if (cached) return res.send(cached);
+    if (cached) return sendConfigPageBundle(req, res, cached);
     res.render('scripts/config-page', { isRtl: lang === 'ar', defaultOutboundPatterns: DEFAULT_OUTBOUND_DIAL_PATTERNS }, (err, js) => {
         if (err) {
             console.error('config-page bundle render error:', err.message);
-            return res.status(500).send('// bundle error');
+            return res.status(500).type('application/javascript; charset=utf-8').send('// bundle error');
         }
-        configPageBundleCache.set(lang, js);
-        res.send(js);
+        const entry = buildConfigPageBundleEntry(js);
+        configPageBundleCache.set(lang, entry);
+        return sendConfigPageBundle(req, res, entry);
     });
 });
 
@@ -20045,88 +19944,6 @@ local_net=127.0.0.0/8
         console.error('[PJSIP] Error writing pjsip_transport_custom.conf:', e.message);
     }
 }
-
-function _old_ensurePjsipWebRtcTransports() {
-    const customPath = '/etc/asterisk/pjsip_transport_custom.conf';
-    const additionalPath = '/etc/asterisk/pjsip_transport_additional.conf';
-
-    let needsUpdate = false;
-    try {
-        if (!fs.existsSync(customPath)) {
-            needsUpdate = true;
-        } else {
-            const trContent = fs.readFileSync(customPath, 'utf8');
-            if (!trContent.includes('[transport-ws]') || !trContent.includes('8088') || !trContent.includes('[transport-wss]')) {
-                needsUpdate = true;
-            }
-        }
-    } catch (_) {
-        needsUpdate = true;
-    }
-
-    if (needsUpdate) {
-        const trpConfig = `; Dedicated PJSIP Transports for WebRTC and Standard SIP (Managed by Sokrat VOIP)
-[transport-ws]
-type=transport
-protocol=ws
-bind=0.0.0.0:8088
-allow_reload=true
-local_net=192.168.0.0/16
-local_net=10.0.0.0/8
-local_net=172.16.0.0/12
-local_net=100.64.0.0/10
-local_net=127.0.0.0/8
-
-[transport-wss]
-type=transport
-protocol=wss
-bind=0.0.0.0:8089
-allow_reload=true
-local_net=192.168.0.0/16
-local_net=10.0.0.0/8
-local_net=172.16.0.0/12
-local_net=100.64.0.0/10
-local_net=127.0.0.0/8
-
-[transport-udp]
-type=transport
-protocol=udp
-bind=0.0.0.0:5066
-allow_reload=true
-local_net=192.168.0.0/16
-local_net=10.0.0.0/8
-local_net=172.16.0.0/12
-local_net=100.64.0.0/10
-local_net=127.0.0.0/8
-
-[transport-tcp]
-type=transport
-protocol=tcp
-bind=0.0.0.0:5066
-allow_reload=true
-local_net=192.168.0.0/16
-local_net=10.0.0.0/8
-local_net=172.16.0.0/12
-local_net=100.64.0.0/10
-local_net=127.0.0.0/8
-`;
-        try {
-            fs.writeFileSync(customPath, trpConfig, 'utf8');
-            console.log('[PJSIP] Synchronized dedicated WebRTC transports (WS :8088, WSS :8089) in pjsip_transport_custom.conf');
-        } catch (e) {
-            console.error('[PJSIP] Error writing pjsip_transport_custom.conf:', e.message);
-        }
-
-        try {
-            if (fs.existsSync(additionalPath)) {
-                fs.writeFileSync(additionalPath, '; Managed via pjsip_transport_custom.conf\n', 'utf8');
-            }
-        } catch (_) {}
-
-        reloadPjsip();
-    }
-}
-
 
 // GET /api/config/extensions - List all Extensions
 app.get('/api/config/extensions', requireConfigPermission('extensions'), async (req, res) => {
@@ -23747,33 +23564,6 @@ async function syncDialerLeadToAddressBook(firstName, lastName, phoneNumber) {
     `);
 }
 
-// Mask phone number for agent privacy: first 3 digits and last 3 digits visible, middle masked
-function maskPhoneNumber(raw) {
-    if (!raw) return '';
-    const phone = String(raw).trim();
-    if (phone.length <= 6) return phone;
-    const first = phone.slice(0, 3);
-    const last = phone.slice(-3);
-    const middle = '*'.repeat(phone.length - 6);
-    return `${first}${middle}${last}`;
-}
-// Helper to clean DID number string while preserving Asterisk patterns (_01., _X., [0-9]), + prefix, and wildcards
-function normalizeDidNumber(raw) {
-    if (!raw) return '';
-    let ext = String(raw).replace(/[\r\n\0;\x00-\x1F]/g, '').trim();
-    // Strip FreePBX disallowed chars (<>) and invalid punctuation/quotes, preserve pattern syntax: _ + ! . [ ] X Z N and digits
-    ext = ext.replace(/[<>"'`\\]/g, '').replace(/\s+/g, '');
-    return ext;
-}
-
-// Helper to clean Caller ID number/pattern or telco text
-function normalizeCidNumber(raw) {
-    if (!raw) return '';
-    let cid = String(raw).replace(/[\r\n\0;\x00-\x1F]/g, '').trim();
-    cid = cid.replace(/[<>"'`\\]/g, '').replace(/\s+/g, '');
-    return cid;
-}
-
 // --- 4. INBOUND & OUTBOUND ROUTES MANAGEMENT APIs ---
 // GET /api/config/routes/inbound - List Inbound Routes
 app.get('/api/config/routes/inbound', async (req, res) => {
@@ -24232,24 +24022,26 @@ app.delete('/api/config/ivrs/:id', async (req, res) => {
 // GET /api/config/routes/outbound - List Outbound Routes in evaluation sequence order
 app.get('/api/config/routes/outbound', async (req, res) => {
     try {
-        const [routesRows] = await pool.query(`
-            SELECT r.route_id, r.name, r.outcid, r.outcid_mode, COALESCE(NULLIF(r.mohclass, ''), 'default') AS mohclass,
-                   COALESCE(MIN(s.seq), 9999) AS seq
-            FROM \`asterisk\`.\`outbound_routes\` r
-            LEFT JOIN \`asterisk\`.\`outbound_route_sequence\` s ON s.route_id = r.route_id
-            GROUP BY r.route_id, r.name, r.mohclass
-            ORDER BY seq ASC, r.route_id ASC /* ORDER BY COALESCE(s.seq, 9999) ASC */
-        `);
-        const [patternsRows] = await pool.query(`
-            SELECT route_id, match_pattern_prefix, match_pattern_pass, match_cid, prepend_digits
-            FROM \`asterisk\`.\`outbound_route_patterns\`
-        `);
-        const [trunksRows] = await pool.query(`
-            SELECT rt.route_id, rt.trunk_id, rt.seq, t.name AS trunk_name
-            FROM \`asterisk\`.\`outbound_route_trunks\` rt
-            LEFT JOIN \`asterisk\`.\`trunks\` t ON t.trunkid = rt.trunk_id
-            ORDER BY rt.seq ASC
-        `);
+        const [[routesRows], [patternsRows], [trunksRows]] = await Promise.all([
+            pool.query(`
+                SELECT r.route_id, r.name, r.outcid, r.outcid_mode, COALESCE(NULLIF(r.mohclass, ''), 'default') AS mohclass,
+                       COALESCE(MIN(s.seq), 9999) AS seq
+                FROM \`asterisk\`.\`outbound_routes\` r
+                LEFT JOIN \`asterisk\`.\`outbound_route_sequence\` s ON s.route_id = r.route_id
+                GROUP BY r.route_id, r.name, r.mohclass
+                ORDER BY seq ASC, r.route_id ASC /* ORDER BY COALESCE(s.seq, 9999) ASC */
+            `),
+            pool.query(`
+                SELECT route_id, match_pattern_prefix, match_pattern_pass, match_cid, prepend_digits
+                FROM \`asterisk\`.\`outbound_route_patterns\`
+            `),
+            pool.query(`
+                SELECT rt.route_id, rt.trunk_id, rt.seq, t.name AS trunk_name
+                FROM \`asterisk\`.\`outbound_route_trunks\` rt
+                LEFT JOIN \`asterisk\`.\`trunks\` t ON t.trunkid = rt.trunk_id
+                ORDER BY rt.seq ASC
+            `)
+        ]);
 
         // Group them in sequence
         const routes = routesRows.map(r => {
@@ -24755,50 +24547,75 @@ app.post('/api/config/voicemail/reset', async (req, res) => {
 app.get('/api/config/diagram', async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-        // Query Extensions
-        const [extensions] = await pool.query(`
-            SELECT u.extension, u.name, u.outboundcid, u.voicemail, s_context.data AS context
-            FROM \`asterisk\`.\`users\` u
-            LEFT JOIN \`asterisk\`.\`sip\` s_context ON s_context.id = u.extension AND s_context.keyword = 'context'
-            ORDER BY CAST(u.extension AS UNSIGNED) ASC
-        `);
+        const [
+            [extensions],
+            [ringgroups],
+            [trunks],
+            [inbound],
+            [timeconditions],
+            [ivrsRows],
+            [ivrEntriesRows],
+            [outboundRows],
+            [patternsRows],
+            [trunksRows],
+            [queuesRows],
+            [queueMembersRows]
+        ] = await Promise.all([
+            pool.query(`
+                SELECT u.extension, u.name, u.outboundcid, u.voicemail, s_context.data AS context
+                FROM \`asterisk\`.\`users\` u
+                LEFT JOIN \`asterisk\`.\`sip\` s_context ON s_context.id = u.extension AND s_context.keyword = 'context'
+                ORDER BY CAST(u.extension AS UNSIGNED) ASC
+            `),
+            pool.query(`
+                SELECT grpnum, strategy, grptime, grplist, description, postdest, ringing FROM \`asterisk\`.\`ringgroups\`
+                ORDER BY CAST(grpnum AS UNSIGNED) ASC
+            `),
+            pool.query(`
+                SELECT trunkid, name, tech, channelid, disabled FROM \`asterisk\`.\`trunks\`
+                ORDER BY trunkid ASC
+            `),
+            pool.query(`
+                SELECT cidnum, extension AS did, destination, description, mohclass, ringing FROM \`asterisk\`.\`incoming\`
+                ORDER BY description ASC
+            `),
+            pool.query(`
+                SELECT tc.timeconditions_id, tc.displayname, tc.time AS timegroup_id, tg.description AS timegroup_name, tc.truegoto, tc.falsegoto
+                FROM \`asterisk\`.\`timeconditions\` tc
+                LEFT JOIN \`asterisk\`.\`timegroups_groups\` tg ON tg.id = tc.time
+                ORDER BY tc.timeconditions_id ASC
+            `),
+            pool.query(`
+                SELECT id, name, description, announcement, directdial, timeout_destination, invalid_destination
+                FROM \`asterisk\`.\`ivr_details\`
+                ORDER BY id ASC
+            `),
+            pool.query(`
+                SELECT ivr_id, selection, dest FROM \`asterisk\`.\`ivr_entries\`
+                ORDER BY ivr_id ASC, selection ASC
+            `),
+            pool.query(`
+                SELECT route_id, name FROM \`asterisk\`.\`outbound_routes\`
+                ORDER BY route_id ASC
+            `),
+            pool.query(`
+                SELECT route_id, match_pattern_pass, match_cid FROM \`asterisk\`.\`outbound_route_patterns\`
+            `),
+            pool.query(`
+                SELECT rt.route_id, rt.trunk_id, t.name AS trunk_name
+                FROM \`asterisk\`.\`outbound_route_trunks\` rt
+                LEFT JOIN \`asterisk\`.\`trunks\` t ON t.trunkid = rt.trunk_id
+                ORDER BY rt.seq ASC
+            `),
+            pool.query(`
+                SELECT extension, descr, maxwait, dest, destcontinue FROM \`asterisk\`.\`queues_config\`
+                ORDER BY CAST(extension AS UNSIGNED) ASC
+            `),
+            pool.query(`
+                SELECT id, data FROM \`asterisk\`.\`queues_details\` WHERE keyword = 'member'
+            `)
+        ]);
 
-        // Query Ring Groups
-        const [ringgroups] = await pool.query(`
-            SELECT grpnum, strategy, grptime, grplist, description, postdest, ringing FROM \`asterisk\`.\`ringgroups\`
-            ORDER BY CAST(grpnum AS UNSIGNED) ASC
-        `);
-
-        // Query Trunks
-        const [trunks] = await pool.query(`
-            SELECT trunkid, name, tech, channelid, disabled FROM \`asterisk\`.\`trunks\`
-            ORDER BY trunkid ASC
-        `);
-
-        // Query Inbound Routes
-        const [inbound] = await pool.query(`
-            SELECT cidnum, extension AS did, destination, description, mohclass, ringing FROM \`asterisk\`.\`incoming\`
-            ORDER BY description ASC
-        `);
-
-        // Query Time Conditions
-        const [timeconditions] = await pool.query(`
-            SELECT tc.timeconditions_id, tc.displayname, tc.time AS timegroup_id, tg.description AS timegroup_name, tc.truegoto, tc.falsegoto
-            FROM \`asterisk\`.\`timeconditions\` tc
-            LEFT JOIN \`asterisk\`.\`timegroups_groups\` tg ON tg.id = tc.time
-            ORDER BY tc.timeconditions_id ASC
-        `);
-
-        // Query IVR Menus & Entries
-        const [ivrsRows] = await pool.query(`
-            SELECT id, name, description, announcement, directdial, timeout_destination, invalid_destination
-            FROM \`asterisk\`.\`ivr_details\`
-            ORDER BY id ASC
-        `);
-        const [ivrEntriesRows] = await pool.query(`
-            SELECT ivr_id, selection, dest FROM \`asterisk\`.\`ivr_entries\`
-            ORDER BY ivr_id ASC, selection ASC
-        `);
         const ivrEntriesMap = {};
         for (const row of ivrEntriesRows) {
             if (!ivrEntriesMap[row.ivr_id]) ivrEntriesMap[row.ivr_id] = [];
@@ -24808,25 +24625,6 @@ app.get('/api/config/diagram', async (req, res) => {
             ...ivr,
             entries: ivrEntriesMap[ivr.id] || []
         }));
-
-        // Query Outbound Routes
-        const [outboundRows] = await pool.query(`
-            SELECT route_id, name FROM \`asterisk\`.\`outbound_routes\`
-            ORDER BY route_id ASC
-        `);
-
-        // Query Outbound Route Patterns
-        const [patternsRows] = await pool.query(`
-            SELECT route_id, match_pattern_pass, match_cid FROM \`asterisk\`.\`outbound_route_patterns\`
-        `);
-
-        // Query Outbound Route Trunks
-        const [trunksRows] = await pool.query(`
-            SELECT rt.route_id, rt.trunk_id, t.name AS trunk_name
-            FROM \`asterisk\`.\`outbound_route_trunks\` rt
-            LEFT JOIN \`asterisk\`.\`trunks\` t ON t.trunkid = rt.trunk_id
-            ORDER BY rt.seq ASC
-        `);
 
         // Group Outbound Route patterns and trunks
         const outbound = outboundRows.map(r => {
@@ -24850,16 +24648,6 @@ app.get('/api/config/diagram', async (req, res) => {
                 trunks
             };
         });
-
-        // Query Queues
-        const [queuesRows] = await pool.query(`
-            SELECT extension, descr, maxwait, dest, destcontinue FROM \`asterisk\`.\`queues_config\`
-            ORDER BY CAST(extension AS UNSIGNED) ASC
-        `);
-
-        const [queueMembersRows] = await pool.query(`
-            SELECT id, data FROM \`asterisk\`.\`queues_details\` WHERE keyword = 'member'
-        `);
 
         const queueMembersMap = {};
         for (const row of queueMembersRows) {
@@ -25093,9 +24881,11 @@ async function insertTimeGroupRules(groupid, rules, runner = pool) {
 // GET /api/config/timegroups - Retrieve all time groups and their details
 app.get('/api/config/timegroups', async (req, res) => {
     try {
-        const [groups] = await pool.query('SELECT id, description FROM `asterisk`.`timegroups_groups` ORDER BY id ASC');
-        const [details] = await pool.query('SELECT id, timegroupid, time, name FROM `asterisk`.`timegroups_details` ORDER BY id ASC');
-        const [conditions] = await pool.query('SELECT `time` AS timegroup_id, COUNT(*) AS count FROM `asterisk`.`timeconditions` GROUP BY `time`');
+        const [[groups], [details], [conditions]] = await Promise.all([
+            pool.query('SELECT id, description FROM `asterisk`.`timegroups_groups` ORDER BY id ASC'),
+            pool.query('SELECT id, timegroupid, time, name FROM `asterisk`.`timegroups_details` ORDER BY id ASC'),
+            pool.query('SELECT `time` AS timegroup_id, COUNT(*) AS count FROM `asterisk`.`timeconditions` GROUP BY `time`')
+        ]);
 
         const condCountMap = {};
         for (const c of conditions) {
@@ -28879,21 +28669,6 @@ async function claimNextLeadAtomic(campaignId, retryDelayMinutes = 0) {
     }
 }
 
-/**
- * Extract extension number from a queue member string.
- * "SIP/101" → "101", "Local/101@from-queue/n" → "101", "PJSIP/200" → "200"
- */
-function extractExtFromQueueMember(memberData) {
-    if (!memberData) return null;
-    const m = memberData.trim();
-    let match = m.match(/^Local\/(\d+)@/);
-    if (match) return match[1];
-    match = m.match(/^(?:SIP|PJSIP)\/(\d+)/);
-    if (match) return match[1];
-    match = m.match(/^(\d+)$/);
-    if (match) return match[1];
-    return null;
-}
 async function runDialerPacerCycle() {
     if (!isDialerLeader) return;
 
@@ -31098,7 +30873,6 @@ app.post('/api/settings/recordings/upload', (req, res) => {
 // --- VOICEMAIL GREETING UPLOAD ---
 const VM_SOUNDS_DIR = '/var/lib/asterisk/sounds/en';
 const VM_BACKUP_DIR = path.join(VM_SOUNDS_DIR, 'backups');
-const VM_MAILBOX_ROOT = '/var/spool/asterisk/voicemail/default';
 
 const VM_AUDIO_EXTS = ['.gsm', '.wav', '.wav49', '.sln', '.slin', '.ulaw', '.alaw', '.g722', '.sln16', '.slin16'];
 
@@ -31107,19 +30881,6 @@ function removeVmFile(dir, name) {
         const p = path.join(dir, name + ext);
         if (fs.existsSync(p)) fs.unlinkSync(p);
     });
-}
-
-function writeSilentWav(path) {
-    const sr = 8000, bits = 16, channels = 1, samples = sr;
-    const dataSize = samples * channels * (bits / 8);
-    const buf = Buffer.alloc(44 + dataSize);
-    buf.write('RIFF', 0); buf.writeUInt32LE(36 + dataSize, 4); buf.write('WAVE', 8);
-    buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20);
-    buf.writeUInt16LE(channels, 22); buf.writeUInt32LE(sr, 24);
-    buf.writeUInt32LE(sr * channels * (bits / 8), 28);
-    buf.writeUInt16LE(channels * (bits / 8), 32); buf.writeUInt16LE(bits, 34);
-    buf.write('data', 36); buf.writeUInt32LE(dataSize, 40);
-    fs.writeFileSync(path, buf);
 }
 
 function ensureVmBackups() {
@@ -31131,51 +30892,9 @@ function ensureVmBackups() {
     });
 }
 
-function writeVmSound(name, wavPath) {
-    removeVmFile(VM_SOUNDS_DIR, name);
-    fs.copyFileSync(wavPath, path.join(VM_SOUNDS_DIR, name + '.wav'));
-}
-
 function removeVmSound(name) {
     removeVmFile(VM_SOUNDS_DIR, name);
 }
-
-function getVoicemailMailboxes() {
-    const mailboxes = new Set();
-    try {
-        const vmconf = fs.readFileSync('/etc/asterisk/voicemail.conf', 'utf8');
-        let inSection = false;
-        for (const line of vmconf.split('\n')) {
-            const t = line.trim();
-            if (t.startsWith('[') && t.endsWith(']')) { inSection = !t.startsWith('[general]') && !t.startsWith('[') || (t.startsWith('[general]') ? false : true); inSection = t !== '[general]' && !t.startsWith('[template') && !t.startsWith(';;'); continue; }
-            if (inSection && t && !t.startsWith(';') && !t.startsWith('#')) {
-                const m = t.match(/^\s*(\d+)\s*=>/);
-                if (m) mailboxes.add(m[1]);
-            }
-        }
-    } catch {}
-    try {
-        if (fs.existsSync(VM_MAILBOX_ROOT)) {
-            fs.readdirSync(VM_MAILBOX_ROOT, { withFileTypes: true }).filter(d => d.isDirectory()).forEach(d => mailboxes.add(d.name));
-        }
-    } catch {}
-    return [...mailboxes].sort();
-}
-
-function convertToGsm(inputPath, outputPath) {
-    return new Promise((resolve, reject) => {
-        ffmpeg(inputPath)
-            .audioCodec('pcm_s16le')
-            .audioFrequency(8000)
-            .audioChannels(1)
-            .format('wav')
-            .on('end', () => resolve(outputPath))
-            .on('error', (err) => reject(err))
-            .save(outputPath);
-    });
-}
-
-
 
 // --- TIME SETTINGS API ---
 
@@ -32047,6 +31766,8 @@ if (require.main === module) {
     };
     process.on('SIGTERM', () => handleGracefulShutdown('SIGTERM'));
     process.on('SIGINT', () => handleGracefulShutdown('SIGINT'));
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
     server.listen(PORT, () => console.log(`Real-Time Enterprise Engine active on port ${PORT}`));
 }
 

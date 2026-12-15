@@ -123,7 +123,6 @@ window.sokratConfirm = function(optionsOrMessage, extraOptions = {}) {
         setTimeout(() => { actionBtn.focus(); }, 100);
     });
 };
-window.showConfirmDialog = window.sokratConfirm;
 
 // Intercept standard form submissions with onsubmit="return confirm(...)"
 document.addEventListener('submit', function(e) {
@@ -154,22 +153,6 @@ document.addEventListener('submit', function(e) {
     }
 }, true);
 
-
-function openRecordingModal() {
-    document.getElementById('recordingModal').classList.remove('opacity-0', 'invisible');
-    document.getElementById('recordingModal').style.pointerEvents = 'auto';
-    document.getElementById('settingsMenu').classList.remove('visible', 'opacity-100', 'scale-100');
-    document.getElementById('settingsMenu').classList.add('invisible', 'opacity-0', 'scale-95');
-    document.getElementById('settingsMenu').style.pointerEvents = 'none';
-}
-
-function closeRecordingModal() {
-    document.getElementById('recordingModal').classList.add('opacity-0', 'invisible');
-    document.getElementById('recordingModal').style.pointerEvents = 'none';
-    document.getElementById('recordingForm').reset();
-    document.getElementById('uploadProgressWrap').classList.add('hidden');
-    document.getElementById('uploadProgressBar').style.width = '0%';
-}
 
 function showToast(msg, type) {
     var toastContainer = document.getElementById('toastContainer') || document.getElementById('toast-container');
@@ -210,83 +193,7 @@ function showToast(msg, type) {
         setTimeout(function() { if (el && el.parentNode) el.parentNode.removeChild(el); }, 300);
     }, 5000);
 }
-
-const recWords = {
-    uploading: (SIDEBAR_I18N.recUploadStatus || 'Uploading...'),
-    complete: (SIDEBAR_I18N.recComplete || 'Complete!'),
-    failed: (SIDEBAR_I18N.recFailed || 'Failed'),
-    selectFileErr: (SIDEBAR_I18N.recSelectFileErr || 'Select file'),
-    nameErr: (SIDEBAR_I18N.recNameErr || 'Name required'),
-    uploadBtn: (SIDEBAR_I18N.recUpload || 'Upload')
-};
-
-async function submitRecording(event) {
-    event.preventDefault();
-    var fileInput = document.getElementById('recordingFile');
-    var nameInput = document.getElementById('recordingName');
-    var submitBtn = document.getElementById('recordingSubmitBtn');
-    var progressWrap = document.getElementById('uploadProgressWrap');
-    var progressBar = document.getElementById('uploadProgressBar');
-    var progressPercent = document.getElementById('uploadPercent');
-    var uploadStatus = document.getElementById('uploadStatus');
-
-    if (!fileInput.files.length) { showToast(recWords.selectFileErr, 'error'); return; }
-    if (!nameInput.value.trim()) { showToast(recWords.nameErr, 'error'); return; }
-
-    submitBtn.disabled = true;
-    submitBtn.textContent = recWords.uploading;
-    progressWrap.classList.remove('hidden');
-
-    var formData = new FormData();
-    formData.append('file', fileInput.files[0]);
-    formData.append('name', nameInput.value.trim());
-
-    try {
-        var xhr = new XMLHttpRequest();
-        var result = await new Promise(function(resolve, reject) {
-            xhr.upload.addEventListener('progress', function(e) {
-                if (e.lengthComputable) {
-                    var pct = Math.round((e.loaded / e.total) * 100);
-                    progressBar.style.width = pct + '%';
-                    progressPercent.textContent = pct + '%';
-                }
-            });
-            xhr.addEventListener('load', function() {
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    resolve(JSON.parse(xhr.responseText));
-                } else {
-                    try { reject(JSON.parse(xhr.responseText)); }
-                    catch(e) { reject({ error: recWords.failed + ' (HTTP ' + xhr.status + ')' }); }
-                }
-            });
-            xhr.addEventListener('error', function() { reject({ error: 'Network error' }); });
-            xhr.open('POST', '/api/settings/recordings/upload');
-            xhr.send(formData);
-        });
-
-        progressBar.style.width = '100%';
-        uploadStatus.textContent = recWords.complete;
-        if (result.success) {
-            showToast(result.message, 'success');
-            setTimeout(closeRecordingModal, 1000);
-        } else {
-            showToast(result.error || recWords.failed, 'error');
-        }
-    } catch (err) {
-        showToast(err.error || recWords.failed, 'error');
-        uploadStatus.textContent = recWords.failed;
-    } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = recWords.uploadBtn;
-        setTimeout(function() {
-            progressWrap.classList.add('hidden');
-            progressBar.style.width = '0%';
-        }, 3000);
-    }
-    return false;
-}
-
-
+window.showToast = showToast;
 
 document.addEventListener('DOMContentLoaded', function() {
     var toastContainer = document.getElementById('toastContainer');
@@ -297,40 +204,5 @@ document.addEventListener('DOMContentLoaded', function() {
     var type = flash && flash.dataset.error ? 'error' : 'success';
     if (!msg) return;
 
-    function showToast(msg, type) {
-        var el = document.createElement('div');
-        el.className = 'pointer-events-auto px-5 py-3 rounded-xl text-sm font-semibold';
-        el.style.transform = 'translateX(120%)';
-        el.style.opacity = '0';
-        el.style.transition = 'all 0.3s';
-        if (type === 'error') {
-            el.style.backgroundColor = 'rgba(255,59,48,0.15)';
-            el.style.border = '1px solid rgba(255,59,48,0.35)';
-            el.style.color = '#ff6b6b';
-        } else if (type === 'warning') {
-            el.style.backgroundColor = 'rgba(245,158,11,0.15)';
-            el.style.border = '1px solid rgba(245,158,11,0.35)';
-            el.style.color = '#fbbf24';
-        } else {
-            el.style.backgroundColor = 'rgba(34,197,94,0.15)';
-            el.style.border = '1px solid rgba(34,197,94,0.35)';
-            el.style.color = '#4ade80';
-        }
-        el.textContent = msg;
-        toastContainer.appendChild(el);
-
-        requestAnimationFrame(function() {
-            el.style.transform = 'translateX(0)';
-            el.style.opacity = '1';
-        });
-
-        setTimeout(function() {
-            el.style.transform = 'translateX(120%)';
-            el.style.opacity = '0';
-            setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
-        }, 5000);
-    }
-
-    window.showToast = showToast;
     showToast(msg, type);
 });

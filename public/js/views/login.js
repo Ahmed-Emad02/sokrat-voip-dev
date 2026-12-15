@@ -11,7 +11,6 @@
                 // World -> screen scale factors (empirical, matching iso projection)
                 const SIM_SCREEN_X = -0.98; // world Y -> screen X (side-entry axis)
                 const SIM_SCREEN_Y = 0.58;  // world Y -> screen Y
-                const Z_SCREEN = 1.4;       // world Z -> screen Y (vertical)
                 const CLOSED_TOP_DROP = 28.7; // original exploded shell -> seated shell
 
                 function tick(now) {

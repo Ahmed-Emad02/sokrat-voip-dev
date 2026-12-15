@@ -1068,34 +1068,6 @@ function fmtDur(s) {
         });
     </script>
     <script>
-        (function() {
-            function forceMonthSelect() {
-                document.querySelectorAll('.flatpickr-current-month').forEach(function(el) {
-                    var sel = el.querySelector('.flatpickr-monthDropdown-months');
-                    var cur = el.querySelector('.cur-month');
-                    if (!sel) return;
-                    if (cur) cur.style.setProperty('display', 'none', 'important');
-                    sel.style.setProperty('display', 'inline-block', 'important');
-                    sel.style.setProperty('pointer-events', 'auto', 'important');
-                    sel.style.setProperty('cursor', 'pointer', 'important');
-                    sel.style.setProperty('opacity', '1', 'important');
-                });
-            }
-            // Force month select element display
-            forceMonthSelect();
-            var pollTimer = setInterval(function() { forceMonthSelect(); }, 100);
-            setTimeout(function() { clearInterval(pollTimer); }, 3000);
-            var obs = new MutationObserver(function(muts) {
-                muts.forEach(function(mut) {
-                    mut.addedNodes.forEach(function(n) {
-                        if (n.nodeType === 1 && n.querySelectorAll) forceMonthSelect();
-                    });
-                });
-            });
-            obs.observe(document.body, { childList: true, subtree: true });
-        })();
-    </script>
-    <script>
         function toggleChecklistMenu(menuId, event) {
             if (event) event.stopPropagation();
             const menu = document.getElementById(menuId);
@@ -1816,7 +1788,6 @@ function syncStatusChecklistUI() {
             }
         }
         window.toggleCdrFilters = toggleCdrFilters;
-        window.toggleCdrMoreFilters = toggleCdrFilters;
 
         window.openCdrColumnsModal = openCdrColumnsModal;
         window.closeCdrColumnsModal = closeCdrColumnsModal;

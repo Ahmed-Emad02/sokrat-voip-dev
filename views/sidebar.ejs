@@ -76,7 +76,7 @@ function can(tab) {
 }
 %>
 
-<!-- Page loading overlay (frosted glass, laser top line, voice waveform).
+<!-- Page loading overlay (two-stage GPU-composited progress rail + delayed equalizer veil).
      Its CSS stays inline and the theme class is applied before the overlay is
      parsed, so the very first painted frame already has its final colours. -->
 <script>
@@ -99,10 +99,9 @@ function can(tab) {
         const theme = serverTheme || localStorage.getItem('theme') || 'dark';
         root.classList.toggle('sidebar-collapsed', localStorage.getItem('sidebar_collapsed') === 'true');
         root.classList.toggle('light-theme', theme === 'light');
-        // Every loader animation repeats within 4.8s. Deriving the phase from the
-        // wall clock keeps the waveform continuous across page navigations
-        // instead of restarting from its first frame on every load.
-        root.style.setProperty('--loader-phase', '-' + (Date.now() % 4800) + 'ms');
+        // 2400ms is the LCM of the 1.2s top beam sweep and 0.8s equalizer cycle,
+        // keeping motion continuous across page navigations without restarting at frame 0.
+        root.style.setProperty('--loader-phase', '-' + (Date.now() % 2400) + 'ms');
     })();
 </script>
 <style>
@@ -117,189 +116,234 @@ function can(tab) {
     .sidebar-health-dot.is-warning { background: #f59e0b; }
     .sidebar-health-dot.hidden { display: none; }
 
-    @keyframes topBarLaser {
-        0% { transform: translateX(-100%); }
-        50% { transform: translateX(25%); }
-        100% { transform: translateX(100%); }
+    @keyframes sokratBeamSweep {
+        0% { transform: translate3d(-110%, 0, 0) scaleX(0.45); }
+        45% { transform: translate3d(95%, 0, 0) scaleX(1.1); }
+        100% { transform: translate3d(260%, 0, 0) scaleX(0.35); }
     }
-    /* Waveform motion is transform-only on HTML layers, so Chrome runs it on
-       the compositor thread and it keeps moving while the main thread is busy
-       parsing and executing the next page. (Transforms on SVG children run on
-       the main thread and stall during page load.) */
-    @keyframes voiceScroll80 { to { transform: translateX(-80px); } }
-    @keyframes voiceScroll106 { to { transform: translateX(-106px); } }
-    @keyframes voiceScroll54 { to { transform: translateX(-54px); } }
-    @keyframes voiceBreathe {
-        0%, 100% { transform: scaleY(0.5); }
-        50% { transform: scaleY(1); }
+    @keyframes sokratVeilIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    @keyframes sokratEqBar {
+        0%, 100% { transform: scaleY(0.28); opacity: 0.45; }
+        50% { transform: scaleY(1); opacity: 1; }
     }
     #theme-loading-overlay {
-        background-color: #050507;
+        background: transparent;
         opacity: 1;
-        transition: opacity 260ms ease, visibility 0s linear 260ms;
-        /* Own compositor layer from the first frame, so fading never has to
-           create one on a busy frame. */
+        pointer-events: none;
+        transition: opacity 140ms ease, visibility 0s linear 140ms;
         will-change: opacity;
+        contain: layout style;
     }
-    html.light-theme #theme-loading-overlay {
-        background-color: #f9fafb;
+    #theme-loading-overlay.overlay-paused,
+    #theme-loading-overlay.overlay-paused * {
+        animation-play-state: paused !important;
     }
-    .frosted-top-bar {
+    .sokrat-load-rail {
         position: absolute;
         top: 0;
         left: 0;
         right: 0;
-        height: 2.5px;
-        background: linear-gradient(90deg, transparent 0%, rgba(220, 38, 38, 0.4) 20%, #ef4444 50%, rgba(220, 38, 38, 0.4) 80%, transparent 100%);
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.7), 0 0 4px #ef4444;
-        animation: topBarLaser 1.6s cubic-bezier(0.4, 0, 0.2, 1) var(--loader-phase, 0s) infinite;
-    }
-    .loading-voice-wave {
-        --wave-bar: #ffffff;
-        --wave-accent: #ef4444;
-        position: relative;
-        width: min(320px, calc(100vw - 40px));
-        height: 112px;
+        height: 3px;
         overflow: hidden;
-        -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
-        mask-image: linear-gradient(90deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+        direction: ltr;
+        background: rgba(239, 68, 68, 0.14);
+        pointer-events: none;
     }
-    html.light-theme .loading-voice-wave {
-        --wave-bar: #0a0a0a;
-        --wave-accent: #dc2626;
+    html.light-theme .sokrat-load-rail {
+        background: rgba(220, 38, 38, 0.12);
     }
-    /* Each layer breathes (scaleY); its strip scrolls by exactly one period of
-       a repeating sine-shaped mask, so the loop is seamless. */
-    .loading-voice-wave .voice-layer {
-        position: absolute;
-        inset: 0;
-        transform-origin: center;
-        animation: voiceBreathe 2.4s ease-in-out var(--loader-phase, 0s) infinite;
-        will-change: transform;
-    }
-    .loading-voice-wave .voice-strip {
+    .sokrat-load-beam {
         position: absolute;
         top: 0;
-        bottom: 0;
         left: 0;
-        -webkit-mask-repeat: repeat-x;
-        mask-repeat: repeat-x;
+        bottom: 0;
+        width: 42%;
+        border-radius: 0 999px 999px 0;
+        background: linear-gradient(90deg, rgba(220, 38, 38, 0) 0%, #ef4444 55%, #fca5a5 100%);
         will-change: transform;
+        animation: sokratBeamSweep 1.2s cubic-bezier(0.4, 0, 0.2, 1) var(--loader-phase, 0s) infinite;
     }
-    .loading-voice-wave .voice-main .voice-strip {
-        width: calc(100% + 80px);
-        background-color: var(--wave-bar);
-        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='112'%3E%3Cpath d='M-40 56 Q-20 108 0 56 T40 56 T80 56 T120 56' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
-        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='112'%3E%3Cpath d='M-40 56 Q-20 108 0 56 T40 56 T80 56 T120 56' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E");
-        -webkit-mask-size: 80px 112px;
-        mask-size: 80px 112px;
-        animation: voiceScroll80 1.2s linear var(--loader-phase, 0s) infinite;
+    html.light-theme .sokrat-load-beam {
+        background: linear-gradient(90deg, rgba(220, 38, 38, 0) 0%, #dc2626 55%, #ef4444 100%);
     }
-    .loading-voice-wave .voice-accent { animation-duration: 1.6s; animation-delay: calc(var(--loader-phase, 0s) - 0.8s); }
-    .loading-voice-wave .voice-accent .voice-strip {
-        width: calc(100% + 106px);
-        background-color: var(--wave-accent);
-        /* Core trace plus a blurred, translucent copy: the glow is part of the mask. */
-        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='106' height='112'%3E%3Cdefs%3E%3Cfilter id='g' x='-10%25' y='-60%25' width='120%25' height='220%25'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3C/defs%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round'%3E%3Cpath d='M-53 56 Q-26.5 92 0 56 T53 56 T106 56 T159 56' stroke-width='9' stroke-opacity='0.5' filter='url(%23g)'/%3E%3Cpath d='M-53 56 Q-26.5 92 0 56 T53 56 T106 56 T159 56' stroke-width='2.5'/%3E%3C/g%3E%3C/svg%3E");
-        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='106' height='112'%3E%3Cdefs%3E%3Cfilter id='g' x='-10%25' y='-60%25' width='120%25' height='220%25'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3C/defs%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round'%3E%3Cpath d='M-53 56 Q-26.5 92 0 56 T53 56 T106 56 T159 56' stroke-width='9' stroke-opacity='0.5' filter='url(%23g)'/%3E%3Cpath d='M-53 56 Q-26.5 92 0 56 T53 56 T106 56 T159 56' stroke-width='2.5'/%3E%3C/g%3E%3C/svg%3E");
-        -webkit-mask-size: 106px 112px;
-        mask-size: 106px 112px;
-        animation: voiceScroll106 1.6s linear var(--loader-phase, 0s) infinite;
+    .sokrat-load-beam-b {
+        animation-delay: calc(var(--loader-phase, 0s) - 0.6s);
     }
-    .loading-voice-wave .voice-under { opacity: 0.3; animation-duration: 4.8s; animation-delay: calc(var(--loader-phase, 0s) - 1.2s); }
-    .loading-voice-wave .voice-under .voice-strip {
-        width: calc(100% + 54px);
-        background-color: var(--wave-bar);
-        -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='112'%3E%3Cpath d='M-27 56 Q-13.5 78 0 56 T27 56 T54 56 T81 56' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
-        mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='54' height='112'%3E%3Cpath d='M-27 56 Q-13.5 78 0 56 T27 56 T54 56 T81 56' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
-        -webkit-mask-size: 54px 112px;
-        mask-size: 54px 112px;
-        animation: voiceScroll54 2.4s linear var(--loader-phase, 0s) infinite;
+    .sokrat-load-veil {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(5, 5, 7, 0.56);
+        opacity: 0;
+        pointer-events: none;
+        will-change: opacity;
     }
+    html.light-theme .sokrat-load-veil {
+        background: rgba(249, 250, 251, 0.68);
+    }
+    #theme-loading-overlay.is-active .sokrat-load-veil {
+        animation: sokratVeilIn 160ms ease-out 180ms forwards;
+    }
+    .sokrat-load-card {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 14px 20px;
+        border-radius: 14px;
+        background: rgba(14, 14, 18, 0.94);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    html.light-theme .sokrat-load-card {
+        background: rgba(255, 255, 255, 0.96);
+        border-color: rgba(15, 23, 42, 0.08);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.10);
+    }
+    .sokrat-eq {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        direction: ltr;
+    }
+    .sokrat-eq span {
+        display: block;
+        width: 3.5px;
+        height: 26px;
+        border-radius: 9999px;
+        background: #e4e4e7;
+        transform-origin: center;
+        will-change: transform;
+        animation: sokratEqBar 0.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) var(--loader-phase, 0s) infinite;
+    }
+    html.light-theme .sokrat-eq span {
+        background: #18181b;
+    }
+    .sokrat-eq span:nth-child(1) { animation-delay: calc(var(--loader-phase, 0s) - 0.32s); }
+    .sokrat-eq span:nth-child(2) { animation-delay: calc(var(--loader-phase, 0s) - 0.16s); }
+    .sokrat-eq span:nth-child(3) {
+        background: #ef4444;
+        animation-delay: var(--loader-phase, 0s);
+    }
+    html.light-theme .sokrat-eq span:nth-child(3) {
+        background: #dc2626;
+    }
+    .sokrat-eq span:nth-child(4) { animation-delay: calc(var(--loader-phase, 0s) - 0.16s); }
+    .sokrat-eq span:nth-child(5) { animation-delay: calc(var(--loader-phase, 0s) - 0.32s); }
     @media (prefers-reduced-motion: reduce) {
-        .frosted-top-bar,
-        .loading-voice-wave .voice-layer,
-        .loading-voice-wave .voice-strip { animation: none; }
-        .loading-voice-wave .voice-layer { transform: scaleY(0.7); }
+        .sokrat-load-beam,
+        .sokrat-eq span { animation: none; }
+        .sokrat-load-beam { width: 100%; transform: none; opacity: 0.85; }
+        .sokrat-load-beam-b { display: none; }
+        .sokrat-eq span { transform: scaleY(0.65); opacity: 0.9; }
     }
 </style>
-<div id="theme-loading-overlay" class="fixed inset-0 z-[9999999] flex flex-col items-center justify-center pointer-events-none overflow-hidden" style="visibility: visible;">
-    <!-- Frosted Top Edge Glowing Line -->
-    <div class="frosted-top-bar"></div>
-    <div class="flex flex-col items-center justify-center gap-5">
-        <!-- Voice waveform: three periodic sine traces scrolling at different
-             speeds while their amplitude breathes, like a live call signal. -->
-        <div id="loadingSoundWave" class="loading-voice-wave" role="img" aria-label="Sokrat VOIP loading">
-            <div class="voice-layer voice-under" aria-hidden="true"><div class="voice-strip"></div></div>
-            <div class="voice-layer voice-accent" aria-hidden="true"><div class="voice-strip"></div></div>
-            <div class="voice-layer voice-main" aria-hidden="true"><div class="voice-strip"></div></div>
+<div id="theme-loading-overlay" class="fixed inset-0 z-[9999999] pointer-events-none overflow-hidden is-active" style="visibility: visible;">
+    <div class="sokrat-load-rail" aria-hidden="true">
+        <span class="sokrat-load-beam sokrat-load-beam-a"></span>
+        <span class="sokrat-load-beam sokrat-load-beam-b"></span>
+    </div>
+    <div class="sokrat-load-veil">
+        <div class="sokrat-load-card">
+            <div class="sokrat-eq" role="status" aria-label="Sokrat VOIP loading">
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+            </div>
         </div>
     </div>
 </div>
 <script>
-    const overlayStartTime = Date.now();
     let overlayDismissed = false;
+    let loadingEpoch = 0;
+    let loadingPauseTimer = null;
+    let loadingDismissRaf = null;
 
-    window.dismissLoadingOverlay = function() {
-        if (overlayDismissed) return;
+    window.dismissLoadingOverlay = function(force) {
+        if (overlayDismissed && !force) return;
         overlayDismissed = true;
-        const elapsed = Date.now() - overlayStartTime;
-        const remaining = Math.max(0, 180 - elapsed);
-        setTimeout(() => {
-            // Start on a frame boundary after the page beneath has painted, so
-            // the fade begins with everything rasterized and then runs on the
-            // compositor regardless of what page scripts do meanwhile.
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-                if (!overlayDismissed) return;
-                const overlay = document.getElementById('theme-loading-overlay');
-                if (!overlay) return;
-                // Fade fully, then hide: visibility flips only after the fade ends.
-                overlay.style.transition = 'opacity 260ms ease, visibility 0s linear 260ms';
-                overlay.style.opacity = '0';
-                overlay.style.pointerEvents = 'none';
-                overlay.style.visibility = 'hidden';
-            }));
-        }, remaining);
+        clearTimeout(window._loadingSafetyTimer);
+        clearTimeout(loadingPauseTimer);
+        if (loadingDismissRaf) {
+            cancelAnimationFrame(loadingDismissRaf);
+            loadingDismissRaf = null;
+        }
+        const epoch = loadingEpoch;
+        loadingDismissRaf = requestAnimationFrame(() => {
+            loadingDismissRaf = null;
+            if (!overlayDismissed || epoch !== loadingEpoch) return;
+            const overlay = document.getElementById('theme-loading-overlay');
+            if (!overlay) return;
+            // Fade quickly, then hide and pause animations so hidden keyframes use zero GPU.
+            overlay.style.transition = 'opacity 140ms ease, visibility 0s linear 140ms';
+            overlay.style.opacity = '0';
+            overlay.style.pointerEvents = 'none';
+            overlay.style.visibility = 'hidden';
+            loadingPauseTimer = setTimeout(() => {
+                if (overlayDismissed && epoch === loadingEpoch) {
+                    overlay.classList.add('overlay-paused');
+                    overlay.classList.remove('is-active');
+                }
+            }, 150);
+        });
     };
 
     window.showPageLoading = function(targetLabel) {
         const overlay = document.getElementById('theme-loading-overlay');
         if (!overlay) return;
+        loadingEpoch++;
         overlayDismissed = false;
+        clearTimeout(loadingPauseTimer);
+        if (loadingDismissRaf) {
+            cancelAnimationFrame(loadingDismissRaf);
+            loadingDismissRaf = null;
+        }
 
-        // Appear instantly: a fade-in would be cut off mid-way when the next
-        // document replaces this one, which reads as a jump.
+        // Restart the delayed veil cleanly on rapid navigations without blocking clicks.
+        overlay.classList.remove('overlay-paused', 'is-active');
+        void overlay.offsetWidth;
+        overlay.classList.add('is-active');
         overlay.style.transition = 'none';
         overlay.style.visibility = 'visible';
-        overlay.style.pointerEvents = 'auto';
+        overlay.style.pointerEvents = 'none';
         overlay.style.opacity = '1';
 
         clearTimeout(window._loadingSafetyTimer);
         window._loadingSafetyTimer = setTimeout(() => {
-            window.dismissLoadingOverlay();
+            window.dismissLoadingOverlay(true);
         }, 4000);
     };
 
     window.addEventListener('pageshow', function(e) {
-        window.dismissLoadingOverlay();
+        window.dismissLoadingOverlay(true);
     });
 
-    if (document.readyState === 'complete') {
+    window.addEventListener('pagehide', function() {
+        clearTimeout(window._loadingSafetyTimer);
+        clearTimeout(loadingPauseTimer);
+    });
+
+    if (document.readyState === 'interactive' || document.readyState === 'complete') {
         window.dismissLoadingOverlay();
     } else {
+        document.addEventListener('DOMContentLoaded', window.dismissLoadingOverlay);
         window.addEventListener('load', window.dismissLoadingOverlay);
-        document.addEventListener('DOMContentLoaded', () => {
-            setTimeout(window.dismissLoadingOverlay, 250);
-        });
     }
 
     // --- INSTANT 0ms VISUAL FEEDBACK ON NAVIGATION BUTTON/LINK PRESS ---
     function handleNavigationTrigger(e) {
-        if (!e || !e.target) return;
+        if (!e || !e.target || e.defaultPrevented || e.button !== 0) return;
         const target = e.target.nodeType === 1 ? e.target : (e.target.parentElement || null);
         if (!target || typeof target.closest !== 'function') return;
         const link = target.closest('a[href]');
-        if (!link) return;
+        if (!link || link.closest('[data-no-loader]')) return;
         const href = link.getAttribute('href');
         if (!href || href.startsWith('#') || href.startsWith('javascript:') || link.hasAttribute('download') || link.getAttribute('target') === '_blank') return;
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -308,12 +352,19 @@ function can(tab) {
             const targetUrl = new URL(link.href, window.location.origin);
             if (targetUrl.origin !== window.location.origin) return;
             if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search) return;
+            if (targetUrl.pathname.startsWith('/api/') || targetUrl.pathname.startsWith('/vm-audio/')) return;
 
             const label = link.getAttribute('title') || link.querySelector('.sidebar-text')?.textContent?.trim() || link.innerText?.trim() || '';
             window.showPageLoading(label);
         } catch (_) {}
     }
     document.addEventListener('click', handleNavigationTrigger, { capture: true });
+    document.addEventListener('click', function(e) {
+        if (e.defaultPrevented && !overlayDismissed) window.dismissLoadingOverlay(true);
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && !overlayDismissed) window.dismissLoadingOverlay(true);
+    });
 
     // --- SPECULATIVE HOVER & TOUCH PREFETCHING (0ms Network Transit) ---
     const prefetchedTabUrls = new Set();
@@ -338,7 +389,7 @@ function can(tab) {
         if (!e || !e.target) return;
         const target = e.target.nodeType === 1 ? e.target : (e.target.parentElement || null);
         if (!target || typeof target.closest !== 'function') return;
-        const link = target.closest('.nav-item, a[href]');
+        const link = target.closest('.nav-item, #sidebar a[href], nav a[href]');
         if (link) prefetchTabTarget(link.getAttribute('href'));
     }, { capture: true, passive: true });
 
@@ -346,17 +397,13 @@ function can(tab) {
         if (!e || !e.target) return;
         const target = e.target.nodeType === 1 ? e.target : (e.target.parentElement || null);
         if (!target || typeof target.closest !== 'function') return;
-        const link = target.closest('.nav-item, a[href]');
+        const link = target.closest('.nav-item, #sidebar a[href], nav a[href]');
         if (link) prefetchTabTarget(link.getAttribute('href'));
     }, { capture: true, passive: true });
 </script>
 <!-- Google Fonts Import for Cairo and JetBrains Mono -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- Flatpickr Datepicker -->
-<link rel="stylesheet" href="/css/flatpickr.min.css">
-<script src="/js/flatpickr.min.js"></script>
-<script src="/js/anime.min.js"></script>
 <!-- Global Theme Override Styles -->
 <link rel="stylesheet" href="/css/views/sidebar-2.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 
@@ -368,6 +415,8 @@ window.sidebarEscapeHtml = function (value) { return String(value == null ? '' :
 <script>
 window.serverTimezone = <%- JSON.stringify(typeof serverTimezone !== 'undefined' ? serverTimezone : '') %>;
 window.serverTimeOffset = (<%- (typeof serverTimestamp !== 'undefined' && serverTimestamp) ? serverTimestamp : 'Date.now()' %>) - Date.now();
+var _cachedClockFormatter = null;
+var _cachedClockTz = null;
 
 function updateClock() {
     var el = document.getElementById('digitalClock');
@@ -375,20 +424,30 @@ function updateClock() {
     var now = new Date(Date.now() + (window.serverTimeOffset || 0));
     try {
         if (window.serverTimezone) {
-            el.textContent = now.toLocaleTimeString('en-GB', {
-                timeZone: window.serverTimezone,
-                hour12: false,
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit'
-            });
+            if (!_cachedClockFormatter || _cachedClockTz !== window.serverTimezone) {
+                _cachedClockTz = window.serverTimezone;
+                _cachedClockFormatter = new Intl.DateTimeFormat('en-GB', {
+                    timeZone: window.serverTimezone,
+                    hour12: false,
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+            }
+            el.textContent = _cachedClockFormatter.format(now);
             return;
         }
-    } catch (_) {}
+    } catch (_) {
+        _cachedClockFormatter = null;
+    }
     el.textContent = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0') + ':' + now.getSeconds().toString().padStart(2,'0');
 }
 window.updateClock = updateClock;
-document.addEventListener('DOMContentLoaded', function() { updateClock(); setInterval(updateClock, 1000); });
+document.addEventListener('DOMContentLoaded', function() {
+    updateClock();
+    setInterval(function() { if (!document.hidden) updateClock(); }, 1000);
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) updateClock(); });
+});
 </script>
 
 <!-- Sidebar Backdrop Overlay (Mobile only) -->
@@ -614,7 +673,7 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                         .catch(function () {});
                 }
                 refresh();
-                setInterval(refresh, 120000);
+                setInterval(function () { if (!document.hidden) refresh(); }, 120000);
             })();
             </script>
             <% } %>
@@ -1012,47 +1071,6 @@ document.addEventListener('DOMContentLoaded', function() { updateClock(); setInt
                 </div>
             </div>
         </div>
-    </div>
-</div>
-
-<!-- Recording Upload Modal -->
-<div id="recordingModal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm opacity-0 invisible transition-all duration-200" style="pointer-events:none">
-    <div class="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-2xl w-full max-w-md mx-4 overflow-hidden">
-        <div class="flex items-center justify-between px-5 py-4 border-b border-[var(--border-primary)]">
-            <h3 class="text-sm font-black uppercase tracking-wider text-[var(--text-primary)]"><%= sbT.recTitle %></h3>
-            <button onclick="closeRecordingModal()" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition p-1">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-        </div>
-        <form id="recordingForm" onsubmit="return submitRecording(event)" class="p-5 space-y-4">
-            <div>
-                <label for="recordingName" class="block text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5"><%= sbT.recName %></label>
-                <input type="text" id="recordingName" name="name" autocomplete="off" required placeholder="<%= sbT.recPlaceholder %>" class="w-full px-3 py-2 rounded-lg text-sm bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-color)] transition">
-            </div>
-            <div>
-                <label for="recordingFile" class="block text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5"><%= sbT.recFile %></label>
-                <div class="relative">
-                    <input type="file" id="recordingFile" name="file" accept="audio/*,.mpeg,.mpg" required class="w-full text-xs text-[var(--text-secondary)] file:mr-3 rtl:file:mr-0 rtl:file:ml-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[var(--border-primary)] file:bg-[var(--bg-card)] file:text-xs file:font-bold file:text-[var(--text-primary)] hover:file:bg-[var(--bg-hover)] file:cursor-pointer file:transition cursor-pointer">
-                </div>
-                <p class="text-[10px] text-[var(--text-muted)] mt-1"><%= sbT.recNote %></p>
-            </div>
-            <!-- Progress Bar -->
-            <div id="uploadProgressWrap" class="hidden space-y-1">
-                <div class="flex justify-between text-[10px] font-semibold text-[var(--text-muted)]">
-                    <span id="uploadStatus"><%= sbT.recUploadStatus %></span>
-                    <span id="uploadPercent">0%</span>
-                </div>
-                <div class="w-full h-1.5 bg-[var(--bg-card)] rounded-full overflow-hidden">
-                    <div id="uploadProgressBar" class="h-full bg-[var(--accent-color)] rounded-full transition-all duration-300" style="width:0%"></div>
-                </div>
-            </div>
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="closeRecordingModal()" class="px-4 py-2 rounded-lg text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer"><%= sbT.recCancel %></button>
-                <button type="submit" id="recordingSubmitBtn" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[var(--accent-color)] hover:bg-[#e0352b] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                    <%= sbT.recUpload %>
-                </button>
-            </div>
-        </form>
     </div>
 </div>
 

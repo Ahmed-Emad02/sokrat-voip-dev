@@ -133,12 +133,6 @@ const STUDIO_LANG = <%- JSON.stringify(currentLang || 'en') %>;
     loadAll();
   });
 
-  function tenantParam(qs) {
-    const p = new URLSearchParams(qs || '');
-    if (tenantId) p.set('tenant_id', String(tenantId));
-    return p.toString() ? ('?'+p.toString()) : '';
-  }
-
   function previewUrl() {
     const lang = (STUDIO_LANG);
     return '/preview/guest-call?lab=1&lang=' + encodeURIComponent(lang);

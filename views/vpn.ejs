@@ -136,7 +136,7 @@
         }
         document.getElementById('vpn-refresh').addEventListener('click', refresh);
         render(initialWireGuard);
-        setInterval(refresh, 10000);
+        setInterval(() => { if (!document.hidden) refresh(); }, 10000);
     </script>
 </body>
 </html>

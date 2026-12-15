@@ -115,8 +115,7 @@ const isRtl = currentLang === 'ar';
     <script src="/js/echarts.min.js"></script>
     <link rel="stylesheet" href="/css/flatpickr.min.css">
     <script src="/js/flatpickr.min.js"></script>
-    <script src="/js/views/mic-permission.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>"></script>
-    <script src="/js/jssip.min.js"></script>
+    <script src="/js/anime.min.js" defer></script>
     <script src="/socket.io/socket.io.js"></script>
     <link rel="stylesheet" href="/css/views/dashboard.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
@@ -1005,7 +1004,6 @@ const isRtl = currentLang === 'ar';
             window.addEventListener('resize', () => trendChart.resize());
 
             // -- Disposition Breakdown --
-            const accentColor = accent;
             const dispPalette = (typeof statusPalette !== 'undefined' && statusPalette)
                 ? Object.fromEntries(Object.values(statusPalette).map(s => [s.key, s.hex]))
                 : {
@@ -1078,7 +1076,6 @@ const isRtl = currentLang === 'ar';
 
             const _dashStartDate = '<%= filters.startDate %>';
             const _dashEndDate = '<%= filters.endDate %>';
-            const _filterHours = (typeof moment !== 'undefined') ? Math.max(1, moment(_dashEndDate).diff(moment(_dashStartDate), 'hours')) : 24;
             const _filterDaysCalc = (typeof moment !== 'undefined') ? Math.max(1, Math.ceil(moment(_dashEndDate).diff(moment(_dashStartDate), 'days', true))) : 1;
             const _availableDays = Object.keys(hourlyByDayData || {}).sort();
             const _trendDaysCount = (trendData || []).filter(d => (d.total || 0) > 0).length || _availableDays.length || (trendData || []).length || 1;
@@ -1095,17 +1092,6 @@ const isRtl = currentLang === 'ar';
                     const m = moment(fullDate);
                     if (m.isValid()) {
                         return _isRtl ? m.format('D MMM') : m.format('MMM D');
-                    }
-                }
-                return rawDate;
-            }
-
-            function formatFullDayName(rawDate) {
-                if (!rawDate) return '';
-                if (typeof moment !== 'undefined') {
-                    const m = moment(rawDate);
-                    if (m.isValid()) {
-                        return _isRtl ? m.format('dddd، D MMMM YYYY') : m.format('dddd, MMMM D, YYYY');
                     }
                 }
                 return rawDate;
@@ -1176,7 +1162,6 @@ const isRtl = currentLang === 'ar';
                     const dayLabels = rawDates.map(d => formatDayLabel(d));
                     const dayValues = (trendData || []).map(d => d.total || 0);
                     const maxDayVal = Math.max(...dayValues, 0);
-                    const peakDayIndex = dayValues.indexOf(maxDayVal);
 
                     hourlyChart.setOption({
                         textStyle: {
@@ -1267,7 +1252,6 @@ const isRtl = currentLang === 'ar';
 
                     const hourVals = (activeHoursList || []).map(d => d.calls || 0);
                     const maxHourVal = Math.max(...hourVals, 0);
-                    const peakHourIndex = hourVals.indexOf(maxHourVal);
 
                     hourlyChart.setOption({
                         textStyle: {
@@ -2135,7 +2119,6 @@ function syncStatusChecklistUI() {
             }
         }
         window.toggleDashboardFilters = toggleDashboardFilters;
-        window.toggleDashboardMoreFilters = toggleDashboardFilters;
 
         document.addEventListener('DOMContentLoaded', () => {
             syncExtChecklistUI();
@@ -2289,41 +2272,6 @@ function syncStatusChecklistUI() {
                     socket.on('federation:overview', render);
                 }
             } catch (_) {}
-        })();
-    </script>
-    <script>
-        // Fix Flatpickr month dropdown: force select dropdown visible, handle click for showPicker()
-        (function() {
-            function forceMonthSelect() {
-                document.querySelectorAll('.flatpickr-current-month').forEach(function(el) {
-                    var sel = el.querySelector('.flatpickr-monthDropdown-months');
-                    var cur = el.querySelector('.cur-month');
-                    if (!sel) return;
-                    if (cur) cur.style.setProperty('display', 'none', 'important');
-                    sel.style.setProperty('display', 'inline-block', 'important');
-                    sel.style.setProperty('pointer-events', 'auto', 'important');
-                    sel.style.setProperty('cursor', 'pointer', 'important');
-                    sel.style.setProperty('opacity', '1', 'important');
-                });
-            }
-            // Force month select element display
-            // Initial run + poll aggressively for 3 seconds
-            forceMonthSelect();
-            var pollTimer = setInterval(function() {
-                forceMonthSelect();
-            }, 100);
-            setTimeout(function() { clearInterval(pollTimer); }, 3000);
-            // Watch for new calendars
-            var obs = new MutationObserver(function(muts) {
-                muts.forEach(function(mut) {
-                    mut.addedNodes.forEach(function(n) {
-                        if (n.nodeType === 1) {
-                            if (n.querySelectorAll) forceMonthSelect();
-                        }
-                    });
-                });
-            });
-            obs.observe(document.body, { childList: true, subtree: true });
         })();
     </script>
 </body>

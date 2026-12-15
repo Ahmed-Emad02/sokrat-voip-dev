@@ -116,6 +116,10 @@
                     settingsMenu.classList.remove('invisible', 'opacity-0', 'scale-95');
                     settingsMenu.classList.add('opacity-100', 'scale-100');
                     positionMenu();
+                    if (!settingsMenu.dataset.gwLoaded && document.getElementById('gatewayTunnelBadge') && typeof window.loadGatewayTunnelStatus === 'function') {
+                        settingsMenu.dataset.gwLoaded = '1';
+                        window.loadGatewayTunnelStatus();
+                    }
                 } else {
                     settingsMenu.classList.remove('visible', 'opacity-100', 'scale-100');
                     settingsMenu.classList.add('invisible', 'opacity-0', 'scale-95');

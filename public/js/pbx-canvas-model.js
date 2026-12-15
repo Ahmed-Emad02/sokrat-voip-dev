@@ -26,7 +26,6 @@
     };
 
     const DESTINATION_TYPES = ['extension', 'ringgroup', 'queue', 'ivr', 'timecondition', 'announcement', 'terminal', 'external'];
-    const MAX_PORT_ROWS = 32;
 
     function text(value) {
         return value === null || value === undefined ? '' : String(value).trim();

@@ -465,47 +465,6 @@ const isRtl = currentLang === 'ar';
             }
         });
 
-        function setExtDatePreset(preset) {
-            const now = new Date();
-            let start = new Date(now);
-            let end = new Date(now);
-
-            if (preset === 'today') {
-                start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-                end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-            } else if (preset === 'yesterday') {
-                start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0);
-                end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59, 59);
-            } else if (preset === '7days') {
-                start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                end = now;
-            } else if (preset === '30days') {
-                start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-                end = now;
-            }
-
-            const rawStart = document.getElementById('startDate_raw') || document.getElementById('startDate');
-            const rawEnd = document.getElementById('endDate_raw') || document.getElementById('endDate');
-
-            if (rawStart && rawStart._flatpickr) {
-                rawStart._flatpickr.setDate(start, true);
-            } else if (rawStart) {
-                rawStart.value = formatDate(start);
-            }
-
-            if (rawEnd && rawEnd._flatpickr) {
-                rawEnd._flatpickr.setDate(end, true);
-            } else if (rawEnd) {
-                rawEnd.value = formatDate(end);
-            }
-
-            if (currentExtension) {
-                loadStats(currentExtension);
-            } else {
-                loadOverview();
-            }
-        }
-
         function selectOverview() {
             currentExtension = null;
             document.querySelectorAll('.ext-card').forEach(c => c.classList.remove('active'));
@@ -1918,45 +1877,20 @@ const isRtl = currentLang === 'ar';
         }
     </script>
     <script>
-        (function() {
-            function forceMonthSelect() {
-                document.querySelectorAll('.flatpickr-current-month').forEach(function(el) {
-                    var sel = el.querySelector('.flatpickr-monthDropdown-months');
-                    var cur = el.querySelector('.cur-month');
-                    if (!sel) return;
-                    if (cur) cur.style.setProperty('display', 'none', 'important');
-                    sel.style.setProperty('display', 'inline-block', 'important');
-                    sel.style.setProperty('pointer-events', 'auto', 'important');
-                    sel.style.setProperty('cursor', 'pointer', 'important');
-                    sel.style.setProperty('opacity', '1', 'important');
-                });
+        document.addEventListener('click', function(e) {
+            var el = e.target.closest('.flatpickr-current-month');
+            if (!el) return;
+            var sel = el.querySelector('.flatpickr-monthDropdown-months');
+            if (!sel) return;
+            if (e.target === sel) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof sel.showPicker === 'function') {
+                sel.showPicker();
+            } else {
+                try { sel.click(); } catch(_) {}
             }
-            document.addEventListener('click', function(e) {
-                var el = e.target.closest('.flatpickr-current-month');
-                if (!el) return;
-                var sel = el.querySelector('.flatpickr-monthDropdown-months');
-                if (!sel) return;
-                if (e.target === sel) return;
-                e.preventDefault();
-                e.stopPropagation();
-                if (typeof sel.showPicker === 'function') {
-                    sel.showPicker();
-                } else {
-                    try { sel.click(); } catch(_) {}
-                }
-            }, true);
-            forceMonthSelect();
-            var pollTimer = setInterval(function() { forceMonthSelect(); }, 100);
-            setTimeout(function() { clearInterval(pollTimer); }, 3000);
-            var obs = new MutationObserver(function(muts) {
-                muts.forEach(function(mut) {
-                    mut.addedNodes.forEach(function(n) {
-                        if (n.nodeType === 1 && n.querySelectorAll) forceMonthSelect();
-                    });
-                });
-            });
-            obs.observe(document.body, { childList: true, subtree: true });
-        })();
+        }, true);
     </script>
 </body>
 </html>

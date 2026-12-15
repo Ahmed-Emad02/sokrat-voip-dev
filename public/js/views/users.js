@@ -234,11 +234,6 @@
             document.getElementById('pwUsernameDisplay').value = username || ('User #' + id);
             document.getElementById('pwModal').classList.remove('hidden');
         }
-        function showChangePw(id, username) {
-            document.getElementById('pwUserId').value = id;
-            document.getElementById('pwUsernameDisplay').value = username || ('User #' + id);
-            document.getElementById('pwModal').classList.remove('hidden');
-        }
         function closePwModal() {
             document.getElementById('pwModal').classList.add('hidden');
         }

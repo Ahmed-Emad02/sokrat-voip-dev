@@ -315,10 +315,8 @@
 
     /* Universal rounded-lg border radius */
     .panel-surface, .config-card {
-        background: rgba(10, 10, 13, 0.88) !important;
+        background: rgba(10, 10, 13, 0.94) !important;
         border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        backdrop-filter: blur(16px) !important;
-        -webkit-backdrop-filter: blur(16px) !important;
         border-radius: 0.75rem !important; /* 12px rounded-xl */
         transition: border-color 200ms ease, transform 200ms ease !important;
     }
@@ -2922,4 +2920,14 @@ html.light-theme #appSidebar .settings-launcher:focus-visible > svg:first-child,
 html.light-theme #appSidebar .settings-launcher[aria-expanded="true"] > svg:first-child {
     color: #ffffff !important;
     stroke: currentColor !important;
+}
+
+.flatpickr-current-month .cur-month {
+    display: none !important;
+}
+.flatpickr-current-month .flatpickr-monthDropdown-months {
+    display: inline-block !important;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    opacity: 1 !important;
 }

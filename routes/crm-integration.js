@@ -15,11 +15,9 @@ const ASTERISK_BIN = '/usr/sbin/asterisk';
 const pkg = require('../package.json');
 const {
     authenticateClientToken,
-    verifyAndUsePairingCode,
     createIntegrationClient,
     createEmbedTicket,
-    validateOriginUrl,
-    SUPPORTED_SCOPES
+    validateOriginUrl
 } = require('../lib/integration-auth');
 const { getCustomerCallHistory, getExtensionStats } = require('../lib/cdr-aggregation');
 const { createMediaId, resolveRecordingPath, streamRecordingFile } = require('../lib/recordings');

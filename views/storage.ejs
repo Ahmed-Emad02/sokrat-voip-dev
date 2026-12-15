@@ -1068,6 +1068,9 @@ const isRtl = currentLang === 'ar';
         // State & Polling Variables
         let telemetryPollTimer = null;
         let currentPollInterval = 5000;
+        let currentStorageTab = 'resources';
+        let storageServicesLoaded = false;
+        let storageInfoLoaded = false;
         let cpuRamChartInstance = null;
         let netChannelsChartInstance = null;
         let pendingServiceAction = null;
@@ -1085,7 +1088,7 @@ const isRtl = currentLang === 'ar';
             // Restore saved active tab or URL param
             const urlParams = new URLSearchParams(window.location.search);
             const targetTab = urlParams.get('tab') || localStorage.getItem('activeStorageTab') || 'resources';
-            switchStorageTab(targetTab);
+            switchStorageTab(targetTab, { skipFetch: true });
             const savedRate = localStorage.getItem('telemetryRefreshRate');
             if (savedRate !== null) {
                 currentPollInterval = parseInt(savedRate, 10);
@@ -1122,13 +1125,17 @@ const isRtl = currentLang === 'ar';
                 });
             }
 
-            // Fetch initial telemetry and services data
-            fetchTelemetryMetrics();
-            fetchServicesStatus();
-            fetchStorageInfo();
-
-            // Start polling timer
-            startTelemetryPolling();
+            // Fetch only the active tab's data upfront; other tabs load on switch.
+            if (currentStorageTab === 'resources') {
+                fetchTelemetryMetrics();
+                startTelemetryPolling();
+            } else if (currentStorageTab === 'services') {
+                fetchServicesStatus();
+                storageServicesLoaded = true;
+            } else if (currentStorageTab === 'storage') {
+                fetchStorageInfo();
+                storageInfoLoaded = true;
+            }
 
             // Handle window resize for charts
             window.addEventListener('resize', () => {
@@ -1147,7 +1154,7 @@ const isRtl = currentLang === 'ar';
             document.addEventListener('visibilitychange', () => {
                 if (document.hidden) {
                     stopTelemetryPolling();
-                } else {
+                } else if (currentStorageTab === 'resources') {
                     fetchTelemetryMetrics();
                     startTelemetryPolling();
                 }
@@ -1162,9 +1169,11 @@ const isRtl = currentLang === 'ar';
         }
 
         // Tab Switching Handler
-        function switchStorageTab(tabId) {
+        function switchStorageTab(tabId, options = {}) {
+            const skipFetch = Boolean(options && options.skipFetch);
             const tabs = ['resources', 'services', 'storage', 'health'];
             if (!tabs.includes(tabId)) tabId = 'resources';
+            currentStorageTab = tabId;
 
             localStorage.setItem('activeStorageTab', tabId);
 
@@ -1182,15 +1191,26 @@ const isRtl = currentLang === 'ar';
             });
 
             if (tabId === 'resources') {
+                if (!skipFetch) {
+                    fetchTelemetryMetrics();
+                    startTelemetryPolling();
+                }
                 setTimeout(() => {
                     if (cpuRamChartInstance) cpuRamChartInstance.resize();
                     if (netChannelsChartInstance) netChannelsChartInstance.resize();
                 }, 100);
+            } else {
+                stopTelemetryPolling();
             }
-            if (tabId === 'services') {
+            if (!skipFetch && tabId === 'services') {
+                storageServicesLoaded = true;
                 fetchServicesStatus();
             }
-            if (tabId === 'health' && window.sokratHealthLog) {
+            if (!skipFetch && tabId === 'storage' && !storageInfoLoaded) {
+                storageInfoLoaded = true;
+                fetchStorageInfo();
+            }
+            if (!skipFetch && tabId === 'health' && window.sokratHealthLog) {
                 window.sokratHealthLog.load();
             }
         }
@@ -1620,7 +1640,6 @@ const isRtl = currentLang === 'ar';
                 }
 
                 const isActive = s.activeState === 'active';
-                const isRunning = s.subState === 'running';
 
                 let badgeClass = 'bg-zinc-800 text-zinc-400 border-zinc-700';
                 let dotClass = 'bg-zinc-500';

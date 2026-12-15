@@ -107,10 +107,8 @@ function isTabAllowed(tabName) {
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
     <% if (!(typeof embed !== 'undefined' && embed)) { %>
     <script src="/socket.io/socket.io.js"></script>
-    <link rel="stylesheet" href="/css/xterm.css" />
-    <script src="/js/xterm.js"></script>
-    <script src="/js/xterm-addon-fit.js"></script>
     <% } %>
+    <script src="/js/anime.min.js" defer></script>
     <link rel="stylesheet" href="/css/views/config.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 </head>
 <body class="flex flex-col md:flex-row min-h-screen m-0 p-0">
@@ -4573,8 +4571,6 @@ function isTabAllowed(tabName) {
             });
         })();
     </script>
-    <% if (typeof isRoot !== 'undefined' && isRoot) { %>
-    <% } %>
     <script src="/js/config-page.js?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : 'dev' %>&lang=<%= isRtl ? 'ar' : 'en' %>"></script>
 </body>
 </html>

@@ -26,7 +26,6 @@
     var cancelBtn = document.getElementById('guestCancelBtn');
     var retryBtn = document.getElementById('guestRetryBtn');
     var audioBtn = document.getElementById('guestAudioBtn');
-    var actionsEl = document.getElementById('guestInCallActions');
     var muteBtn = document.getElementById('guestMuteBtn');
     var muteLabel = document.getElementById('guestMuteLabel');
     var endBtn = document.getElementById('guestEndBtn');

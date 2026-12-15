@@ -25,9 +25,12 @@ test('ring group edit keeps unsent fields and the announcement', () => {
 
     // UI: the announcement dropdown must survive its own async repopulation.
     const pop = view.match(/function populateAnnouncementsDropdown\(([^)]*)\)\s*\{[\s\S]*?\n        \}/);
+    const sharedPop = view.match(/function populateAnnouncementSelect\(([^)]*)\)\s*\{[\s\S]*?\n        \}/);
     assert.ok(pop, 'populateAnnouncementsDropdown must exist');
-    assert.match(pop[0], /desiredValue/);
-    assert.match(pop[0], /sel\.value = keep/);
+    assert.ok(sharedPop, 'populateAnnouncementSelect must exist');
+    assert.match(pop[0], /populateAnnouncementSelect\('rgAnnMsg',\s*desiredValue\)/);
+    assert.match(sharedPop[0], /desiredValue/);
+    assert.match(sharedPop[0], /sel\.value = keep/);
 
     const edit = view.match(/function editRingGroup\(grpnum\)\s*\{[\s\S]*?\n        \}/);
     assert.ok(edit, 'editRingGroup must exist');

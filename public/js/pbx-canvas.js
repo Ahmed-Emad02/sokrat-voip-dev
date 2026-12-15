@@ -476,11 +476,6 @@
         renderMinimap();
     }
 
-    function nodeRect(node) {
-        const el = nodesLayer.querySelector(`[data-node-key="${cssEscape(node.key)}"]`);
-        return el ? el.getBoundingClientRect() : null;
-    }
-
     function cssEscape(value) {
         if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(value);
         return String(value).replace(/["\\]/g, '\\$&');

@@ -609,34 +609,6 @@ function fmtDur(s) {
             flatpickr("input[name='endDate']", vmPickerOptions(23, 59));
         });
     </script>
-    <script>
-        (function() {
-            function forceMonthSelect() {
-                document.querySelectorAll('.flatpickr-current-month').forEach(function(el) {
-                    var sel = el.querySelector('.flatpickr-monthDropdown-months');
-                    var cur = el.querySelector('.cur-month');
-                    if (!sel) return;
-                    if (cur) cur.style.setProperty('display', 'none', 'important');
-                    sel.style.setProperty('display', 'inline-block', 'important');
-                    sel.style.setProperty('pointer-events', 'auto', 'important');
-                    sel.style.setProperty('cursor', 'pointer', 'important');
-                    sel.style.setProperty('opacity', '1', 'important');
-                });
-            }
-            // Force month select element display
-            forceMonthSelect();
-            var pollTimer = setInterval(function() { forceMonthSelect(); }, 100);
-            setTimeout(function() { clearInterval(pollTimer); }, 3000);
-            var obs = new MutationObserver(function(muts) {
-                muts.forEach(function(mut) {
-                    mut.addedNodes.forEach(function(n) {
-                        if (n.nodeType === 1 && n.querySelectorAll) forceMonthSelect();
-                    });
-                });
-            });
-            obs.observe(document.body, { childList: true, subtree: true });
-        })();
-    </script>
 
     <!-- VOICEMAIL STORAGE & RETENTION MODAL -->
     <div id="vmStorageModal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/75 backdrop-blur-md opacity-0 pointer-events-none transition-all duration-200 p-4" onclick="if(event.target===this) closeVmStorageModal()">

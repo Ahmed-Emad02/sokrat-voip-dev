@@ -1021,17 +1021,40 @@
         }
         window.reconcileDonglesNow = reconcileDonglesNow;
 
+        const loadedConfigLists = new Set();
+        const inFlightConfigFetches = new Map();
+
+        function ensureConfigList(key, loader, force = false) {
+            if (!force && loadedConfigLists.has(key)) return Promise.resolve();
+            if (!force && inFlightConfigFetches.has(key)) return inFlightConfigFetches.get(key);
+            const p = Promise.resolve()
+                .then(() => loader())
+                .then(() => { loadedConfigLists.add(key); })
+                .catch(() => {})
+                .finally(() => { inFlightConfigFetches.delete(key); });
+            inFlightConfigFetches.set(key, p);
+            return p;
+        }
+
+        function ensureMohLoaded(force = false) {
+            return ensureConfigList('moh', fetchMohData, force);
+        }
+
         function ensureAllConfigListsLoaded(force = false) {
-            const promises = [];
-            if (force || !(Array.isArray(loadedExtensionsList) && loadedExtensionsList.length)) promises.push(fetchExtensions().catch(() => {}));
-            if (force || !(Array.isArray(loadedRingGroupsList) && loadedRingGroupsList.length)) promises.push(fetchRingGroups().catch(() => {}));
-            if (force || !(Array.isArray(loadedQueuesList) && loadedQueuesList.length)) promises.push(fetchQueues().catch(() => {}));
-            if (force || !(Array.isArray(loadedIvrsList) && loadedIvrsList.length)) promises.push(fetchIvrs().catch(() => {}));
-            if (force || !(Array.isArray(loadedAnnouncementsList) && loadedAnnouncementsList.length)) promises.push(fetchAnnouncements().catch(() => {}));
-            if (force || !(Array.isArray(loadedTimeConditionsList) && loadedTimeConditionsList.length)) promises.push(fetchTimeConditions().catch(() => {}));
-            if (force || !(Array.isArray(loadedRecordingsList) && loadedRecordingsList.length)) promises.push(fetchRecordings().catch(() => {}));
-            if (force || !(Array.isArray(loadedMohCategories) && loadedMohCategories.length)) promises.push(fetchMohData().catch(() => {}));
-            if (force || !(Array.isArray(loadedFederationPeersList) && loadedFederationPeersList.length)) promises.push(fetchFederationPeers().catch(() => {}));
+            const listLoaders = [
+                ['extensions', fetchExtensions],
+                ['ringgroups', fetchRingGroups],
+                ['queues', fetchQueues],
+                ['ivrs', fetchIvrs],
+                ['announcements', fetchAnnouncements],
+                ['timeconditions', fetchTimeConditions],
+                ['recordings', fetchRecordings],
+                ['moh', fetchMohData],
+                ['federationPeers', fetchFederationPeers]
+            ];
+            const promises = listLoaders
+                .filter(([key]) => force || !loadedConfigLists.has(key))
+                .map(([key, loader]) => ensureConfigList(key, loader, force));
             if (promises.length === 0) return Promise.resolve();
             return Promise.allSettled(promises).then(() => {
                 if (typeof enhanceSelectElements === 'function') setTimeout(enhanceSelectElements, 50);
@@ -1971,9 +1994,7 @@
                 showToast(error.message, 'error');
             }
             openModal('extensionModal');
-            if (typeof ensureAllConfigListsLoaded === 'function') {
-                ensureAllConfigListsLoaded().then(() => populateExtensionMohDropdown(document.getElementById('extMohclass')?.value || 'Ring')).catch(() => {});
-            }
+            ensureMohLoaded().then(() => populateExtensionMohDropdown(document.getElementById('extMohclass')?.value || 'Ring')).catch(() => {});
         }
 
         async function editExtension(extNum, name, secret, voicemail, tech, denoise, vadGate, vadDb, agc, jbMode, jbMax, jbResync, jbTarget, autoAnswer, dnd, disableCancel, mohclass) {
@@ -2036,9 +2057,7 @@
                 showToast(error.message, 'error');
             }
             openModal('extensionModal');
-            if (typeof ensureAllConfigListsLoaded === 'function') {
-                ensureAllConfigListsLoaded().then(() => populateExtensionMohDropdown(document.getElementById('extMohclass')?.value || selectedMohclass)).catch(() => {});
-            }
+            ensureMohLoaded().then(() => populateExtensionMohDropdown(document.getElementById('extMohclass')?.value || selectedMohclass)).catch(() => {});
         }
 
         async function saveExtension(event) {
@@ -2539,13 +2558,13 @@
             renderQuickPickPills();
         }
 
-        function populateAnnouncementsDropdown(desiredValue) {
-            const sel = document.getElementById('rgAnnMsg');
+        function populateAnnouncementSelect(selectId, desiredValue) {
+            const sel = document.getElementById(selectId);
             if (!sel) return;
 
-            // Same trap as the queue dialog: this runs again after the async
-            // recording list arrives, so the saved id must be restored instead of
-            // falling back to "None".
+            // Repopulating must never silently drop the saved announcement: the
+            // modal sets the value first, then this runs again after the async
+            // recording list arrives.
             const keep = (desiredValue !== undefined && desiredValue !== null && String(desiredValue).trim() !== '')
                 ? String(desiredValue).trim()
                 : String(sel.value || '0').trim();
@@ -2558,6 +2577,7 @@
                 sel.appendChild(opt);
             });
 
+            // Keep a deleted/missing recording visible instead of resetting to None.
             if (keep !== '0' && !Array.from(sel.options).some(o => String(o.value) === keep)) {
                 const opt = document.createElement('option');
                 opt.value = keep;
@@ -2570,6 +2590,10 @@
             if (typeof window.syncConfigDropdownTrigger === 'function') {
                 window.syncConfigDropdownTrigger(sel);
             }
+        }
+
+        function populateAnnouncementsDropdown(desiredValue) {
+            populateAnnouncementSelect('rgAnnMsg', desiredValue);
         }
 
         function syncRingGroupModalSelects() {
@@ -2934,7 +2958,6 @@
 
                 const isStatic = currentStatic.includes(agent.extStr);
                 const isDyn = currentDyn.includes(agent.extStr);
-                const isAssigned = isStatic || isDyn;
 
                 let badgeStyle = 'bg-slate-200/80 text-slate-700 dark:bg-zinc-800/80 dark:text-zinc-400 border-slate-300 dark:border-zinc-700 hover:border-amber-500/50';
                 let badgeText = 'Off';
@@ -3030,37 +3053,7 @@
         }
 
         function populateQueueAnnouncementsDropdown(desiredValue) {
-            const sel = document.getElementById('queueAnnMsg');
-            if (!sel) return;
-
-            // Repopulating must never silently drop the saved announcement: the
-            // modal sets the value first, then this runs again after the async
-            // recording list arrives.
-            const keep = (desiredValue !== undefined && desiredValue !== null && String(desiredValue).trim() !== '')
-                ? String(desiredValue).trim()
-                : String(sel.value || '0').trim();
-
-            sel.innerHTML = '<option value="0">None / No Announcement</option>';
-            (loadedRecordingsList || []).forEach(r => {
-                const opt = document.createElement('option');
-                opt.value = r.id;
-                opt.textContent = `${r.displayname} (ID: ${r.id})`;
-                sel.appendChild(opt);
-            });
-
-            // Keep a deleted/missing recording visible instead of resetting to None.
-            if (keep !== '0' && !Array.from(sel.options).some(o => String(o.value) === keep)) {
-                const opt = document.createElement('option');
-                opt.value = keep;
-                opt.textContent = (isRtl ? 'تسجيل محذوف' : 'Missing recording') + ` (ID: ${keep})`;
-                sel.appendChild(opt);
-            }
-
-            sel.value = keep;
-            if (String(sel.value) !== keep) sel.value = '0';
-            if (typeof window.syncConfigDropdownTrigger === 'function') {
-                window.syncConfigDropdownTrigger(sel);
-            }
+            populateAnnouncementSelect('queueAnnMsg', desiredValue);
         }
 
         // Native selects are hidden behind the custom dropdown component, so a
@@ -3593,7 +3586,6 @@
         }
         window.fetchRecordings = fetchRecordings;
         window.uploadSystemRecording = uploadSystemRecording;
-        window.uploadRecording = uploadSystemRecording;
         window.togglePlayRecording = togglePlayRecording;
         window.deleteRecording = deleteRecording;
         window.setPlayBtnState = setPlayBtnState;
@@ -5807,9 +5799,7 @@
 
             renderModalPatterns();
             renderModalTrunksSequence();
-            if (typeof ensureAllConfigListsLoaded === 'function') {
-                ensureAllConfigListsLoaded().then(() => populateOutboundMohDropdown(document.getElementById('outMohclass')?.value || 'default')).catch(() => {});
-            }
+            ensureMohLoaded().then(() => populateOutboundMohDropdown(document.getElementById('outMohclass')?.value || 'default')).catch(() => {});
         }
 
         function editOutboundRoute(routeId, name, patterns, trunks, outcid = '', outcid_mode = '', mohclass = 'default') {
@@ -5846,9 +5836,7 @@
 
             renderModalPatterns();
             renderModalTrunksSequence();
-            if (typeof ensureAllConfigListsLoaded === 'function') {
-                ensureAllConfigListsLoaded().then(() => populateOutboundMohDropdown(document.getElementById('outMohclass')?.value || selectedOutMoh)).catch(() => {});
-            }
+            ensureMohLoaded().then(() => populateOutboundMohDropdown(document.getElementById('outMohclass')?.value || selectedOutMoh)).catch(() => {});
         }
 
         function saveOutboundRoute(e) {
@@ -6772,53 +6760,8 @@
 
             const cardWidth = 280;
             const cardHeight = 135;
-
-            function formatDestination(dest) {
-                if (!dest) return isRtl ? 'غير محدد' : 'Not set';
-                if (dest.startsWith('ext-group,')) {
-                    return `${isRtl ? 'مجموعة:' : 'Group:'} ${dest.split(',')[1]}`;
-                }
-                if (dest.startsWith('from-did-direct,') || dest.startsWith('ext-local,')) {
-                    return `${isRtl ? 'تحويلة:' : 'Extension:'} ${dest.split(',')[1]}`;
-                }
-                if (dest.startsWith('ivr-') || dest.startsWith('ext-ivr,')) {
-                    const ivrId = dest.startsWith('ext-ivr,') ? dest.split(',')[1] : dest.split(',')[0].replace('ivr-', '');
-                    const ivrObj = (diagramRawData.ivrs || []).find(i => String(i.id) === String(ivrId));
-                    return `IVR: ${ivrObj ? ivrObj.name : ivrId}`;
-                }
-                if (dest.startsWith('ext-queues,')) {
-                    return `${isRtl ? 'طابور:' : 'Queue:'} ${dest.split(',')[1]}`;
-                }
-                if (dest.startsWith('timeconditions,') || dest.startsWith('ext-timeconditions,')) {
-                    const conditionId = dest.split(',')[1];
-                    const condition = (diagramRawData.timeconditions || [])
-                        .find(tc => String(tc.timeconditions_id) === String(conditionId));
-                    return `${isRtl ? 'شرط زمني' : 'Time Condition'}: ${condition ? condition.displayname : conditionId}`;
-                }
-                if (dest.startsWith('ext-external-failover,') || dest.startsWith('from-internal,')) {
-                    const rawTarget = dest.split(',')[1] || '';
-                    const phone = rawTarget.split('/')[0].split('@')[0];
-                    const dongle = rawTarget.includes('/') ? rawTarget.split('/')[1] : (rawTarget.includes('@') ? rawTarget.split('@')[1] : '');
-                    if (phone) {
-                        const dongleLabel = dongle ? ` (${dongle})` : '';
-                        return `${isRtl ? 'رقم خارجي:' : 'External:'} ${phone}${dongleLabel}`;
-                    }
-                }
-                return dest;
-            }
-
-            function resolveTargetNodeId(dest) {
-                if (!dest) return null;
-                if (dest.startsWith('ext-group,')) return 'ringgroup-' + dest.split(',')[1];
-                if (dest.startsWith('ext-queues,')) return 'queue-' + dest.split(',')[1];
-                if (dest.startsWith('from-did-direct,') || dest.startsWith('ext-local,')) return 'extension-' + dest.split(',')[1];
-                if (dest.startsWith('timeconditions,') || dest.startsWith('ext-timeconditions,')) return 'timecondition-' + dest.split(',')[1];
-                if (dest.startsWith('ivr-') || dest.startsWith('ext-ivr,')) {
-                    const ivrId = dest.startsWith('ext-ivr,') ? dest.split(',')[1] : dest.split(',')[0].replace('ivr-', '');
-                    return 'ivr-' + ivrId;
-                }
-                return null;
-            }
+            const formatDestination = formatDiagramDestination;
+            const resolveTargetNodeId = resolveDiagramTargetNodeId;
 
             const inbound = diagramRawData.inbound || [];
             const ringgroups = diagramRawData.ringgroups || [];
@@ -7543,43 +7486,8 @@
 
             const cardWidth = 270;
             const cardHeight = 130;
-
-            function formatDestination(dest) {
-                if (!dest) return isRtl ? 'غير محدد' : 'Not set';
-                if (dest.startsWith('ext-group,')) return `${isRtl ? 'مجموعة:' : 'Group:'} ${dest.split(',')[1]}`;
-                if (dest.startsWith('from-did-direct,') || dest.startsWith('ext-local,')) return `${isRtl ? 'تحويلة:' : 'Extension:'} ${dest.split(',')[1]}`;
-                if (dest.startsWith('ivr-') || dest.startsWith('ext-ivr,')) {
-                    const ivrId = dest.startsWith('ext-ivr,') ? dest.split(',')[1] : dest.split(',')[0].replace('ivr-', '');
-                    const ivrObj = (diagramRawData.ivrs || []).find(i => String(i.id) === String(ivrId));
-                    return `IVR: ${ivrObj ? ivrObj.name : ivrId}`;
-                }
-                if (dest.startsWith('ext-queues,')) return `${isRtl ? 'طابور:' : 'Queue:'} ${dest.split(',')[1]}`;
-                if (dest.startsWith('timeconditions,') || dest.startsWith('ext-timeconditions,')) {
-                    const conditionId = dest.split(',')[1];
-                    const condition = (diagramRawData.timeconditions || []).find(tc => String(tc.timeconditions_id) === String(conditionId));
-                    return `${isRtl ? 'شرط زمني' : 'Time Condition'}: ${condition ? condition.displayname : conditionId}`;
-                }
-                if (dest.startsWith('ext-external-failover,') || dest.startsWith('from-internal,')) {
-                    const rawTarget = dest.split(',')[1] || '';
-                    const phone = rawTarget.split('/')[0].split('@')[0];
-                    const dongle = rawTarget.includes('/') ? rawTarget.split('/')[1] : (rawTarget.includes('@') ? rawTarget.split('@')[1] : '');
-                    if (phone) return `${isRtl ? 'رقم خارجي:' : 'External:'} ${phone}${dongle ? ' (' + dongle + ')' : ''}`;
-                }
-                return dest;
-            }
-
-            function resolveTargetNodeId(dest) {
-                if (!dest) return null;
-                if (dest.startsWith('ext-group,')) return 'ringgroup-' + dest.split(',')[1];
-                if (dest.startsWith('ext-queues,')) return 'queue-' + dest.split(',')[1];
-                if (dest.startsWith('from-did-direct,') || dest.startsWith('ext-local,')) return 'extension-' + dest.split(',')[1];
-                if (dest.startsWith('timeconditions,') || dest.startsWith('ext-timeconditions,')) return 'timecondition-' + dest.split(',')[1];
-                if (dest.startsWith('ivr-') || dest.startsWith('ext-ivr,')) {
-                    const ivrId = dest.startsWith('ext-ivr,') ? dest.split(',')[1] : dest.split(',')[0].replace('ivr-', '');
-                    return 'ivr-' + ivrId;
-                }
-                return null;
-            }
+            const formatDestination = formatDiagramDestination;
+            const resolveTargetNodeId = resolveDiagramTargetNodeId;
 
             const inbound = diagramRawData.inbound || [];
             const ringgroups = diagramRawData.ringgroups || [];
@@ -9748,7 +9656,6 @@
             }
         }
         window.deleteMohCategory = deleteMohCategory;
-        window.uploadMohFile = uploadMohAudio;
         function fetchAnnouncements() {
             fetchMohData();
             return fetch('/api/config/announcements')
@@ -10580,278 +10487,43 @@
 
 
 
-        let dongleReportStartPicker = null;
-        let dongleReportEndPicker = null;
-
-        function initDongleReportPickers() {
-            if (typeof flatpickr !== 'undefined') {
-                const startEl = document.getElementById('dongleReportStartDate');
-                const endEl = document.getElementById('dongleReportEndDate');
-                if (startEl && !dongleReportStartPicker) {
-                    dongleReportStartPicker = flatpickr(startEl, {
-                        enableTime: true,
-                        dateFormat: "Y-m-d H:i:S",
-                        altInput: true,
-                        altFormat: "m/d/Y h:i K",
-                        time_24hr: false,
-                        allowInput: true,
-                        monthSelectorType: "dropdown",
-                        onReady: function(selectedDates, dateStr, instance) {
-                            if (instance.altInput) {
-                                var origId = instance.input.id || 'dongleReportStartDate';
-                                if (origId.endsWith('_raw')) origId = origId.replace(/_raw$/, '');
-                                instance.input.id = origId + '_raw';
-                                instance.altInput.id = origId;
-                                instance.altInput.name = (instance.input.name || origId) + '_display';
-                                instance.altInput.setAttribute('autocomplete', 'off');
-                                var ariaLabel = instance.input.getAttribute('aria-label') || instance.input.name || origId;
-                                instance.altInput.setAttribute('aria-label', ariaLabel);
-                            }
-                        }
-                    });
-                }
-                if (endEl && !dongleReportEndPicker) {
-                    dongleReportEndPicker = flatpickr(endEl, {
-                        enableTime: true,
-                        dateFormat: "Y-m-d H:i:S",
-                        altInput: true,
-                        altFormat: "m/d/Y h:i K",
-                        time_24hr: false,
-                        allowInput: true,
-                        monthSelectorType: "dropdown",
-                        onReady: function(selectedDates, dateStr, instance) {
-                            if (instance.altInput) {
-                                var origId = instance.input.id || 'dongleReportEndDate';
-                                if (origId.endsWith('_raw')) origId = origId.replace(/_raw$/, '');
-                                instance.input.id = origId + '_raw';
-                                instance.altInput.id = origId;
-                                instance.altInput.name = (instance.input.name || origId) + '_display';
-                                instance.altInput.setAttribute('autocomplete', 'off');
-                                var ariaLabel = instance.input.getAttribute('aria-label') || instance.input.name || origId;
-                                instance.altInput.setAttribute('aria-label', ariaLabel);
-                            }
-                        }
-                    });
-                }
+        function formatDiagramDestination(dest) {
+            if (!dest) return isRtl ? 'غير محدد' : 'Not set';
+            if (dest.startsWith('ext-group,')) return `${isRtl ? 'مجموعة:' : 'Group:'} ${dest.split(',')[1]}`;
+            if (dest.startsWith('from-did-direct,') || dest.startsWith('ext-local,')) return `${isRtl ? 'تحويلة:' : 'Extension:'} ${dest.split(',')[1]}`;
+            if (dest.startsWith('ivr-') || dest.startsWith('ext-ivr,')) {
+                const ivrId = dest.startsWith('ext-ivr,') ? dest.split(',')[1] : dest.split(',')[0].replace('ivr-', '');
+                const ivrObj = (diagramRawData.ivrs || []).find(i => String(i.id) === String(ivrId));
+                return `IVR: ${ivrObj ? ivrObj.name : ivrId}`;
             }
+            if (dest.startsWith('ext-queues,')) return `${isRtl ? 'طابور:' : 'Queue:'} ${dest.split(',')[1]}`;
+            if (dest.startsWith('timeconditions,') || dest.startsWith('ext-timeconditions,')) {
+                const conditionId = dest.split(',')[1];
+                const condition = (diagramRawData.timeconditions || []).find(tc => String(tc.timeconditions_id) === String(conditionId));
+                return `${isRtl ? 'شرط زمني' : 'Time Condition'}: ${condition ? condition.displayname : conditionId}`;
+            }
+            if (dest.startsWith('ext-external-failover,') || dest.startsWith('from-internal,')) {
+                const rawTarget = dest.split(',')[1] || '';
+                const phone = rawTarget.split('/')[0].split('@')[0];
+                const dongle = rawTarget.includes('/') ? rawTarget.split('/')[1] : (rawTarget.includes('@') ? rawTarget.split('@')[1] : '');
+                if (phone) return `${isRtl ? 'رقم خارجي:' : 'External:'} ${phone}${dongle ? ' (' + dongle + ')' : ''}`;
+            }
+            return dest;
         }
 
-        function formatDateTimeStr(d) {
-            const pad = (n) => String(n).padStart(2, '0');
-            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        function resolveDiagramTargetNodeId(dest) {
+            if (!dest) return null;
+            if (dest.startsWith('ext-group,')) return 'ringgroup-' + dest.split(',')[1];
+            if (dest.startsWith('ext-queues,')) return 'queue-' + dest.split(',')[1];
+            if (dest.startsWith('from-did-direct,') || dest.startsWith('ext-local,')) return 'extension-' + dest.split(',')[1];
+            if (dest.startsWith('timeconditions,') || dest.startsWith('ext-timeconditions,')) return 'timecondition-' + dest.split(',')[1];
+            if (dest.startsWith('ivr-') || dest.startsWith('ext-ivr,')) {
+                const ivrId = dest.startsWith('ext-ivr,') ? dest.split(',')[1] : dest.split(',')[0].replace('ivr-', '');
+                return 'ivr-' + ivrId;
+            }
+            return null;
         }
 
-        function setDongleReportPreset(preset) {
-            initDongleReportPickers();
-
-            const startD = new Date();
-            const endD = new Date();
-
-            if (preset === 'today') {
-                startD.setHours(0, 0, 0, 0);
-                endD.setHours(23, 59, 59, 999);
-            } else if (preset === 'yesterday') {
-                startD.setDate(startD.getDate() - 1);
-                startD.setHours(0, 0, 0, 0);
-                endD.setDate(endD.getDate() - 1);
-                endD.setHours(23, 59, 59, 999);
-            } else if (preset === '7days') {
-                startD.setDate(startD.getDate() - 6);
-                startD.setHours(0, 0, 0, 0);
-                endD.setHours(23, 59, 59, 999);
-            } else if (preset === '30days') {
-                startD.setDate(startD.getDate() - 29);
-                startD.setHours(0, 0, 0, 0);
-                endD.setHours(23, 59, 59, 999);
-            }
-
-            const startStr = formatDateTimeStr(startD);
-            const endStr = formatDateTimeStr(endD);
-
-            if (dongleReportStartPicker) dongleReportStartPicker.setDate(startD, true);
-            else {
-                const el = document.getElementById('dongleReportStartDate');
-                if (el) el.value = startStr;
-            }
-
-            if (dongleReportEndPicker) dongleReportEndPicker.setDate(endD, true);
-            else {
-                const el = document.getElementById('dongleReportEndDate');
-                if (el) el.value = endStr;
-            }
-
-            fetchDongleStateReports();
-        }
-        window.setDongleReportPreset = setDongleReportPreset;
-
-        async function fetchDongleStateReports() {
-            initDongleReportPickers();
-
-            const startInput = document.getElementById('dongleReportStartDate_raw') || document.getElementById('dongleReportStartDate');
-            const endInput = document.getElementById('dongleReportEndDate_raw') || document.getElementById('dongleReportEndDate');
-            const dongleSelect = document.getElementById('dongleReportDongleSelect');
-            const simSelect = document.getElementById('dongleReportSimSelect');
-
-            const summaryContainer = document.getElementById('dongleReportSummaryContainer');
-            const tablesContainer = document.getElementById('dongleReportTablesContainer');
-            if (!summaryContainer || !tablesContainer) return;
-
-            if (startInput && !startInput.value) {
-                const d = new Date(); d.setHours(0, 0, 0, 0);
-                if (dongleReportStartPicker) dongleReportStartPicker.setDate(d, true);
-                else startInput.value = formatDateTimeStr(d);
-            }
-            if (endInput && !endInput.value) {
-                const d = new Date(); d.setHours(23, 59, 59, 999);
-                if (dongleReportEndPicker) dongleReportEndPicker.setDate(d, true);
-                else endInput.value = formatDateTimeStr(d);
-            }
-
-            const startDate = startInput ? startInput.value : '';
-            const endDate = endInput ? endInput.value : '';
-            const dongleId = dongleSelect ? dongleSelect.value : 'ALL';
-            const simNumber = simSelect ? simSelect.value : 'ALL';
-
-            summaryContainer.innerHTML = `<div class="col-span-full text-center text-xs text-[var(--text-muted)] py-4">${isRtl ? 'جاري تحميل تفاصيل التقرير...' : 'Loading state duration report metrics...'}</div>`;
-            tablesContainer.innerHTML = '';
-
-            try {
-                const url = `/api/config/modem/reports?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}&dongleId=${encodeURIComponent(dongleId)}&simNumber=${encodeURIComponent(simNumber)}`;
-                const res = await fetch(url);
-                const data = await res.json();
-
-                if (!data.success) {
-                    summaryContainer.innerHTML = `<div class="col-span-full text-center text-xs text-red-400 py-4">Error: ${escapeHtml(data.error)}</div>`;
-                    return;
-                }
-
-                const g = data.globalSummary || {};
-                summaryContainer.innerHTML = `
-                    <div class="panel-surface rounded-xl p-4 border border-[var(--border-primary)] bg-emerald-500/5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">${isRtl ? 'جاهز / متاح' : 'Ready (Free)'}</span>
-                            <span class="text-xs font-mono font-bold text-emerald-400">${g.Free?.pct || 0}%</span>
-                        </div>
-                        <p class="text-xl font-black text-white mt-1 font-mono">${g.Free?.formatted || '0s'}</p>
-                        <p class="text-[11px] text-[var(--text-muted)] mt-0.5">${isRtl ? 'زمن الجاهزية لاستقبال واتصال المكالمات' : 'Ready to place & receive calls'}</p>
-                    </div>
-
-                    <div class="panel-surface rounded-xl p-4 border border-[var(--border-primary)] bg-blue-500/5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-blue-400">${isRtl ? 'في مكالمة (مشغول)' : 'In Call (Busy)'}</span>
-                            <span class="text-xs font-mono font-bold text-blue-400">${g.Busy?.pct || 0}%</span>
-                        </div>
-                        <p class="text-xl font-black text-white mt-1 font-mono">${g.Busy?.formatted || '0s'}</p>
-                        <p class="text-[11px] text-[var(--text-muted)] mt-0.5">${isRtl ? 'زمن المحادثات النشطة' : 'Active talk / call duration'}</p>
-                    </div>
-
-                    <div class="panel-surface rounded-xl p-4 border border-[var(--border-primary)] bg-rose-500/5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-rose-400">${isRtl ? 'غير مهيأ / متوقف' : 'Not Initialized'}</span>
-                            <span class="text-xs font-mono font-bold text-rose-400">${g['Not Initialized']?.pct || 0}%</span>
-                        </div>
-                        <p class="text-xl font-black text-white mt-1 font-mono">${g['Not Initialized']?.formatted || '0s'}</p>
-                        <p class="text-[11px] text-[var(--text-muted)] mt-0.5">${isRtl ? 'زمن التوقف أو الخطأ' : 'Initializing/error status'}</p>
-                    </div>
-
-                    <div class="panel-surface rounded-xl p-4 border border-[var(--border-primary)] bg-amber-500/5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">${isRtl ? 'غير متصل' : 'Disconnected'}</span>
-                            <span class="text-xs font-mono font-bold text-amber-400">${g['Not connected']?.pct || 0}%</span>
-                        </div>
-                        <p class="text-xl font-black text-white mt-1 font-mono">${g['Not connected']?.formatted || '0s'}</p>
-                        <p class="text-[11px] text-[var(--text-muted)] mt-0.5">${isRtl ? 'زمن عدم الاتصال بالسنترال' : 'Unattached USB device status'}</p>
-                    </div>
-                `;
-
-                let donglesHTML = `
-                    <div class="panel-surface rounded-2xl border border-[var(--border-primary)] overflow-hidden">
-                        <div class="px-5 py-3 border-b border-[var(--border-primary)] bg-[var(--bg-primary)]/40 flex items-center justify-between">
-                            <h4 class="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">${isRtl ? 'تقرير مدة حالات أجهزة المودم' : 'Per-Dongle State Duration Breakdown'}</h4>
-                            <span class="text-[10px] font-mono text-[var(--text-muted)]">${isRtl ? 'إجمالي النطاق الزمني:' : 'Window:'} ${escapeHtml(data.timeframe?.formattedWindow || '')}</span>
-                        </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="bg-[var(--bg-card)] border-b border-[var(--border-primary)] text-[11px] font-bold text-[var(--text-secondary)] uppercase">
-                                        <th class="py-2.5 px-4">${isRtl ? 'الجهاز' : 'Dongle'}</th>
-                                        <th class="py-2.5 px-4">${isRtl ? 'رقم الشريحة' : 'SIM Number'}</th>
-                                        <th class="py-2.5 px-4">${isRtl ? 'جاهز (Free)' : 'Free (Ready)'}</th>
-                                        <th class="py-2.5 px-4">${isRtl ? 'مشغول (Busy)' : 'Busy (In Call)'}</th>
-                                        <th class="py-2.5 px-4">${isRtl ? 'غير مهيأ' : 'Not Initialized'}</th>
-                                        <th class="py-2.5 px-4">${isRtl ? 'غير متصل' : 'Disconnected'}</th>
-                                        <th class="py-2.5 px-4">${isRtl ? 'المكالمات / المحادثة' : 'Calls / Talk Time'}</th>
-                                        <th class="py-2.5 px-4 text-center">${isRtl ? 'نسبة الجاهزية' : 'Readiness Uptime'}</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-[var(--border-primary)] text-xs font-mono">
-                `;
-
-                if (!data.dongleReports || data.dongleReports.length === 0) {
-                    donglesHTML += `<tr><td colspan="8" class="py-6 text-center text-[var(--text-muted)]">${isRtl ? 'لا توجد بيانات مسجلة في هذه الفترة الزمانية.' : 'No dongle state logs recorded in this timeframe.'}</td></tr>`;
-                } else {
-                    data.dongleReports.forEach(d => {
-                        const free = d.states?.Free || { formatted: '0s', pct: 0 };
-                        const busy = d.states?.Busy || { formatted: '0s', pct: 0 };
-                        const notInit = d.states?.['Not Initialized'] || { formatted: '0s', pct: 0 };
-                        const notConn = d.states?.['Not connected'] || { formatted: '0s', pct: 0 };
-                        const uptime = d.uptimePct || 0;
-
-                        donglesHTML += `
-                            <tr class="hover:bg-[var(--bg-hover)] transition-colors">
-                                <td class="py-3 px-4 font-bold text-white">${escapeHtml(d.dongle_name)}</td>
-                                <td class="py-3 px-4 text-blue-400 font-bold"><bdi class="ltr-num" dir="ltr">${escapeHtml(d.sim_number || '-')}</bdi></td>
-                                <td class="py-3 px-4">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="text-emerald-400 font-bold">${free.formatted}</span>
-                                        <span class="text-[10px] text-zinc-500">(${free.pct}%)</span>
-                                    </div>
-                                </td>
-                                <td class="py-3 px-4">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="text-blue-400 font-bold">${busy.formatted}</span>
-                                        <span class="text-[10px] text-zinc-500">(${busy.pct}%)</span>
-                                    </div>
-                                </td>
-                                <td class="py-3 px-4">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="text-rose-400 font-bold">${notInit.formatted}</span>
-                                        <span class="text-[10px] text-zinc-500">(${notInit.pct}%)</span>
-                                    </div>
-                                </td>
-                                <td class="py-3 px-4">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="text-amber-400 font-bold">${notConn.formatted}</span>
-                                        <span class="text-[10px] text-zinc-500">(${notConn.pct}%)</span>
-                                    </div>
-                                </td>
-                                <td class="py-3 px-4 text-zinc-300">
-                                    ${d.totalCalls || 0} ${isRtl ? 'مكالمة' : 'calls'} (${d.talkMin || 0} ${isRtl ? 'د' : 'min'})
-                                </td>
-                                <td class="py-3 px-4 text-center">
-                                    <span class="px-2 py-0.5 text-[11px] font-bold rounded ${uptime >= 90 ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20' : uptime >= 60 ? 'bg-amber-500/15 text-amber-300 border border-amber-500/20' : 'bg-rose-500/15 text-rose-400 border border-rose-500/20'}">
-                                        ${uptime}%
-                                    </span>
-                                </td>
-                            </tr>
-                        `;
-                    });
-                }
-
-                donglesHTML += `
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                `;
-
-                tablesContainer.innerHTML = donglesHTML;
-
-            } catch (err) {
-                summaryContainer.innerHTML = `<div class="col-span-full text-center text-xs text-red-400 py-4">Failed to fetch dongle reports: ${escapeHtml(err.message)}</div>`;
-            }
-        }
-        window.fetchDongleStateReports = fetchDongleStateReports;
         // =========================================================================
         // --- TTY TERMINAL SHELL MODULE WITH CLIPBOARD PASTE ---
         // =========================================================================
@@ -10860,15 +10532,50 @@
         let ttyFitAddon = null;
         let isTtyInitialized = false;
 
-        function initTtyTerminal() {
+        let ttyAssetsPromise = null;
+        function ensureXtermAssetsLoaded() {
+            if (typeof window.Terminal !== 'undefined') return Promise.resolve();
+            if (ttyAssetsPromise) return ttyAssetsPromise;
+            ttyAssetsPromise = new Promise((resolve, reject) => {
+                if (!document.querySelector('link[href^="/css/xterm.css"]')) {
+                    const link = document.createElement('link');
+                    link.rel = 'stylesheet';
+                    link.href = '/css/xterm.css';
+                    document.head.appendChild(link);
+                }
+                const loadScript = (src) => new Promise((res, rej) => {
+                    const s = document.createElement('script');
+                    s.src = src;
+                    s.onload = res;
+                    s.onerror = rej;
+                    document.head.appendChild(s);
+                });
+                loadScript('/js/xterm.js')
+                    .then(() => loadScript('/js/xterm-addon-fit.js'))
+                    .then(resolve)
+                    .catch(reject);
+            });
+            return ttyAssetsPromise;
+        }
+
+        async function initTtyTerminal() {
+            if (isTtyInitialized) {
+                if (ttyFitAddon) try { ttyFitAddon.fit(); } catch(_) {}
+                return;
+            }
+            const container = document.getElementById('terminalContainer');
+            if (!container) return;
+            try {
+                await ensureXtermAssetsLoaded();
+            } catch (_) {
+                updateTtyStatus(false, 'Failed to load terminal library');
+                return;
+            }
             if (isTtyInitialized) {
                 if (ttyFitAddon) try { ttyFitAddon.fit(); } catch(_) {}
                 return;
             }
             isTtyInitialized = true;
-
-            const container = document.getElementById('terminalContainer');
-            if (!container) return;
 
             if (typeof io !== 'undefined') {
                 ttySocket = io();

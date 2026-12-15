@@ -261,6 +261,7 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <script src="/js/anime.min.js" defer></script>
     <link rel="stylesheet" href="/css/views/operator.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 <link rel="stylesheet" href="/css/views/operator-2.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
 <style>
@@ -969,13 +970,6 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
         // Range clusters show server names, never site codes.
         const OP_FED_RANGE = <%= (typeof federationNumbering !== 'undefined' && federationNumbering && federationNumbering.mode === 'range') ? 'true' : 'false' %>;
 
-        function fedNodeName(siteCode) {
-            const site = String(siteCode || FED_LOCAL_SITE);
-            const peers = (typeof federationPeers !== 'undefined' && Array.isArray(federationPeers)) ? federationPeers : [];
-            const peer = peers.find(p => String(p.site_code) === site);
-            return (peer && peer.node_name) || ('Site ' + site);
-        }
-
         async function fedRelayAction(siteCode, path, options = {}) {
             const site = String(siteCode || FED_LOCAL_SITE);
             const method = String(options.method || 'GET').toUpperCase();
@@ -1039,6 +1033,7 @@ if (typeof agentStatusDefinitions !== 'undefined' && Array.isArray(agentStatusDe
             }
 
             setInterval(() => {
+                if (document.hidden) return;
                 // only the extension cards carry a call start time
                 document.querySelectorAll('#switchboardGrid article[data-start]').forEach(card => {
                     const start = card.getAttribute('data-start');

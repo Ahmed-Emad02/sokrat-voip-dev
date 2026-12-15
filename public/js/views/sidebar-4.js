@@ -1,16 +1,18 @@
 // Theme-matched dropdowns shared by native selects and application comboboxes.
 let enhancedSelectCounter = 0;
 let selectEnhanceFrame = null;
+const openConfigMenus = new Set();
 
 function closeConfigDropdownMenu(menu) {
     if (!menu) return;
     menu.classList.add('hidden');
     menu.style.removeProperty('display');
+    openConfigMenus.delete(menu);
     if (menu._trigger) menu._trigger.setAttribute('aria-expanded', 'false');
 }
 
 function closeConfigDropdowns(exceptMenu = null) {
-    document.querySelectorAll('.config-dropdown-menu').forEach(menu => {
+    openConfigMenus.forEach(menu => {
         if (menu !== exceptMenu) closeConfigDropdownMenu(menu);
     });
 }
@@ -117,6 +119,7 @@ function enhanceSelectElements(root) {
 
         let searchContainer = null;
         let searchInput = null;
+        let optionsDirty = true;
         const optionsContainer = document.createElement('div');
         optionsContainer.className = 'custom-select-options config-dropdown-options space-y-0.5';
         menu.appendChild(optionsContainer);
@@ -126,6 +129,7 @@ function enhanceSelectElements(root) {
         }
 
         function buildOptions(filterText = '') {
+            optionsDirty = false;
             optionsContainer.innerHTML = '';
             const query = String(filterText || '').toLowerCase().trim();
             let matchCount = 0;
@@ -216,13 +220,22 @@ function enhanceSelectElements(root) {
             syncState();
         });
         select._customSync = syncState;
-        select._customBuildOptions = buildOptions;
+        select._customBuildOptions = () => {
+            optionsDirty = true;
+            if (!menu.classList.contains('hidden')) {
+                setupSearchIfNecessary();
+                buildOptions(searchInput ? searchInput.value : '');
+            }
+        };
 
         const selectObserver = new MutationObserver(() => {
             syncState();
-            setupSearchIfNecessary();
-            buildOptions(searchInput ? searchInput.value : '');
-            if (!menu.classList.contains('hidden')) menu._reposition();
+            optionsDirty = true;
+            if (!menu.classList.contains('hidden')) {
+                setupSearchIfNecessary();
+                buildOptions(searchInput ? searchInput.value : '');
+                menu._reposition();
+            }
         });
         selectObserver.observe(select, {
             attributes: true,
@@ -232,8 +245,6 @@ function enhanceSelectElements(root) {
         });
         menu._selectObserver = selectObserver;
 
-        setupSearchIfNecessary();
-        buildOptions();
         syncState();
 
         trigger.addEventListener('click', event => {
@@ -249,9 +260,15 @@ function enhanceSelectElements(root) {
 
             closeConfigDropdowns(menu);
             setupSearchIfNecessary();
-            if (searchInput) searchInput.value = '';
-            buildOptions();
+            if (searchInput) {
+                if (searchInput.value) optionsDirty = true;
+                searchInput.value = '';
+            }
+            if (optionsDirty || optionsContainer.childElementCount === 0) {
+                buildOptions();
+            }
             menu.classList.remove('hidden');
+            openConfigMenus.add(menu);
             trigger.setAttribute('aria-expanded', 'true');
             menu._reposition();
             if (searchInput) setTimeout(() => searchInput.focus(), 0);
@@ -310,11 +327,28 @@ window.syncConfigDropdownTrigger = function(el) {
     if (el && typeof el._customBuildOptions === 'function') el._customBuildOptions();
 };
 
+function nodeMayAffectSelect(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.tagName === 'SELECT' || (node.classList && node.classList.contains('custom-select-wrapper'))) return true;
+    return Boolean(node.querySelector && node.querySelector('select:not(.enhanced-select), .custom-select-wrapper'));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     scheduleSelectEnhancement();
     const observer = new MutationObserver(mutations => {
-        if (mutations.some(mutation => mutation.addedNodes.length || mutation.removedNodes.length)) {
-            scheduleSelectEnhancement();
+        for (const mutation of mutations) {
+            for (const n of mutation.addedNodes) {
+                if (nodeMayAffectSelect(n)) {
+                    scheduleSelectEnhancement();
+                    return;
+                }
+            }
+            for (const n of mutation.removedNodes) {
+                if (nodeMayAffectSelect(n)) {
+                    scheduleSelectEnhancement();
+                    return;
+                }
+            }
         }
     });
     observer.observe(document.body, { childList: true, subtree: true });
@@ -326,8 +360,9 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeConfigDropdowns();
 });
 window.addEventListener('scroll', event => {
+    if (openConfigMenus.size === 0) return;
     if (event.target && event.target.closest && event.target.closest('.config-dropdown-menu')) return;
-    document.querySelectorAll('.config-dropdown-menu:not(.hidden)').forEach(menu => {
+    openConfigMenus.forEach(menu => {
         const trigger = menu._trigger;
         if (!trigger || !trigger.isConnected) {
             closeConfigDropdownMenu(menu);
@@ -341,9 +376,10 @@ window.addEventListener('scroll', event => {
             closeConfigDropdownMenu(menu);
         }
     });
-}, true);
+}, { capture: true, passive: true });
 window.addEventListener('resize', () => {
-    document.querySelectorAll('.config-dropdown-menu:not(.hidden)').forEach(menu => {
+    if (openConfigMenus.size === 0) return;
+    openConfigMenus.forEach(menu => {
         if (typeof menu._reposition === 'function') menu._reposition();
     });
 });
@@ -368,7 +404,7 @@ function openGatewayTunnelModal() {
     gwTunnelPollTimer = setInterval(() => {
         const m = document.getElementById('gatewayTunnelModal');
         if (m && !m.classList.contains('invisible') && !m.classList.contains('hidden')) {
-            loadGatewayTunnelStatus();
+            if (!document.hidden) loadGatewayTunnelStatus();
         } else if (gwTunnelPollTimer) {
             clearInterval(gwTunnelPollTimer);
             gwTunnelPollTimer = null;
@@ -390,13 +426,6 @@ function closeGatewayTunnelModal() {
     }
 }
 window.closeGatewayTunnelModal = closeGatewayTunnelModal;
-
-function toggleGwTokenVisibility() {
-    const input = document.getElementById('gwToken');
-    if (!input) return;
-    input.type = input.type === 'password' ? 'text' : 'password';
-}
-window.toggleGwTokenVisibility = toggleGwTokenVisibility;
 
 // The pairing code is base64url(JSON{v,host,port,ca,secret}). Decode only the
 // non-secret routing fields for an operator-visible confirmation - the secret is
@@ -495,10 +524,6 @@ async function loadGatewayTunnelStatus() {
     }
 }
 window.loadGatewayTunnelStatus = loadGatewayTunnelStatus;
-
-if (document.getElementById('gatewayTunnelBadge')) {
-    setTimeout(loadGatewayTunnelStatus, 1000);
-}
 
 const gwPairingField = document.getElementById('gwPairingCode');
 if (gwPairingField) gwPairingField.addEventListener('input', renderGatewayPairingPreview);

@@ -5,8 +5,7 @@ const fs = require('fs');
 const {
     parseConfiguredState,
     updateEmptySlots,
-    removeSection,
-    upsertSection
+    removeSection
 } = require('../lib/dongle-provisioning');
 
 const SLOT_RE = /^dongle[0-9]+$/;

@@ -13,13 +13,7 @@ const express = require('express');
 const contactsStore = require('../lib/contacts');
 const { requireExtensionSignature } = require('../lib/extension-auth');
 const dialerFollowup = require('../lib/dialer-followup');
-
-/** Same mask as the dialer's caller ID (`010****380`). */
-function maskPhoneNumber(raw) {
-    const phone = String(raw || '').trim();
-    if (!phone || phone.length <= 6) return phone;
-    return phone.slice(0, 3) + '*'.repeat(phone.length - 6) + phone.slice(-3);
-}
+const { maskPhoneNumber } = require('../lib/phone-normalization');
 
 function sendContactError(res, err, fallbackMessage) {
     const status = Number(err && err.statusCode) || 500;

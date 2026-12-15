@@ -13,6 +13,8 @@
     <title>Sokrat VOIP — <%= (typeof currentLang !== 'undefined' && currentLang === 'ar') ? 'سجل التدقيق' : 'Audit Log' %></title>
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/css/tailwind3.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>">
+    <link rel="stylesheet" href="/css/flatpickr.min.css">
+    <script src="/js/flatpickr.min.js"></script>
     <style>
         :root {
             --audit-ok: #34d399;

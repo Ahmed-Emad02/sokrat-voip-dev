@@ -404,11 +404,6 @@ async function saveSmtpSettings(event) {
     }
 }
 
-function openIssabelAutoLogin() {
-    window.open('http://' + window.location.hostname + ':3000/sokrat_sso.php', '_blank', 'noopener,noreferrer');
-}
-window.openIssabelAutoLogin = openIssabelAutoLogin;
-
 function openAlertsModal() {
     const menu = document.getElementById('settingsMenu');
     if (menu) {
@@ -1412,42 +1407,42 @@ async function triggerDashboardUpdate() {
         <p class="text-sm text-zinc-400 max-w-md">${isAr ? 'جاري حفظ نسخة احتياطية وتطبيق التحديثات وترقية الجداول وإعادة تشغيل الخدمات. يرجى الانتظار...' : 'Creating pre-upgrade snapshot, applying migrations, and restarting services. Please wait...'}</p>
     `;
 
-    const pollAndReload = () => {
-        let attempts = 0;
-        const maxAttempts = 40;
-        setTimeout(() => {
-            const interval = setInterval(async () => {
-                attempts++;
-                try {
-                    const res = await fetch('/api/network-info', { cache: 'no-store' });
-                    if (res.ok) {
-                        clearInterval(interval);
-                        window.location.reload();
-                    }
-                } catch (e) {
-                    // Server restarting
-                }
-                if (attempts >= maxAttempts) {
-                    clearInterval(interval);
-                    window.location.reload();
-                }
-            }, 2000);
-        }, 3000);
-    };
-
     fetch('/api/system/update', { method: 'POST' })
         .then(res => res.json())
         .then(data => {
             if (data.success) {
-                pollAndReload();
+                pollServerReadyAndReload();
             } else {
                 if (overlay) overlay.remove();
                 alert(data.error || (isAr ? 'فشل بدء الترقية' : 'Failed to trigger upgrade'));
             }
         })
-        .catch(err => {
-            pollAndReload();
+        .catch(() => {
+            pollServerReadyAndReload();
         });
+}
+
+function pollServerReadyAndReload() {
+    let attempts = 0;
+    const maxAttempts = 40;
+    setTimeout(() => {
+        const interval = setInterval(async () => {
+            attempts++;
+            try {
+                const res = await fetch('/api/network-info', { cache: 'no-store' });
+                if (res.ok) {
+                    clearInterval(interval);
+                    window.location.reload();
+                }
+            } catch (e) {
+                // Server restarting
+            }
+            if (attempts >= maxAttempts) {
+                clearInterval(interval);
+                window.location.reload();
+            }
+        }, 2000);
+    }, 3000);
 }
 
 async function triggerRestoreBackup() {
@@ -1484,34 +1479,11 @@ async function triggerRestoreBackup() {
         <p class="text-sm text-zinc-400 max-w-md">${isAr ? 'جاري استرجاع قواعد البيانات والإعدادات وإعادة تشغيل الخدمات. يرجى الانتظار...' : 'Restoring database schemas, Asterisk dialplans, and reloading PBX services. Please wait...'}</p>
     `;
 
-    const pollAndReload = () => {
-        let attempts = 0;
-        const maxAttempts = 40;
-        setTimeout(() => {
-            const interval = setInterval(async () => {
-                attempts++;
-                try {
-                    const res = await fetch('/api/network-info', { cache: 'no-store' });
-                    if (res.ok) {
-                        clearInterval(interval);
-                        window.location.reload();
-                    }
-                } catch (e) {
-                    // Server restarting
-                }
-                if (attempts >= maxAttempts) {
-                    clearInterval(interval);
-                    window.location.reload();
-                }
-            }, 2000);
-        }, 3000);
-    };
-
     fetch('/api/system/restore-backup', { method: 'POST' })
         .then(res => res.json())
         .then(data => {
             if (data.success) {
-                pollAndReload();
+                pollServerReadyAndReload();
             } else {
                 if (overlay) overlay.remove();
                 alert(data.error || (isAr ? 'فشل استعادة النسخة الاحتياطية' : 'Failed to trigger backup restore'));
@@ -1566,7 +1538,6 @@ window.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         closeNetworkModal();
         if (typeof closeTimeModal === 'function') closeTimeModal();
-        if (typeof closeRecordingModal === 'function') closeRecordingModal();
         if (typeof closeClientModal === 'function') closeClientModal();
     }
 });

@@ -938,19 +938,6 @@ const isRtl = activeLang === 'ar';
         }
         window.toggleAllAgents = toggleAllAgents;
 
-        function followupOptionsToText(options) {
-            return (options || []).map((option) => [option.value, option.label, option.label_ar].filter(Boolean).join('|')).join(' ; ');
-        }
-
-        function parseFollowupOptions(text, previous) {
-            const raw = String(text || '').trim();
-            if (!raw) return previous || [];
-            return raw.split(';').map((chunk) => chunk.trim()).filter(Boolean).map((chunk) => {
-                const [value, label, labelAr] = chunk.split('|').map((part) => String(part || '').trim());
-                return { value, label: label || value, label_ar: labelAr || label || value };
-            }).filter((option) => option.value && option.label).slice(0, 50);
-        }
-
         function renderFollowupFields() {
             const container = document.getElementById('followupFieldsEditor');
             if (!container) return;
@@ -2470,7 +2457,7 @@ const isRtl = activeLang === 'ar';
             loadDnc();
             loadRecentAttempts();
             // Real-time background polling every 5s for live campaign updates
-            setInterval(() => loadCampaigns(true), 5000);
+            setInterval(() => { if (!document.hidden) loadCampaigns(true); }, 5000);
         });
     </script>
 </body>

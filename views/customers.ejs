@@ -482,24 +482,6 @@ const bt = isRtl ? {
         </div>
     </div>
 
-    <div class="modal-backdrop" id="fieldsModal">
-        <div class="modal">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-lg font-black"><%= t.fieldsTitle %></h2>
-                <button type="button" class="btn" onclick="closeFields()">✕</button>
-            </div>
-            <div id="fieldRows"></div>
-            <div class="flex justify-between items-center pt-2">
-                <button type="button" class="btn" onclick="addFieldRow()">+ <%= t.addField %></button>
-                <div class="flex gap-2">
-                    <button type="button" class="btn" onclick="closeFields()"><%= t.cancel %></button>
-                    <button type="button" class="btn btn-primary" id="saveFieldsBtn" onclick="saveFields()"><%= t.save %></button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-
     <div class="modal-backdrop" id="brandingModal">
         <div class="modal">
             <div class="flex items-center justify-between mb-4">
@@ -546,11 +528,7 @@ const bt = isRtl ? {
             tenantId: <%- tenantId == null ? 'null' : Number(tenantId) %>,
             tenantName: <%- JSON.stringify(tenantName || '') %>
         };
-        const TYPES = [
-            ['text', T.typeText], ['textarea', T.typeTextarea], ['number', T.typeNumber],
-            ['date', T.typeDate], ['select', T.typeSelect], ['checkbox', T.typeCheckbox]
-        ];
-        const state = { tenantId: BOOT.tenantId, tenantName: BOOT.tenantName, branding: {}, fields: [], customers: [], editingId: null, fieldRows: [] };
+        const state = { tenantId: BOOT.tenantId, tenantName: BOOT.tenantName, branding: {}, fields: [], customers: [], editingId: null };
 
         function escapeHtml(value) {
             return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
@@ -897,88 +875,6 @@ const bt = isRtl ? {
                 await load();
             } catch (error) {
                 toast(error.message);
-            }
-        }
-
-        function selectedType(fieldType) { return TYPES.some(item => item[0] === fieldType) ? fieldType : 'text'; }
-
-        async function openFields() {
-            if (!state.tenantId) { toast(T.selectBusiness); return; }
-            try {
-                const data = await api(withTenant('/api/customers/fields?all=1'));
-                state.fieldRows = data.fields || [];
-                renderFieldRows();
-                document.getElementById('fieldsModal').classList.add('open');
-            } catch (error) {
-                toast(error.message);
-            }
-        }
-        function closeFields() { document.getElementById('fieldsModal').classList.remove('open'); }
-
-        function renderFieldRows() {
-            const wrap = document.getElementById('fieldRows');
-            wrap.innerHTML = '';
-            state.fieldRows.forEach((field, index) => {
-                const row = document.createElement('div');
-                row.className = 'field-row';
-                const options = (field.options || []).map(option => [option.value, option.label_en || option.value].join('|')).join('\n');
-                row.innerHTML =
-                    '<div class="field-grid">' +
-                    '<div><label class="text-[10px] text-[var(--text-muted)]">' + T.fieldLabel + '</label><input class="config-input fr-label-en" value="' + escapeHtml(field.label_en || field.label_ar || '') + '" maxlength="100"></div>' +
-                    '<div><label class="text-[10px] text-[var(--text-muted)]">' + T.fieldKey + '</label><input class="config-input fr-key" value="' + escapeHtml(field.key || '') + '" maxlength="50" ' + (field.key ? 'readonly' : '') + '></div>' +
-                    '<div><label class="text-[10px] text-[var(--text-muted)]">' + T.fieldType + '</label><select class="config-input fr-type">' + TYPES.map(type => '<option value="' + type[0] + '" ' + (selectedType(field.field_type) === type[0] ? 'selected' : '') + '>' + escapeHtml(type[1]) + '</option>').join('') + '</select></div>' +
-                    '<div><label class="text-[10px] text-[var(--text-muted)]">' + T.fieldOrder + '</label><input class="config-input fr-order" type="number" value="' + Number(field.sort_order || index) + '"></div>' +
-                    '<div class="flex items-end gap-3"><label class="text-[11px] flex items-center gap-1"><input class="fr-required" type="checkbox" ' + (field.required ? 'checked' : '') + '>' + T.fieldRequired + '</label>' +
-                    '<label class="text-[11px] flex items-center gap-1"><input class="fr-active" type="checkbox" ' + (field.active !== false ? 'checked' : '') + '>' + T.fieldActive + '</label>' +
-                    '<button type="button" class="btn" onclick="removeFieldRow(' + index + ')">' + T.remove + '</button></div>' +
-                    '</div>' +
-                    '<div class="mt-2"><label class="text-[10px] text-[var(--text-muted)]">' + T.fieldOptions + '</label><textarea class="config-input fr-options" rows="3">' + escapeHtml(options) + '</textarea></div>';
-                wrap.appendChild(row);
-            });
-        }
-
-        function addFieldRow() {
-            state.fieldRows.push({ key: '', label_en: '', label_ar: '', field_type: 'text', options: [], required: false, active: true, sort_order: state.fieldRows.length });
-            renderFieldRows();
-        }
-        function removeFieldRow(index) {
-            state.fieldRows.splice(index, 1);
-            renderFieldRows();
-        }
-        function parseOptionsText(value) {
-            return String(value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
-                const parts = line.split('|').map(part => part.trim());
-                const optionValue = parts[0] || '';
-                const optionLabel = parts[1] || optionValue;
-                return { value: optionValue, label_en: optionLabel, label_ar: optionLabel };
-            }).filter(option => option.value);
-        }
-        async function saveFields() {
-            const rows = Array.from(document.querySelectorAll('#fieldRows .field-row'));
-            const fields = rows.map((row, index) => ({
-                key: row.querySelector('.fr-key').value.trim(),
-                label_en: row.querySelector('.fr-label-en').value.trim(),
-                label_ar: '',
-                field_type: row.querySelector('.fr-type').value,
-                sort_order: Number(row.querySelector('.fr-order').value) || index,
-                required: row.querySelector('.fr-required').checked,
-                active: row.querySelector('.fr-active').checked,
-                options: parseOptionsText(row.querySelector('.fr-options').value)
-            }));
-            const button = document.getElementById('saveFieldsBtn');
-            button.disabled = true;
-            try {
-                await api('/api/customers/fields', {
-                    method: 'PUT',
-                    body: JSON.stringify({ tenant_id: BOOT.isRoot ? state.tenantId : undefined, fields })
-                });
-                closeFields();
-                toast(T.saved);
-                await load();
-            } catch (error) {
-                toast(error.message);
-            } finally {
-                button.disabled = false;
             }
         }
 
