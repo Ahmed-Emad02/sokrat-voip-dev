@@ -31,6 +31,7 @@ const {
     CDR_VOICEMAIL_SQL,
     createCdrHistoryFiltersBuilder
 } = require('../lib/cdr-history-sql');
+const { createSupervisorLines, isSupervisorLine } = require('../lib/supervisor-line');
 
 // Rate limiting map for pairing attempts (IP -> timestamps array)
 const pairingRateLimitMap = new Map();
@@ -730,6 +731,7 @@ function getDetectedNetworkInterfaces() {
                 voicemails: true,
                 reports_summary: true,
                 gateway_contacts: true,
+                supervisor_lines: true,
                 live_controls: ['listen', 'whisper', 'barge', 'hangup', 'hijack']
             },
             granted_scopes: clientScopes,
@@ -1663,8 +1665,38 @@ results['pjsip_reload_out'] = (stdout || '') + (stderr || '');
         }
     });
 
+    // Phones made on the spot for supervisors without an extension
+    const supervisorLines = createSupervisorLines({ execFileAsync, asteriskBin: ASTERISK_BIN });
+    const supervisorLinesTimer = setInterval(() => {
+        supervisorLines.removeAbandoned().catch((err) => console.error('[CRM] Supervisor line clean-up failed:', err.message));
+    }, 10 * 60 * 1000);
+    if (supervisorLinesTimer.unref) supervisorLinesTimer.unref();
+
+    router.post('/supervisor-lines', requireCrmScope(['live:read']), async (req, res) => {
+        try {
+            const { name, extension } = req.body || {};
+            const line = await supervisorLines.create({ displayName: name, extension });
+            res.status(line.created ? 201 : 200).json({ success: true, ...line });
+        } catch (err) {
+            console.error('[CRM] Could not make a supervisor line:', err.message);
+            res.status(err.statusCode || 500).json({ success: false, error: err.message });
+        }
+    });
+
+    router.delete('/supervisor-lines/:extension', requireCrmScope(['live:read']), async (req, res) => {
+        try {
+            res.json({ success: true, removed: await supervisorLines.remove(req.params.extension) });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
     router.get('/desktop-session', requireCrmScope(['live:read', 'softphone:use', 'extensions:read']), async (req, res) => {
         const ext = String(req.query.extension || '').trim();
+        // Never set one of these up again after it was deleted
+        if (isSupervisorLine(ext) && !supervisorLines.has(ext)) {
+            return res.status(404).json({ success: false, error: 'This supervisor line no longer exists.' });
+        }
         try {
             let password = '';
             if (ext) {
@@ -1724,7 +1756,7 @@ results['pjsip_reload_out'] = (stdout || '') + (stderr || '');
             }
 
             // Auto-provision WebRTC endpoint, auth, and aor safely without creating duplicate objects
-            if (ext) {
+            if (ext && !isSupervisorLine(ext)) {
                 try {
                     let displayName = ext;
                     try {
